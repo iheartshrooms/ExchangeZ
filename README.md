@@ -1,82 +1,40 @@
-<div align="center">
-  <img src="https://raw.githubusercontent.com/haveno-dex/haveno-meta/721e52919b28b44d12b6e1e5dac57265f1c05cda/logo/haveno_logo_landscape.svg" alt="Haveno logo">
+# ExchangeZ
 
-  [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/haveno-dex/haveno/build.yml?branch=master)](https://github.com/haveno-dex/haveno/actions)
-  [![GitHub issues with bounty](https://img.shields.io/github/issues-search/haveno-dex/haveno?color=%23fef2c0&label=Issues%20with%20bounties&query=is%3Aopen+is%3Aissue+label%3A%F0%9F%92%B0bounty)](https://github.com/haveno-dex/haveno/issues?q=is%3Aopen+is%3Aissue+label%3A%F0%9F%92%B0bounty)
-  [![Twitter Follow](https://img.shields.io/twitter/follow/HavenoDEX?style=social)](https://twitter.com/havenodex)
-  [![Matrix rooms](https://img.shields.io/badge/Matrix%20room-%23haveno-blue)](https://matrix.to/#/#haveno:monero.social) [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](https://github.com/haveno-dex/.github/blob/master/CODE_OF_CONDUCT.md)
-</div>
+ExchangeZ is an open-source, peer-to-peer platform for trading [BitcoinZ (BTCZ)](https://getbtcz.com) for fiat currencies or other cryptocurrencies, without a central exchange.
 
-## What is Haveno?
+> [!warning]
+> ExchangeZ is in early development and **does not work yet**. It is being ported from Haveno, which trades Monero. Do not use it with real funds.
 
-Haveno (pronounced ha‧ve‧no) is an open source platform to exchange [Monero](https://getmonero.org) for fiat currencies like USD, EUR, and GBP or other cryptocurrencies like BTC, ETH, and BCH.
+## How it works
 
-Main features:
+- **Peer-to-peer:** traders deal directly with each other. There is no company in the middle.
+- **Non-custodial:** each trade locks BTCZ in a 2-of-3 multisig escrow on the BitcoinZ blockchain. The buyer, the seller and a randomly assigned arbitrator each hold one key, and any two are needed to move the funds.
+- **Private:** all app traffic is routed through Tor. There are no accounts and no identity checks built into the software.
+- **No token:** trades are secured by BTCZ itself.
 
-- Communications are routed through **Tor**, to preserve your privacy.
+## Project structure
 
-- Trades are **peer-to-peer**: trades on Haveno happen between people only, there is no central authority.
+The developers of this repository publish code only. They do not run a trading network, hold escrow keys, act as arbitrators or receive trading fees. Independent groups run networks using this software.
 
-- Trades are **non-custodial**: Haveno supports arbitration in case something goes wrong during the trade, but arbitrators never have access to your funds.
+## Status
 
-- There is **No token**, because it's not needed. Transactions between traders are secured by non-custodial multisignature transactions on the Monero network.
+| Step | Status |
+| --- | --- |
+| 1. Fork Haveno and map the port | In progress |
+| 2. BTCZ wallet layer | Not started |
+| 3. BTCZ multisig escrow in the trade protocol | Not started |
+| 4. Screens and settings | Not started |
+| 5. Test trades and disputes on BTCZ testnet | Not started |
+| Security audit and legal review | Not started |
 
-See the [FAQ on our website](https://haveno.exchange/faq/) for more information.
+See [PORTING.md](PORTING.md) for the technical plan and the list of files that need to change.
 
-## Haveno Demo
+## Contributing
 
-https://github.com/user-attachments/assets/edfb20b6-6f70-44d6-8989-5fc3bd70e0ce
+Help is welcome, especially from Java developers and people who know the BitcoinZ node. Start with [PORTING.md](PORTING.md), then reach out in the BitcoinZ community Telegram or Discord.
 
-## Installing Haveno
+## Credits and license
 
-Haveno can be installed on Linux, macOS, and Windows by using a third party installer and network.
+ExchangeZ is a fork of [Haveno](https://github.com/haveno-dex/haveno), which is itself a fork of [Bisq](https://github.com/bisq-network/bisq). Thanks to both projects and their contributors.
 
-> [!note]
-> The official Haveno repository does not support making real trades directly.
-> 
-> To make real trades with Haveno, first find a third party network, and then use their installer or build their repository. We do not endorse any networks at this time.
-
-A test network is also available for users to make test trades using Monero's stagenet. See the [instructions](https://github.com/haveno-dex/haveno/blob/master/docs/installing.md) to build Haveno and connect to the test network.
-
-Alternatively, you can [create your own mainnet network](https://github.com/haveno-dex/haveno/blob/master/docs/create-mainnet.md).
-
-Note that Haveno is being actively developed. If you find issues or bugs, please let us know.
-
-## Main repositories
-
-- **[haveno](https://github.com/haveno-dex/haveno)** - This repository. The core of Haveno.
-- **[haveno-ts](https://github.com/haveno-dex/haveno-ts)** - TypeScript library for using Haveno.
-- **[haveno-meta](https://github.com/haveno-dex/haveno-meta)** - For project-wide discussions and proposals.
-
-If you wish to help, take a look at the repositories above and look for open issues. We run a bounty program to incentivize development. See [Bounties](#bounties).
-
-## Keep in touch and help out!
-
-Haveno is a community-driven project. For it to be successful it's fundamental to have the support and help of the community. Join the community rooms on our Matrix server:
-
-- General discussions: **Haveno** ([#haveno:monero.social](https://matrix.to/#/#haveno:monero.social)) relayed on IRC/Libera (`#haveno`)
-- Development discussions: **Haveno Development** ([#haveno-development:monero.social](https://matrix.to/#/#haveno-development:monero.social)) relayed on IRC/Libera (`#haveno-development`)
-
-Email: contact@haveno.exchange
-Website: [haveno.exchange](https://haveno.exchange)
-
-## Contributing to Haveno
-
-See the [developer guide](docs/developer-guide.md) to get started developing for Haveno.
-
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for our styling guides.
-
-If you are not able to contribute code and want to contribute development resources, [donations](#support) fund development bounties.
-
-## Bounties
-
-To incentivize development and reward contributors, we adopt a simple bounty system. Contributors may be awarded bounties after completing a task (resolving an issue). Take a look at the [issues labeled '💰bounty'](https://github.com/haveno-dex/haveno/issues?q=is%3Aopen+is%3Aissue+label%3A%F0%9F%92%B0bounty) in the main `haveno` repository. [Details and conditions for receiving a bounty](docs/bounties.md).
-
-## Support
-
-To bring Haveno to life, we need resources. If you have the possibility, please consider donating to the project:
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/haveno-dex/haveno/master/media/donate_monero.png" alt="Donate Monero" width="115" height="115"><br>
-  <code>47fo8N5m2VVW4uojadGQVJ34LFR9yXwDrZDRugjvVSjcTWV2WFSoc1XfNpHmxwmVtfNY9wMBch6259G6BXXFmhU49YG1zfB</code>
-</p>
+ExchangeZ is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same license as Haveno.

@@ -1,0 +1,142 @@
+# Porting ExchangeZ from Monero to BitcoinZ
+
+This document is the working plan for replacing Haveno's Monero layer with BitcoinZ (BTCZ). It is written for contributors.
+
+## Findings so far
+
+- **Escrow:** BTCZ supports Bitcoin-style P2SH multisig on transparent (t-) addresses, so Haveno's 2-of-3 escrow model fits. Shielded (z-) addresses do not support scripts and cannot hold escrow.
+- **Time locks:** BTCZ enforces `OP_CHECKLOCKTIMEVERIFY` at consensus (`src/main.cpp` in [btcz/bitcoinz](https://github.com/btcz/bitcoinz)). It does not have `OP_CHECKSEQUENCEVERIFY`, so any time-locked refund path must use absolute block heights or times.
+- **Transaction signing:** BTCZ is a Zcash fork. Its transactions use Zcash's transaction format and signature-hash rules, not Bitcoin's, so standard Bitcoin libraries cannot sign BTCZ transactions as-is.
+- **Leftover Bisq code:** `core/.../xmr/wallet/TradeWalletService.java` and `BtcWalletService.java` still contain Bisq's bitcoinj-based multisig code. It is a useful reference for Bitcoin-style multisig flows, but it must be adapted to Zcash-format transactions before it can be reused.
+- **Trade fees:** Haveno charges maker and taker fees, and with `ARBITRATOR_ASSIGNS_TRADE_FEE_ADDRESS = true` (in `HavenoUtils.java`) the fees go to the arbitrator's address. ExchangeZ keeps fees away from the developers; whether arbitrators receive them is a network-operator decision.
+- **Monero dependencies:** the Monero library is `io.github.woodser:monero-java` (`gradle/libs.versions.toml`), and `build.gradle` downloads Monero binaries during the build. Both are replaced by a BTCZ node connection.
+
+## Approach
+
+1. **Wallet layer.** Write a BTCZ wallet service that talks to a local `bitcoinzd` node over JSON-RPC (default RPC port 1979). It must cover balances, addresses, sending, transaction history, and creating, funding and co-signing 2-of-3 multisig spends. It replaces `XmrWalletService` and related classes in `core/xmr`.
+2. **Trade protocol.** Rewrite the escrow tasks in `core/trade/protocol/tasks`. Monero multisig needs several rounds of key exchange between traders; Bitcoin-style multisig is simpler: share public keys, build the P2SH address, fund it, then co-sign the payout.
+3. **Offers and API.** Swap Monero amount types and wallet calls in `core/offer` and `core/api`.
+4. **Desktop screens.** Replace Monero-specific views (deposit, withdrawal, transactions, seed words, node settings).
+5. **Build.** Remove the `monero-java` dependency and the Monero binary download, and add BTCZ node configuration.
+6. **Rename.** User-facing names change from Haveno to ExchangeZ. Java package names (`haveno.*`) stay as they are for now, so fixes from upstream Haveno can still be merged.
+
+## Ground rules
+
+- Follow `AGENTS.md`: match existing style, run `checkstyleMain` and compilation for changed modules.
+- Every change that touches funds, keys or signing needs review by a second developer before merging.
+- Nothing ships to mainnet before a professional security audit.
+
+## Files that use the Monero library
+
+These 84 files import `monero.*` directly. Tick each one off as it is ported. Other files may use Monero types indirectly; the compiler will find those once the dependency is removed.
+
+### Core: wallet and node connection (9 files)
+
+- [ ] `core/src/main/java/haveno/core/xmr/Balances.java`
+- [ ] `core/src/main/java/haveno/core/xmr/model/EncryptedConnectionList.java`
+- [ ] `core/src/main/java/haveno/core/xmr/nodes/XmrNodes.java`
+- [ ] `core/src/main/java/haveno/core/xmr/setup/MoneroWalletRpcManager.java`
+- [ ] `core/src/main/java/haveno/core/xmr/wallet/WalletPasswordChange.java`
+- [ ] `core/src/main/java/haveno/core/xmr/wallet/WalletPasswordRecovery.java`
+- [ ] `core/src/main/java/haveno/core/xmr/wallet/WalletService.java`
+- [ ] `core/src/main/java/haveno/core/xmr/wallet/XmrWalletBase.java`
+- [ ] `core/src/main/java/haveno/core/xmr/wallet/XmrWalletService.java`
+
+### Core: trade protocol (escrow steps) (14 files)
+
+- [ ] `core/src/main/java/haveno/core/trade/HavenoUtils.java`
+- [ ] `core/src/main/java/haveno/core/trade/Trade.java`
+- [ ] `core/src/main/java/haveno/core/trade/TradeManager.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/ProcessModel.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/TradePeer.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/ArbitratorProcessDepositRequest.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/ArbitratorProcessReserveTx.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/BuyerPreparePaymentSentMessage.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/MakerRecreateReserveTx.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/MaybeSendSignContractRequest.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/ProcessInitMultisigRequest.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/ProcessSignContractRequest.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/SellerPreparePaymentReceivedMessage.java`
+- [ ] `core/src/main/java/haveno/core/trade/protocol/tasks/TakerReserveTradeFunds.java`
+
+### Core: offers (3 files)
+
+- [ ] `core/src/main/java/haveno/core/offer/OfferBookService.java`
+- [ ] `core/src/main/java/haveno/core/offer/OpenOfferManager.java`
+- [ ] `core/src/main/java/haveno/core/offer/placeoffer/tasks/MakerReserveOfferFunds.java`
+
+### Core: API (12 files)
+
+- [ ] `core/src/main/java/haveno/core/api/CoreApi.java`
+- [ ] `core/src/main/java/haveno/core/api/CoreWalletsService.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrConnectionListener.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrConnectionService.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrKeyImageListener.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrKeyImagePoller.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrLocalNode.java`
+- [ ] `core/src/main/java/haveno/core/api/XmrLocalNodeListener.java`
+- [ ] `core/src/main/java/haveno/core/api/model/XmrDestination.java`
+- [ ] `core/src/main/java/haveno/core/api/model/XmrIncomingTransfer.java`
+- [ ] `core/src/main/java/haveno/core/api/model/XmrOutgoingTransfer.java`
+- [ ] `core/src/main/java/haveno/core/api/model/XmrTx.java`
+
+### Core: other (3 files)
+
+- [ ] `core/src/main/java/haveno/core/app/WalletAppSetup.java`
+- [ ] `core/src/main/java/haveno/core/user/Preferences.java`
+- [ ] `core/src/main/java/haveno/core/util/RecoverPassword.java`
+
+### Desktop app screens (23 files)
+
+- [ ] `desktop/src/main/java/haveno/desktop/components/TxIdTextField.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/account/content/seedwords/SeedWordsView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/deposit/DepositListItem.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/deposit/DepositView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/DisplayedTransactions.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/DummyTransactionAwareTradable.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionAwareOpenOffer.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionAwareTradable.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionAwareTrade.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionListItemFactory.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionsListItem.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/transactions/TransactionsView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/funds/withdrawal/WithdrawalView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/offer/OfferViewUtil.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/overlays/windows/DisputeSummaryWindow.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/overlays/windows/TxDetailsWindow.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/overlays/windows/TxHeroWindow.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/overlays/windows/WalletPasswordWindow.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/portfolio/pendingtrades/steps/TradeDepositView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/portfolio/pendingtrades/steps/TradeStepView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/settings/network/MoneroNetworkListItem.java`
+- [ ] `desktop/src/main/java/haveno/desktop/main/settings/network/NetworkSettingsView.java`
+- [ ] `desktop/src/main/java/haveno/desktop/util/GUIUtil.java`
+
+### Daemon (headless server) (3 files)
+
+- [ ] `daemon/src/main/java/haveno/daemon/grpc/GrpcWalletsService.java`
+- [ ] `daemon/src/main/java/haveno/daemon/grpc/GrpcXmrConnectionService.java`
+- [ ] `daemon/src/main/java/haveno/daemon/grpc/GrpcXmrNodeService.java`
+
+### P2P networking (2 files)
+
+- [ ] `p2p/src/main/java/haveno/network/Socks5ProxyProvider.java`
+- [ ] `p2p/src/main/java/haveno/network/http/HttpClientImpl.java`
+
+### Tests (15 files)
+
+- [ ] `core/src/test/java/haveno/core/crypto/AbstractAccountTest.java`
+- [ ] `core/src/test/java/haveno/core/crypto/AccountCreationTest.java`
+- [ ] `core/src/test/java/haveno/core/crypto/EncryptionTest.java`
+- [ ] `core/src/test/java/haveno/core/crypto/PasswordRecoveryTest.java`
+- [ ] `core/src/test/java/haveno/core/crypto/SeedRestoreTest.java`
+- [ ] `core/src/test/java/haveno/core/crypto/WalletRpcProcessTest.java`
+- [ ] `core/src/test/java/haveno/core/offer/OfferTest.java`
+- [ ] `core/src/test/java/haveno/core/offer/OpenOfferManagerTest.java`
+- [ ] `core/src/test/java/haveno/core/trade/TradeTest.java`
+- [ ] `core/src/test/java/haveno/core/user/PreferencesTest.java`
+- [ ] `core/src/test/java/haveno/core/xmr/nodes/XmrNodesTest.java`
+- [ ] `desktop/src/test/java/haveno/desktop/main/funds/transactions/DisplayedTransactionsTest.java`
+- [ ] `desktop/src/test/java/haveno/desktop/main/funds/transactions/TransactionAwareTradableFactoryTest.java`
+- [ ] `desktop/src/test/java/haveno/desktop/main/funds/transactions/TransactionAwareTradeTest.java`
+- [ ] `desktop/src/test/java/haveno/desktop/main/overlays/OverlayTest.java`
