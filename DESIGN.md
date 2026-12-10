@@ -205,3 +205,12 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] How many confirmations should escrow wait for, given BTCZ's block time?
 - [ ] Who will be the first independent network operator?
 - [ ] How is development funded without trade fees (donations, community grants)?
+- [ ] Should every escrow include a time-locked refund, signed by both traders when the escrow is funded, so funds are never stuck if a trader disappears and the arbitrator's key is lost? BTCZ supports CHECKLOCKTIMEVERIFY. How long should the wait be?
+- [ ] How are deposits checked and broadcast so neither trader can fund late, short or out of order? Haveno has the arbitrator check both deposits and broadcast them together. What refund applies if a trader cancels their deposit after handing it over?
+- [ ] How are escrow keys, especially arbitrators', protected and backed up, given that BTCZ node wallet encryption is experimental and off by default?
+- [ ] Is a full BTCZ node required for version 1, or is there a safe light-wallet option? The current wallet code needs a full node, and light-wallet servers can see which addresses a user watches.
+- [ ] How does a trade recover when a block with its deposits or payout is undone (reorg)? On regtest, deposits from an undone block had to be re-sent.
+- [ ] How large must an arbitrator's bond be compared with the trades they handle, and should each trade's size be capped by the bond?
+- [ ] What evidence rules do arbitrators follow, including partial payments, payments from someone else's account and missing payment references?
+- [ ] How are users told that escrow amounts are public on-chain and that trades on a small chain may be linkable?
+- [ ] What protects the offer network from spam and attacks while it has few nodes?
