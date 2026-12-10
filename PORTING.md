@@ -10,10 +10,16 @@ This document is the working plan for replacing Haveno's Monero layer with Bitco
 - **Leftover Bisq code:** `core/.../xmr/wallet/TradeWalletService.java` and `BtcWalletService.java` still contain Bisq's bitcoinj-based multisig code. It is a useful reference for Bitcoin-style multisig flows, but it must be adapted to Zcash-format transactions before it can be reused.
 - **Trade fees:** Haveno charges maker and taker fees, and with `ARBITRATOR_ASSIGNS_TRADE_FEE_ADDRESS = true` (in `HavenoUtils.java`) the fees go to the arbitrator's address. ExchangeZ keeps fees away from the developers; whether arbitrators receive them is a network-operator decision.
 - **Monero dependencies:** the Monero library is `io.github.woodser:monero-java` (`gradle/libs.versions.toml`), and `build.gradle` downloads Monero binaries during the build. Both are replaced by a BTCZ node connection.
+- **Signing by the node:** because of the Zcash transaction format, the wallet layer lets `bitcoinzd` build and sign transactions (`createrawtransaction`, `signrawtransaction`) instead of signing in Java. Keys never leave the node's wallet.
+- **Watching escrow addresses:** `bitcoinzd` only treats a multisig address as its own if it holds every key (`src/script/ismine.cpp`). For a 2-of-3 escrow, each party must run `addmultisigaddress` (so the node can sign) and `importaddress` (watch-only, so it sees the escrow's funds). `BtczWalletService.addMultisigAddress()` does both.
+- **Transaction expiry:** BTCZ transactions expire after 20 blocks by default (`DEFAULT_TX_EXPIRY_DELTA` in `src/main.h`). Escrow payouts, which are signed by two parties at different times, should be built with `expiryheight` 0 (no expiry).
+- **RPC ports:** 1979 on mainnet, 11979 on testnet and regtest (`src/chainparamsbase.cpp`).
 
 ## Approach
 
 1. **Wallet layer.** Write a BTCZ wallet service that talks to a local `bitcoinzd` node over JSON-RPC (default RPC port 1979). It must cover balances, addresses, sending, transaction history, and creating, funding and co-signing 2-of-3 multisig spends. It replaces `XmrWalletService` and related classes in `core/xmr`.
+   - Done: `core/src/main/java/haveno/core/btcz` has the RPC client (`rpc/BtczRpcClient`), exact amount conversion (`BtczAmounts`), and `wallet/BtczWalletService` covering all of the above. It is not wired into the app yet, so nothing uses it.
+   - Next: test it against a real `bitcoinzd` on regtest (full 2-of-3 create, fund, co-sign, broadcast); add fee handling for raw transactions; add node settings to `Config`; then replace `XmrWalletService` callers.
 2. **Trade protocol.** Rewrite the escrow tasks in `core/trade/protocol/tasks`. Monero multisig needs several rounds of key exchange between traders; Bitcoin-style multisig is simpler: share public keys, build the P2SH address, fund it, then co-sign the payout.
 3. **Offers and API.** Swap Monero amount types and wallet calls in `core/offer` and `core/api`.
 4. **Desktop screens.** Replace Monero-specific views (deposit, withdrawal, transactions, seed words, node settings).

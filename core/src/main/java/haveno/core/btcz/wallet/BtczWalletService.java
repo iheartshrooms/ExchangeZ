@@ -1,0 +1,454 @@
+/*
+ * This file is part of Haveno.
+ *
+ * Haveno is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Haveno is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Haveno. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package haveno.core.btcz.wallet;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.model.BtczChainInfo;
+import haveno.core.btcz.model.BtczMultisigAddress;
+import haveno.core.btcz.model.BtczOutpoint;
+import haveno.core.btcz.model.BtczPrevOutput;
+import haveno.core.btcz.model.BtczSignResult;
+import haveno.core.btcz.model.BtczUnspentOutput;
+import haveno.core.btcz.model.BtczWalletTx;
+import haveno.core.btcz.rpc.BtczRpcClient;
+import haveno.core.btcz.rpc.BtczRpcException;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import javax.annotation.Nullable;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Wallet operations backed by a bitcoinzd node's built-in wallet, over JSON-RPC.
+ *
+ * This is the BitcoinZ counterpart of XmrWalletService. Keys stay in the node's wallet,
+ * and the node does all transaction signing, since BitcoinZ uses Zcash's transaction
+ * format and signature rules, which Bitcoin libraries such as bitcoinj cannot produce.
+ *
+ * Only transparent (t-) addresses are used: escrow needs P2SH multisig scripts, which
+ * shielded (z-) addresses do not support.
+ *
+ * All amounts are in atomic units (1 BTCZ = 100,000,000). All methods block on the node,
+ * so they must not run on the UI thread.
+ *
+ * Not yet wired into the app: see PORTING.md, step 2.
+ */
+@Slf4j
+public class BtczWalletService {
+
+    public static final String CHAIN_MAINNET = "main";
+    public static final String CHAIN_TESTNET = "test";
+    public static final String CHAIN_REGTEST = "regtest";
+
+    // compressed secp256k1 public key, as hex
+    private static final Pattern PUBLIC_KEY_PATTERN = Pattern.compile("^0[23][0-9a-fA-F]{64}$");
+    private static final Pattern TXID_PATTERN = Pattern.compile("^[0-9a-fA-F]{64}$");
+    private static final Pattern HEX_PATTERN = Pattern.compile("^([0-9a-fA-F]{2})+$");
+    private static final int MAX_MULTISIG_KEYS = 16;
+
+    private final BtczRpcClient rpc;
+    private final String expectedChain;
+
+    /**
+     * @param rpc client for the node
+     * @param expectedChain the network this app is configured for: CHAIN_MAINNET, CHAIN_TESTNET or CHAIN_REGTEST
+     */
+    public BtczWalletService(BtczRpcClient rpc, String expectedChain) {
+        this.rpc = Objects.requireNonNull(rpc);
+        if (!CHAIN_MAINNET.equals(expectedChain) && !CHAIN_TESTNET.equals(expectedChain) && !CHAIN_REGTEST.equals(expectedChain)) {
+            throw new IllegalArgumentException("Unknown BitcoinZ chain: " + expectedChain);
+        }
+        this.expectedChain = expectedChain;
+    }
+
+    // ------------------------------- node -------------------------------
+
+    public BtczChainInfo getChainInfo() {
+        JsonObject info = rpc.call("getblockchaininfo").getAsJsonObject();
+        return new BtczChainInfo(
+                info.get("chain").getAsString(),
+                info.get("blocks").getAsLong(),
+                info.get("headers").getAsLong(),
+                getDouble(info, "verificationprogress", 0));
+    }
+
+    /**
+     * Checks that the node is reachable and on the expected network, so that, for example,
+     * a testnet build never sends real mainnet coins.
+     *
+     * @throws BtczRpcException if the node cannot be reached
+     * @throws IllegalStateException if the node is on a different network
+     */
+    public BtczChainInfo checkNode() {
+        BtczChainInfo info = getChainInfo();
+        if (!expectedChain.equals(info.getChain())) {
+            throw new IllegalStateException("BitcoinZ node is on chain '" + info.getChain() + "' but the app expects '" + expectedChain + "'");
+        }
+        return info;
+    }
+
+    public long getHeight() {
+        return rpc.call("getblockcount").getAsLong();
+    }
+
+    // ------------------------------- balances and addresses -------------------------------
+
+    /**
+     * Returns the transparent balance the wallet can spend on its own, counting only outputs
+     * with at least the given number of confirmations.
+     *
+     * Escrow (multisig) funds are not included, since the wallet holds only one of their keys.
+     */
+    public BigInteger getBalance(int minConfirmations) {
+        if (minConfirmations < 0) throw new IllegalArgumentException("minConfirmations must not be negative");
+        return BtczAmounts.fromJson(rpc.call("getbalance", "*", minConfirmations));
+    }
+
+    public BigInteger getUnconfirmedBalance() {
+        return getBalance(0).subtract(getBalance(1));
+    }
+
+    /**
+     * Creates a new transparent receiving address in the node's wallet.
+     */
+    public String getNewAddress() {
+        return rpc.call("getnewaddress").getAsString();
+    }
+
+    public boolean isValidAddress(String address) {
+        if (address == null || address.isBlank()) return false;
+        JsonObject result = rpc.call("validateaddress", address).getAsJsonObject();
+        return result.has("isvalid") && result.get("isvalid").getAsBoolean();
+    }
+
+    /**
+     * Returns true if the address is valid and its key is in this node's wallet.
+     */
+    public boolean isMine(String address) {
+        JsonObject result = rpc.call("validateaddress", address).getAsJsonObject();
+        return getBoolean(result, "isvalid") && getBoolean(result, "ismine");
+    }
+
+    /**
+     * Returns the public key of an address in this wallet. Traders share public keys,
+     * never addresses or private keys, to build a multisig escrow address.
+     *
+     * @throws IllegalArgumentException if the address is not a key address in this wallet
+     */
+    public String getPublicKey(String address) {
+        JsonObject result = rpc.call("validateaddress", address).getAsJsonObject();
+        if (!getBoolean(result, "isvalid")) throw new IllegalArgumentException("Invalid BitcoinZ address: " + address);
+        if (!getBoolean(result, "ismine")) throw new IllegalArgumentException("Address is not in this wallet: " + address);
+        if (!result.has("pubkey")) throw new IllegalArgumentException("Address has no public key (is it a script address?): " + address);
+        return result.get("pubkey").getAsString();
+    }
+
+    /**
+     * Creates a new address in the wallet and returns its public key, for use in a new escrow.
+     */
+    public String getNewPublicKey() {
+        return getPublicKey(getNewAddress());
+    }
+
+    // ------------------------------- sending and history -------------------------------
+
+    /**
+     * Sends coins from the wallet's transparent balance. The node chooses the inputs and adds the fee.
+     *
+     * @return the transaction id
+     */
+    public String send(String address, BigInteger amount) {
+        BtczAmounts.checkValidAmount(amount);
+        if (!isValidAddress(address)) throw new IllegalArgumentException("Invalid BitcoinZ address: " + address);
+        String txid = rpc.call("sendtoaddress", address, BtczAmounts.toJson(amount)).getAsString();
+        log.info("Sent {} BTCZ to {} in tx {}", BtczAmounts.toBtcz(amount).toPlainString(), address, txid);
+        return txid;
+    }
+
+    /**
+     * Lists unspent outputs the wallet knows about, including multisig outputs added with
+     * addMultisigAddress().
+     *
+     * @param addresses only list outputs to these addresses, or all if empty
+     */
+    public List<BtczUnspentOutput> listUnspent(int minConfirmations, Collection<String> addresses) {
+        JsonArray addressArray = new JsonArray();
+        if (addresses != null) addresses.forEach(addressArray::add);
+        JsonArray result = rpc.call("listunspent", minConfirmations, 9999999, addressArray).getAsJsonArray();
+        List<BtczUnspentOutput> outputs = new ArrayList<>();
+        for (JsonElement element : result) {
+            JsonObject utxo = element.getAsJsonObject();
+            outputs.add(new BtczUnspentOutput(
+                    utxo.get("txid").getAsString(),
+                    utxo.get("vout").getAsInt(),
+                    getString(utxo, "address"),
+                    utxo.get("scriptPubKey").getAsString(),
+                    getString(utxo, "redeemScript"),
+                    BtczAmounts.fromJson(utxo.get("amount")),
+                    utxo.get("confirmations").getAsLong(),
+                    getBoolean(utxo, "spendable")));
+        }
+        return outputs;
+    }
+
+    /**
+     * Returns the most recent wallet transactions, newest last.
+     */
+    public List<BtczWalletTx> listTransactions(int count, int skip) {
+        if (count <= 0 || skip < 0) throw new IllegalArgumentException("Invalid count or skip");
+        JsonArray result = rpc.call("listtransactions", "*", count, skip, true).getAsJsonArray();
+        List<BtczWalletTx> txs = new ArrayList<>();
+        for (JsonElement element : result) {
+            JsonObject tx = element.getAsJsonObject();
+            txs.add(new BtczWalletTx(
+                    tx.get("txid").getAsString(),
+                    tx.get("category").getAsString(),
+                    getString(tx, "address"),
+                    BtczAmounts.fromJson(tx.get("amount")),
+                    tx.has("fee") ? BtczAmounts.fromJson(tx.get("fee")) : null,
+                    tx.has("confirmations") ? tx.get("confirmations").getAsLong() : 0,
+                    tx.has("time") ? tx.get("time").getAsLong() : 0));
+        }
+        return txs;
+    }
+
+    /**
+     * Returns the number of confirmations of a transaction that involves this wallet,
+     * including watched multisig addresses, or -1 if the node does not know it.
+     * A negative count from the node means the transaction conflicts with the chain.
+     */
+    public long getConfirmations(String txid) {
+        checkTxid(txid);
+        try {
+            JsonObject tx = rpc.call("gettransaction", txid, true).getAsJsonObject();
+            return tx.get("confirmations").getAsLong();
+        } catch (BtczRpcException e) {
+            if (Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_INVALID_ADDRESS_OR_KEY)) return -1;
+            throw e;
+        }
+    }
+
+    /**
+     * Returns the raw hex of a transaction that involves this wallet.
+     */
+    public String getTransactionHex(String txid) {
+        checkTxid(txid);
+        return rpc.call("gettransaction", txid, true).getAsJsonObject().get("hex").getAsString();
+    }
+
+    // ------------------------------- multisig escrow -------------------------------
+
+    /**
+     * Computes an m-of-n multisig address from public keys, without changing the wallet.
+     *
+     * The keys are sorted first (as in BIP 67), so every trader who has the same keys gets
+     * the same address no matter what order they received them in.
+     */
+    public BtczMultisigAddress createMultisig(int requiredSignatures, Collection<String> publicKeys) {
+        List<String> sortedKeys = checkAndSortKeys(requiredSignatures, publicKeys);
+        JsonObject result = rpc.call("createmultisig", requiredSignatures, toJsonArray(sortedKeys)).getAsJsonObject();
+        return new BtczMultisigAddress(
+                result.get("address").getAsString(),
+                result.get("redeemScript").getAsString(),
+                requiredSignatures,
+                sortedKeys);
+    }
+
+    /**
+     * Adds an m-of-n multisig address to the wallet, so the node tracks its funds and can
+     * sign spends from it with this wallet's key. One of the keys should be in this wallet.
+     *
+     * The node treats a multisig address as its own only if it holds every key, so the
+     * address is also imported as watch-only. Its funds then show in listUnspent() (as not
+     * spendable) and getConfirmations(), but not in getBalance(), since this wallet alone
+     * cannot spend them.
+     *
+     * @param rescan true to scan the whole chain for earlier payments to the address, which
+     *               can take minutes; false for a new escrow address that has not been funded yet
+     */
+    public BtczMultisigAddress addMultisigAddress(int requiredSignatures, Collection<String> publicKeys, boolean rescan) {
+        BtczMultisigAddress multisig = createMultisig(requiredSignatures, publicKeys);
+        String added = rpc.call("addmultisigaddress", requiredSignatures, toJsonArray(multisig.getPublicKeys())).getAsString();
+        if (!multisig.getAddress().equals(added)) {
+            throw new IllegalStateException("Node returned multisig address " + added + " but expected " + multisig.getAddress());
+        }
+        rpc.call("importaddress", multisig.getAddress(), "", rescan);
+        return multisig;
+    }
+
+    /**
+     * Builds an unsigned transaction.
+     *
+     * Any amount not sent to an output is paid as the fee, so callers must check the totals.
+     *
+     * @param inputs the outputs to spend
+     * @param outputs addresses and amounts to pay, in atomic units
+     * @param lockTime 0, or the block height or time before which the transaction cannot be mined
+     * @param expiryHeight the block height after which the transaction can no longer be mined, 0 for none,
+     *                     or null to use the node's default. Spends that several parties sign over time
+     *                     (such as an escrow payout) should use 0, or the default may expire before
+     *                     the last signature is added.
+     * @return the unsigned transaction, as hex
+     */
+    public String createRawTransaction(List<BtczOutpoint> inputs,
+                                       Map<String, BigInteger> outputs,
+                                       long lockTime,
+                                       @Nullable Long expiryHeight) {
+        if (inputs == null || inputs.isEmpty()) throw new IllegalArgumentException("A transaction needs at least one input");
+        if (outputs == null || outputs.isEmpty()) throw new IllegalArgumentException("A transaction needs at least one output");
+        if (lockTime < 0) throw new IllegalArgumentException("lockTime must not be negative");
+        if (expiryHeight != null && expiryHeight < 0) throw new IllegalArgumentException("expiryHeight must not be negative");
+
+        JsonArray inputArray = new JsonArray();
+        for (BtczOutpoint input : inputs) {
+            checkTxid(input.getTxid());
+            JsonObject in = new JsonObject();
+            in.addProperty("txid", input.getTxid());
+            in.addProperty("vout", input.getVout());
+            inputArray.add(in);
+        }
+        JsonObject outputObject = new JsonObject();
+        for (Map.Entry<String, BigInteger> output : outputs.entrySet()) {
+            BtczAmounts.checkValidAmount(output.getValue());
+            outputObject.add(output.getKey(), BtczAmounts.toJson(output.getValue()));
+        }
+
+        JsonElement result = expiryHeight == null
+                ? rpc.call("createrawtransaction", inputArray, outputObject, lockTime)
+                : rpc.call("createrawtransaction", inputArray, outputObject, lockTime, expiryHeight);
+        return result.getAsString();
+    }
+
+    /**
+     * Adds this wallet's signatures to a transaction, keeping any signatures already in it.
+     * For a 2-of-3 escrow payout, the first signer gets back an incomplete transaction and
+     * passes its hex to the second signer.
+     *
+     * To sign a multisig input, the wallet must have added the multisig address first with
+     * addMultisigAddress(): the node only uses a redeem script given here when signing with
+     * explicit private keys, which this service never does.
+     *
+     * @param txHex the transaction to sign
+     * @param prevOutputs details of every output being spent; the amount is required because
+     *                    BitcoinZ signatures commit to it
+     */
+    public BtczSignResult signRawTransaction(String txHex, List<BtczPrevOutput> prevOutputs) {
+        checkHex(txHex);
+        JsonArray prevArray = new JsonArray();
+        if (prevOutputs != null) {
+            for (BtczPrevOutput prev : prevOutputs) {
+                checkTxid(prev.getTxid());
+                JsonObject p = new JsonObject();
+                p.addProperty("txid", prev.getTxid());
+                p.addProperty("vout", prev.getVout());
+                p.addProperty("scriptPubKey", prev.getScriptPubKey());
+                if (prev.getRedeemScript() != null) p.addProperty("redeemScript", prev.getRedeemScript());
+                p.add("amount", BtczAmounts.toJson(prev.getAmount()));
+                prevArray.add(p);
+            }
+        }
+        JsonObject result = rpc.call("signrawtransaction", txHex, prevArray).getAsJsonObject();
+        List<String> errors = new ArrayList<>();
+        if (result.has("errors") && result.get("errors").isJsonArray()) {
+            for (JsonElement error : result.getAsJsonArray("errors")) {
+                JsonObject e = error.getAsJsonObject();
+                errors.add(getString(e, "txid") + ":" + (e.has("vout") ? e.get("vout").getAsInt() : "?") + " " + getString(e, "error"));
+            }
+        }
+        return new BtczSignResult(result.get("hex").getAsString(), getBoolean(result, "complete"), Collections.unmodifiableList(errors));
+    }
+
+    /**
+     * Broadcasts a fully signed transaction.
+     *
+     * @return the transaction id
+     */
+    public String sendRawTransaction(String txHex) {
+        checkHex(txHex);
+        String txid = rpc.call("sendrawtransaction", txHex).getAsString();
+        log.info("Broadcast BitcoinZ tx {}", txid);
+        return txid;
+    }
+
+    /**
+     * Decodes a raw transaction so its inputs and outputs can be checked before signing.
+     */
+    public JsonObject decodeRawTransaction(String txHex) {
+        checkHex(txHex);
+        return rpc.call("decoderawtransaction", txHex).getAsJsonObject();
+    }
+
+    // ------------------------------- helpers -------------------------------
+
+    static List<String> checkAndSortKeys(int requiredSignatures, Collection<String> publicKeys) {
+        if (publicKeys == null || publicKeys.isEmpty()) throw new IllegalArgumentException("No public keys given");
+        if (publicKeys.size() > MAX_MULTISIG_KEYS) throw new IllegalArgumentException("Too many public keys: " + publicKeys.size());
+        if (requiredSignatures < 1 || requiredSignatures > publicKeys.size()) {
+            throw new IllegalArgumentException("Required signatures must be between 1 and " + publicKeys.size());
+        }
+        List<String> keys = new ArrayList<>();
+        for (String key : publicKeys) {
+            if (key == null || !PUBLIC_KEY_PATTERN.matcher(key).matches()) {
+                throw new IllegalArgumentException("Not a compressed public key: " + key);
+            }
+            keys.add(key.toLowerCase());
+        }
+        if (new HashSet<>(keys).size() != keys.size()) throw new IllegalArgumentException("Public keys must be distinct");
+        Collections.sort(keys);
+        return keys;
+    }
+
+    private static void checkTxid(String txid) {
+        if (txid == null || !TXID_PATTERN.matcher(txid).matches()) throw new IllegalArgumentException("Invalid transaction id: " + txid);
+    }
+
+    private static void checkHex(String hex) {
+        if (hex == null || !HEX_PATTERN.matcher(hex).matches()) throw new IllegalArgumentException("Invalid transaction hex");
+    }
+
+    private static JsonArray toJsonArray(List<String> values) {
+        JsonArray array = new JsonArray();
+        values.forEach(array::add);
+        return array;
+    }
+
+    @Nullable
+    private static String getString(JsonObject obj, String key) {
+        JsonElement value = obj.get(key);
+        return value == null || value.isJsonNull() ? null : value.getAsString();
+    }
+
+    private static boolean getBoolean(JsonObject obj, String key) {
+        JsonElement value = obj.get(key);
+        return value != null && !value.isJsonNull() && value.getAsBoolean();
+    }
+
+    private static double getDouble(JsonObject obj, String key, double defaultValue) {
+        JsonElement value = obj.get(key);
+        return value == null || value.isJsonNull() ? defaultValue : value.getAsDouble();
+    }
+}
