@@ -240,6 +240,10 @@ public class BtczWalletService {
      * Returns the number of confirmations of a transaction that involves this wallet,
      * including watched multisig addresses, or -1 if the node does not know it.
      * A negative count from the node means the transaction conflicts with the chain.
+     *
+     * The node adds new transactions to its wallet on a background thread, so a transaction
+     * broadcast with sendRawTransaction() is usually not in the wallet yet when the call returns.
+     * Such a transaction is found in the mempool instead and reported as 0 confirmations.
      */
     public long getConfirmations(String txid) {
         checkTxid(txid);
@@ -247,9 +251,12 @@ public class BtczWalletService {
             JsonObject tx = rpc.call("gettransaction", txid, true).getAsJsonObject();
             return tx.get("confirmations").getAsLong();
         } catch (BtczRpcException e) {
-            if (Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_INVALID_ADDRESS_OR_KEY)) return -1;
-            throw e;
+            if (!Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_INVALID_ADDRESS_OR_KEY)) throw e;
         }
+        for (JsonElement mempoolTxid : rpc.call("getrawmempool").getAsJsonArray()) {
+            if (txid.equalsIgnoreCase(mempoolTxid.getAsString())) return 0;
+        }
+        return -1;
     }
 
     /**
