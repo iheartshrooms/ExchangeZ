@@ -91,6 +91,13 @@ public class BtczWalletService {
 
     // ------------------------------- node -------------------------------
 
+    /**
+     * The chain name the node must report: CHAIN_MAINNET, CHAIN_TESTNET or CHAIN_REGTEST.
+     */
+    public String getExpectedChain() {
+        return expectedChain;
+    }
+
     public BtczChainInfo getChainInfo() {
         JsonObject info = rpc.call("getblockchaininfo").getAsJsonObject();
         return new BtczChainInfo(

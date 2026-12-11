@@ -66,7 +66,7 @@ How each part of Haveno that uses Monero maps to BitcoinZ:
 
 | App feature | Monero today | BitcoinZ replacement | Status |
 | --- | --- | --- | --- |
-| Node connection and sync status | `XmrConnectionService` (1,672 lines: public node lists, Tor, fallbacks) | One configured node; sync from `getblockchaininfo` (`BtczChainInfo.isSynced()`) | Settings done; status service to write |
+| Node connection and sync status | `XmrConnectionService` (1,672 lines: public node lists, Tor, fallbacks) | One configured node; sync from `getblockchaininfo` (`BtczChainInfo.isSynced()`) | Done: `BtczConnectionService`, shown in the status bar |
 | Receiving addresses per offer and trade | Subaddresses, `XmrAddressEntry` | A new t-address per offer and trade (`getNewAddress()`), same bookkeeping | To write |
 | Funds reserved by open offers | `freezeOutputs()` / `thawOutputs()`, `fixReservedOutputs()` | `lockOutputs()` / `unlockOutputs()`, applied again at every startup | Wallet methods done and tested |
 | Proof of funds for offers | Reserve transaction, key image checks (`XmrKeyImagePoller`) | Signed but unbroadcast transaction; arbitrator checks its inputs are unspent (`gettxout`) | Needs design (no `testmempoolaccept`) |
@@ -81,7 +81,7 @@ How each part of Haveno that uses Monero maps to BitcoinZ:
 Order of work. Each stage keeps the app compiling, with the Monero code still in place until the last stage:
 
 1. **Settings and wiring** (done): node options, `BtczModule`, output locks and wallet backup.
-2. **Node status:** a small `BtczConnectionService` that polls the node and reports connected, synced and height, like `XmrConnectionService`, plus a startup check that the node is on the right chain.
+2. **Node status** (done): `BtczConnectionService` checks the node every 10 seconds (2 on regtest) and reports not set up, connecting, starting, syncing, synced, wrong network, not reachable or error. `HavenoSetup` starts it and the status bar shows it beside the Monero status, in red when there is a problem; the node, network and problem are in its tooltip.
 3. **Funds screens and balances:** deposit, withdrawal, transaction history and balances backed by `BtczWalletService`. The first visible switch, with no escrow involved, so it is the safest to test end to end.
 4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`.
 5. **Trade protocol** (Approach step 2): deposits checked and broadcast together by the arbitrator, payouts through `createPayoutTransaction()` and `checkPayoutTransaction()`, disputes, the refund path, and rebroadcasting after reorgs.
