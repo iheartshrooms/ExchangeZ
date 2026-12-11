@@ -27,6 +27,7 @@ import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.common.view.View;
 import haveno.desktop.common.view.ViewLoader;
 import haveno.desktop.main.MainView;
+import haveno.desktop.main.funds.btcz.BtczWalletView;
 import haveno.desktop.main.funds.deposit.DepositView;
 import haveno.desktop.main.funds.transactions.TransactionsView;
 import haveno.desktop.main.funds.withdrawal.WithdrawalView;
@@ -56,7 +57,7 @@ public class FundsView extends ActivatableView<VBox, Void> {
     @FXML
     Separator headerSeparator;
     @FXML
-    Tab depositTab, withdrawalTab, transactionsTab;
+    Tab depositTab, withdrawalTab, transactionsTab, btczTab;
 
     private Navigation.Listener navigationListener;
     private ChangeListener<Tab> tabChangeListener;
@@ -77,6 +78,7 @@ public class FundsView extends ActivatableView<VBox, Void> {
         depositTab.setText(Res.get("funds.tab.deposit"));
         withdrawalTab.setText(Res.get("funds.tab.withdrawal"));
         transactionsTab.setText(Res.get("funds.tab.transactions"));
+        btczTab.setText(Res.get("funds.tab.btcz"));
 
         // preserve the tab content's clipping when a view exceeds the available space
         Rectangle contentClip = new Rectangle();
@@ -114,6 +116,8 @@ public class FundsView extends ActivatableView<VBox, Void> {
                 navigation.navigateTo(MainView.class, FundsView.class, WithdrawalView.class);
             else if (newValue == transactionsTab)
                 navigation.navigateTo(MainView.class, FundsView.class, TransactionsView.class);
+            else if (newValue == btczTab)
+                navigation.navigateTo(MainView.class, FundsView.class, BtczWalletView.class);
         };
     }
 
@@ -132,6 +136,8 @@ public class FundsView extends ActivatableView<VBox, Void> {
             navigation.navigateTo(MainView.class, FundsView.class, WithdrawalView.class);
         else if (tabPane.getSelectionModel().getSelectedItem() == transactionsTab)
             navigation.navigateTo(MainView.class, FundsView.class, TransactionsView.class);
+        else if (tabPane.getSelectionModel().getSelectedItem() == btczTab)
+            navigation.navigateTo(MainView.class, FundsView.class, BtczWalletView.class);
     }
 
     @Override
@@ -150,6 +156,8 @@ public class FundsView extends ActivatableView<VBox, Void> {
             currentTab = withdrawalTab;
         else if (view instanceof TransactionsView)
             currentTab = transactionsTab;
+        else if (view instanceof BtczWalletView)
+            currentTab = btczTab;
 
         Region controls = view instanceof TransactionsView transactionsView ? transactionsView.getHeaderControls() : null;
         if (controls == null) headerControls.getChildren().clear();

@@ -53,6 +53,14 @@ public final class BtczAmounts {
     }
 
     /**
+     * Formats an amount for display without trailing zeros, e.g. 20.5 or 0.00000192.
+     */
+    public static String format(BigInteger atomicUnits) {
+        if (atomicUnits.signum() == 0) return "0";
+        return toBtcz(atomicUnits).stripTrailingZeros().toPlainString();
+    }
+
+    /**
      * Reads an amount from a node response without going through a double.
      */
     public static BigInteger fromJson(JsonElement btcz) {

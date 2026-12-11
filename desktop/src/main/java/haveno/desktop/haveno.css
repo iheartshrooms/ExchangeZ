@@ -2939,6 +2939,29 @@ textfield */
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.2), 12, 0, 0, 3);
 }
 
+/* BitcoinZ wallet (Funds) */
+.btcz-wallet-card {
+    -fx-background-color: -bs-background-color;
+    -fx-background-radius: 8;
+    -fx-padding: 14 16 16 16;
+}
+
+.btcz-wallet-balance-title {
+    -fx-font-size: 0.923em;
+    -fx-text-fill: -bs-color-gray-6;
+}
+
+.btcz-wallet-balance-amount {
+    -fx-font-size: 1.231em;
+    -fx-font-family: "IBM Plex Sans Medium";
+    -fx-text-fill: -bs-text-color;
+}
+
+.btcz-wallet-notice {
+    -fx-text-fill: -bs-rd-error-red;
+    -fx-font-size: 1.077em;
+}
+
 .deposit-hero-title {
     -fx-font-size: 1.462em;
     -fx-font-family: "IBM Plex Sans Medium";
