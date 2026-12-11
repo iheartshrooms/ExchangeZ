@@ -27,11 +27,11 @@ The developers of this repository publish code only. They do not run a trading n
 | 5. Test trades and disputes on BTCZ testnet | Not started |
 | Security audit and legal review | Not started |
 
-See [PORTING.md](PORTING.md) for the technical plan and the list of files that need to change.
+See [DESIGN.md](DESIGN.md) for the design (how trades, escrow, arbitration and governance work) and [PORTING.md](PORTING.md) for the technical plan and the list of files that need to change.
 
 ## Contributing
 
-Help is welcome, especially from Java developers and people who know the BitcoinZ node. Start with [PORTING.md](PORTING.md), then reach out in the BitcoinZ community Telegram or Discord.
+Help is welcome, especially from Java developers and people who know the BitcoinZ node. Start with [DESIGN.md](DESIGN.md) and [PORTING.md](PORTING.md), then reach out in the BitcoinZ community Telegram or Discord.
 
 ## Credits and license
 
