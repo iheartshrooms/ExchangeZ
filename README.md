@@ -21,7 +21,7 @@ The developers of this repository publish code only. They do not run a trading n
 | Step | Status |
 | --- | --- |
 | 1. Fork Haveno and map the port | In progress |
-| 2. BTCZ wallet layer | Not started |
+| 2. BTCZ wallet layer | In progress |
 | 3. BTCZ multisig escrow in the trade protocol | Not started |
 | 4. Screens and settings | Not started |
 | 5. Test trades and disputes on BTCZ testnet | Not started |
