@@ -1,0 +1,87 @@
+/*
+ * This file is part of Haveno.
+ *
+ * Haveno is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Haveno is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Haveno. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package haveno.core.btcz;
+
+import com.google.inject.Provides;
+import com.google.inject.Singleton;
+import haveno.common.app.AppModule;
+import haveno.common.config.Config;
+import haveno.core.btcz.rpc.BtczRpcClient;
+import haveno.core.btcz.rpc.BtczRpcConfig;
+import haveno.core.btcz.wallet.BtczWalletService;
+
+import static com.google.inject.name.Names.named;
+
+/**
+ * Provides the BitcoinZ node settings and wallet service to the rest of the app,
+ * as XmrModule does for Monero.
+ *
+ * The services are created the first time something asks for them, so installing this
+ * module does not contact the node or change startup. The BitcoinZ classes are built here
+ * with @Provides methods rather than @Inject constructors, so they stay free of Guice and
+ * can be used on their own, e.g. in regtest test programs.
+ */
+public class BtczModule extends AppModule {
+
+    public BtczModule(Config config) {
+        super(config);
+    }
+
+    @Override
+    protected void configure() {
+        bindConstant().annotatedWith(named(Config.BTCZ_NODE_HOST)).to(config.btczNodeHost);
+        bindConstant().annotatedWith(named(Config.BTCZ_NODE_PORT)).to(config.btczNodePort);
+        bindConstant().annotatedWith(named(Config.BTCZ_NODE_USERNAME)).to(config.btczNodeUsername);
+        bindConstant().annotatedWith(named(Config.BTCZ_NODE_PASSWORD)).to(config.btczNodePassword);
+        bindConstant().annotatedWith(named(Config.BTCZ_NETWORK)).to(config.btczNetwork);
+    }
+
+    @Provides
+    @Singleton
+    BtczRpcConfig provideBtczRpcConfig() {
+        return new BtczRpcConfig(config.btczNodeHost, config.btczNodePort, config.btczNodeUsername, config.btczNodePassword);
+    }
+
+    @Provides
+    @Singleton
+    BtczRpcClient provideBtczRpcClient(BtczRpcConfig rpcConfig) {
+        return new BtczRpcClient(rpcConfig);
+    }
+
+    @Provides
+    @Singleton
+    BtczWalletService provideBtczWalletService(BtczRpcClient rpcClient) {
+        return new BtczWalletService(rpcClient, toChain(config.btczNetwork));
+    }
+
+    /**
+     * Converts a btczNetwork option value to the chain name bitcoinzd reports in getblockchaininfo.
+     */
+    static String toChain(String btczNetwork) {
+        switch (btczNetwork) {
+            case Config.BTCZ_MAINNET:
+                return BtczWalletService.CHAIN_MAINNET;
+            case Config.BTCZ_TESTNET:
+                return BtczWalletService.CHAIN_TESTNET;
+            case Config.BTCZ_REGTEST:
+                return BtczWalletService.CHAIN_REGTEST;
+            default:
+                throw new IllegalArgumentException("Unknown BitcoinZ network: " + btczNetwork);
+        }
+    }
+}

@@ -27,6 +27,7 @@ import haveno.common.proto.network.NetworkProtoResolver;
 import haveno.common.proto.persistable.PersistenceProtoResolver;
 import haveno.core.alert.AlertModule;
 import haveno.core.app.TorSetup;
+import haveno.core.btcz.BtczModule;
 import haveno.core.filter.FilterModule;
 import haveno.core.network.CoreBanFilter;
 import haveno.core.network.p2p.seed.DefaultSeedNodeRepository;
@@ -93,6 +94,7 @@ public class ModuleForAppWithP2p extends AppModule {
         install(new OfferModule(config));
         install(new P2PModule(config));
         install(new XmrModule(config));
+        install(new BtczModule(config));
         install(new AlertModule(config));
         install(new FilterModule(config));
         install(new XmrConnectionModule(config));

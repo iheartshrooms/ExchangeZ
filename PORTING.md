@@ -17,6 +17,9 @@ This document is the working plan for replacing Haveno's Monero layer with Bitco
 - **RPC ports:** 1979 on mainnet, 11979 on testnet and regtest (`src/chainparamsbase.cpp`).
 - **Network fees:** the standard fee is 1,000 units (0.00001 BTCZ, ZIP 313). `bitcoinzd` always relays and mines a transaction paying at least that, whatever its size (`DEFAULT_FEE` in `src/policy/fees.h`, `CFeeRate::GetFeeForRelay` in `src/amount.cpp`). `sendrawtransaction` rejects fees above 0.1 BTCZ as "absurdly-high-fee", and outputs below 54 units are dust. These are in `BtczFees`. Haveno splits the payout fee evenly between buyer and seller; in disputes the arbitrator chooses who pays (`Trade.getBuyerSellerPayoutTxFee`).
 - **Reorgs:** when a block is undone, `bitcoinzd` does not always put its transactions back in the mempool. On regtest, escrow deposits from an undone block were left neither confirmed nor waiting (`gettransaction` reports -1 confirmations), although they were still valid. Peers that saw a transaction before do not ask for it again, so each party should rebroadcast dropped escrow transactions (`BtczWalletService.rebroadcastTransaction()`). The trade protocol must watch for this.
+- **Locks are in memory only:** `lockunspent`, which keeps funds reserved for open offers from being spent, is forgotten whenever `bitcoinzd` stops (its own help text says so; confirmed on regtest). The app must apply its locks again at startup, as Haveno's `fixReservedOutputs()` does for Monero.
+- **No seed words for escrow keys:** BTCZ transparent keys are random, not derived from a seed (`CWallet::GenerateNewKey` in `src/wallet/wallet.cpp`). Backups are copies of the node's wallet file (`backupwallet`, which needs the node's `-exportdir` option). The node pre-generates 100 keys, so a backup also covers the next addresses; on regtest a restored backup held an address made 51 addresses later.
+- **No `testmempoolaccept`:** BTCZ cannot check whether a transaction would be accepted without broadcasting it. Haveno's proof-of-funds "reserve transaction" check will need another method (see the switch-over plan).
 - **Wallet encryption is experimental:** `encryptwallet` only works with `-experimentalfeatures -developerencryptwallet` (`src/experimental_features.cpp`), so most users' node wallets, which hold their escrow keys, are not password-protected. Haveno encrypts its own wallet with the app password. How ExchangeZ protects keys at rest is an open design question.
 
 ## Approach
@@ -26,12 +29,65 @@ This document is the working plan for replacing Haveno's Monero layer with Bitco
    - Tested on three regtest `bitcoinzd` 2.3.1 nodes (seller, buyer, arbitrator, each with its own wallet): escrow creation, funding by both traders, a normal payout signed by seller then buyer 25 blocks later, a dispute payout signed by arbitrator and buyer, and rejection of payouts with only one signature.
    - Fees and payout checks: `createPayoutTransaction()` refuses a payout unless the escrow total equals the outputs plus a valid fee exactly. `checkPayoutTransaction()` lets each signer confirm a payout matches what was agreed before signing: same escrow inputs, outputs and fee, no expiry or time lock, no shielded parts.
    - Also tested on regtest: tampered payouts (shifted amounts, extra output, hidden fee, expiry, partial spend) are caught before signing; the smallest allowed output (54 units); an escrow funded by four payments, worth about 1.4 million BTCZ, paid out exactly; a node stopped mid-trade and restarted; an arbitrator who joins after funding (rescan); and a reorg that drops the deposits, recovered by rebroadcasting.
-   - Next: add node settings to `Config`; then replace `XmrWalletService` callers.
+   - Node settings and wiring: `btczNode*` and `btczNetwork` options in `Config`, and `BtczModule`, which provides `BtczWalletService` to the rest of the app (see "BitcoinZ node settings" below). Nothing uses it yet.
+   - Next: follow the switch-over plan below.
 2. **Trade protocol.** Rewrite the escrow tasks in `core/trade/protocol/tasks`. Monero multisig needs several rounds of key exchange between traders; Bitcoin-style multisig is simpler: share public keys, build the P2SH address, fund it, then co-sign the payout.
 3. **Offers and API.** Swap Monero amount types and wallet calls in `core/offer` and `core/api`.
 4. **Desktop screens.** Replace Monero-specific views (deposit, withdrawal, transactions, seed words, node settings).
-5. **Build.** Remove the `monero-java` dependency and the Monero binary download, and add BTCZ node configuration.
+5. **Build.** Remove the `monero-java` dependency and the Monero binary download. (BTCZ node configuration is done; see "BitcoinZ node settings".)
 6. **Rename.** User-facing names change from Haveno to ExchangeZ. Java package names (`haveno.*`) stay as they are for now, so fixes from upstream Haveno can still be merged.
+
+## BitcoinZ node settings
+
+The app reads these options from the command line or from `haveno.properties` in its data folder, like the Monero node options. Put the password in `haveno.properties` rather than on the command line, where other programs on the computer can see it.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `btczNodeHost` | `127.0.0.1` | Machine running `bitcoinzd` |
+| `btczNodePort` | 1979 on mainnet, 11979 on testnet and regtest | `bitcoinzd` RPC port |
+| `btczNodeUsername` | empty | `rpcuser` from `bitcoinz.conf` |
+| `btczNodePassword` | empty | `rpcpassword` from `bitcoinz.conf` |
+| `btczNetwork` | follows `baseCurrencyNetwork`: `XMR_MAINNET` → `mainnet`, `XMR_STAGENET` → `testnet`, `XMR_LOCAL` → `regtest` | Network the node is on |
+
+A mainnet app only accepts a mainnet node, and a test app never accepts one, so test builds cannot touch real coins. `BtczWalletService.checkNode()` also refuses a node whose chain differs from `btczNetwork`.
+
+Example `haveno.properties` for a local regtest node:
+
+```
+baseCurrencyNetwork=XMR_LOCAL
+btczNodePort=11979
+btczNodeUsername=exchangez
+btczNodePassword=change-this
+```
+
+## Switch-over plan
+
+How each part of Haveno that uses Monero maps to BitcoinZ:
+
+| App feature | Monero today | BitcoinZ replacement | Status |
+| --- | --- | --- | --- |
+| Node connection and sync status | `XmrConnectionService` (1,672 lines: public node lists, Tor, fallbacks) | One configured node; sync from `getblockchaininfo` (`BtczChainInfo.isSynced()`) | Settings done; status service to write |
+| Receiving addresses per offer and trade | Subaddresses, `XmrAddressEntry` | A new t-address per offer and trade (`getNewAddress()`), same bookkeeping | To write |
+| Funds reserved by open offers | `freezeOutputs()` / `thawOutputs()`, `fixReservedOutputs()` | `lockOutputs()` / `unlockOutputs()`, applied again at every startup | Wallet methods done and tested |
+| Proof of funds for offers | Reserve transaction, key image checks (`XmrKeyImagePoller`) | Signed but unbroadcast transaction; arbitrator checks its inputs are unspent (`gettxout`) | Needs design (no `testmempoolaccept`) |
+| Balances and updates | Wallet listeners | Poll the node, or use `-walletnotify` / `-blocknotify` | To write |
+| Sending and withdrawing | `createTx()`, `createSweepTxs()` | `send()`, `createRawTransaction()` | Wallet done |
+| History and transaction details | `MoneroTxWallet` (31 imports) | `BtczWalletTx`, `gettransaction` | To write |
+| Network fees | `getFeeEstimate()` | `BtczFees.DEFAULT_FEE` | Done |
+| Escrow | Monero multisig and its trade tasks | 2-of-3 P2SH in `BtczWalletService` | Wallet done; protocol is step 2 |
+| Backup and restore | 25 seed words, `restoreWalletFromSeed()` | Wallet file backup (`backupWallet()`), restore by starting the node from it | Wallet done and tested; screens to write |
+| Wallet password | Monero wallet encrypted with the app password | Experimental in BTCZ | Open question in `DESIGN.md` |
+
+Order of work. Each stage keeps the app compiling, with the Monero code still in place until the last stage:
+
+1. **Settings and wiring** (done): node options, `BtczModule`, output locks and wallet backup.
+2. **Node status:** a small `BtczConnectionService` that polls the node and reports connected, synced and height, like `XmrConnectionService`, plus a startup check that the node is on the right chain.
+3. **Funds screens and balances:** deposit, withdrawal, transaction history and balances backed by `BtczWalletService`. The first visible switch, with no escrow involved, so it is the safest to test end to end.
+4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`.
+5. **Trade protocol** (Approach step 2): deposits checked and broadcast together by the arbitrator, payouts through `createPayoutTransaction()` and `checkPayoutTransaction()`, disputes, the refund path, and rebroadcasting after reorgs.
+6. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
+7. **Startup and settings screens:** seed words become wallet backup, the wallet password, the node settings view.
+8. **Remove Monero:** the `monero-java` dependency and binary download, then rename `BaseCurrencyNetwork` (its `XMR_*` names also name the app's data folders, so this needs a migration) and user-facing names.
 
 ## Ground rules
 
