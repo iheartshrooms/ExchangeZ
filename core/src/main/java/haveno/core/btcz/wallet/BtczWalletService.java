@@ -21,6 +21,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.model.BtczChainInfo;
 import haveno.core.btcz.model.BtczMultisigAddress;
 import haveno.core.btcz.model.BtczOutpoint;
@@ -34,10 +35,12 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -238,8 +241,12 @@ public class BtczWalletService {
 
     /**
      * Returns the number of confirmations of a transaction that involves this wallet,
-     * including watched multisig addresses, or -1 if the node does not know it.
-     * A negative count from the node means the transaction conflicts with the chain.
+     * including watched multisig addresses, or -1 if it is neither in the chain nor waiting
+     * in the mempool.
+     *
+     * -1 can also mean a transaction that was confirmed has dropped out: when a block is
+     * undone (a reorg), bitcoinzd does not always put its transactions back in the mempool.
+     * If the transaction is still valid, rebroadcastTransaction() sends it again.
      *
      * The node adds new transactions to its wallet on a background thread, so a transaction
      * broadcast with sendRawTransaction() is usually not in the wallet yet when the call returns.
@@ -311,6 +318,7 @@ public class BtczWalletService {
      * Builds an unsigned transaction.
      *
      * Any amount not sent to an output is paid as the fee, so callers must check the totals.
+     * For escrow payouts, use createPayoutTransaction(), which does.
      *
      * @param inputs the outputs to spend
      * @param outputs addresses and amounts to pay, in atomic units
@@ -348,6 +356,114 @@ public class BtczWalletService {
                 ? rpc.call("createrawtransaction", inputArray, outputObject, lockTime)
                 : rpc.call("createrawtransaction", inputArray, outputObject, lockTime, expiryHeight);
         return result.getAsString();
+    }
+
+    /**
+     * Builds an unsigned escrow payout that spends every given escrow output, pays exactly
+     * the given outputs, and pays exactly the given network fee. The payout never expires,
+     * so the second signer can add their signature at any later time.
+     *
+     * @param escrowOutputs the escrow's unspent outputs, all of which are spent
+     * @param outputs addresses and amounts to pay, in atomic units; none may be dust
+     * @param fee the network fee, from BtczFees.DEFAULT_FEE to BtczFees.MAX_FEE
+     * @throws IllegalArgumentException if the inputs do not equal the outputs plus the fee exactly
+     * @return the unsigned transaction, as hex
+     */
+    public String createPayoutTransaction(List<BtczUnspentOutput> escrowOutputs, Map<String, BigInteger> outputs, BigInteger fee) {
+        if (escrowOutputs == null || escrowOutputs.isEmpty()) throw new IllegalArgumentException("No escrow outputs to spend");
+        BtczFees.checkFee(fee);
+        List<BtczPrevOutput> spent = new ArrayList<>();
+        for (BtczUnspentOutput output : escrowOutputs) spent.add(output.toPrevOutput());
+        checkPayoutAmounts(spent, outputs, fee);
+        List<BtczOutpoint> inputs = new ArrayList<>();
+        for (BtczUnspentOutput output : escrowOutputs) inputs.add(output.toOutpoint());
+        return createRawTransaction(inputs, outputs, 0, 0L);
+    }
+
+    /**
+     * Checks that a payout transaction, typically received from the other signer, is exactly
+     * the expected one before this wallet signs it: it spends exactly the given escrow outputs,
+     * pays exactly the expected outputs and fee, has no time lock or expiry, and has no shielded parts.
+     *
+     * The escrow outputs and their amounts must come from this wallet's own node, not from the
+     * other signer, or a dishonest signer could hide a larger fee.
+     *
+     * @throws IllegalArgumentException describing the first difference found
+     */
+    public void checkPayoutTransaction(String txHex,
+                                       List<BtczPrevOutput> escrowOutputs,
+                                       Map<String, BigInteger> expectedOutputs,
+                                       BigInteger expectedFee) {
+        BtczFees.checkFee(expectedFee);
+        checkPayoutAmounts(escrowOutputs, expectedOutputs, expectedFee);
+        JsonObject tx = decodeRawTransaction(txHex);
+
+        if (tx.get("locktime").getAsLong() != 0) throw new IllegalArgumentException("Payout has a time lock");
+        if (tx.has("expiryheight") && tx.get("expiryheight").getAsLong() != 0) {
+            throw new IllegalArgumentException("Payout expires at block " + tx.get("expiryheight").getAsLong());
+        }
+        for (String shieldedPart : List.of("vJoinSplit", "vShieldedSpend", "vShieldedOutput")) {
+            if (tx.has(shieldedPart) && tx.getAsJsonArray(shieldedPart).size() > 0) {
+                throw new IllegalArgumentException("Payout has shielded parts (" + shieldedPart + ")");
+            }
+        }
+
+        // inputs: exactly the escrow outputs, each once
+        Set<String> expectedInputs = new HashSet<>();
+        for (BtczPrevOutput prev : escrowOutputs) expectedInputs.add(prev.getTxid().toLowerCase() + ":" + prev.getVout());
+        Set<String> actualInputs = new HashSet<>();
+        JsonArray vin = tx.getAsJsonArray("vin");
+        for (JsonElement element : vin) {
+            JsonObject in = element.getAsJsonObject();
+            if (!in.has("txid")) throw new IllegalArgumentException("Payout has an unexpected coinbase input");
+            actualInputs.add(in.get("txid").getAsString().toLowerCase() + ":" + in.get("vout").getAsInt());
+        }
+        if (vin.size() != actualInputs.size() || !actualInputs.equals(expectedInputs)) {
+            throw new IllegalArgumentException("Payout spends " + actualInputs + " but expected " + expectedInputs);
+        }
+
+        // outputs: exactly the expected addresses and amounts
+        Map<String, BigInteger> actualOutputs = new HashMap<>();
+        JsonArray vout = tx.getAsJsonArray("vout");
+        for (JsonElement element : vout) {
+            JsonObject out = element.getAsJsonObject();
+            JsonObject script = out.getAsJsonObject("scriptPubKey");
+            JsonArray addresses = script.has("addresses") ? script.getAsJsonArray("addresses") : null;
+            if (addresses == null || addresses.size() != 1) {
+                throw new IllegalArgumentException("Payout output " + out.get("n") + " does not pay a single address");
+            }
+            String address = addresses.get(0).getAsString();
+            if (actualOutputs.put(address, BigInteger.valueOf(out.get("valueZat").getAsLong())) != null) {
+                throw new IllegalArgumentException("Payout pays " + address + " more than once");
+            }
+        }
+        if (!actualOutputs.equals(new HashMap<>(expectedOutputs))) {
+            throw new IllegalArgumentException("Payout pays " + actualOutputs + " but expected " + expectedOutputs);
+        }
+    }
+
+    private static void checkPayoutAmounts(List<BtczPrevOutput> spent, Map<String, BigInteger> outputs, BigInteger fee) {
+        if (spent == null || spent.isEmpty()) throw new IllegalArgumentException("No escrow outputs given");
+        if (outputs == null || outputs.isEmpty()) throw new IllegalArgumentException("A payout needs at least one output");
+        Set<String> outpoints = new HashSet<>();
+        BigInteger totalIn = BigInteger.ZERO;
+        for (BtczPrevOutput prev : spent) {
+            if (!outpoints.add(prev.getTxid().toLowerCase() + ":" + prev.getVout())) {
+                throw new IllegalArgumentException("Escrow output listed twice: " + prev.getTxid() + ":" + prev.getVout());
+            }
+            totalIn = totalIn.add(prev.getAmount());
+        }
+        BigInteger totalOut = BigInteger.ZERO;
+        for (Map.Entry<String, BigInteger> output : outputs.entrySet()) {
+            BtczAmounts.checkValidAmount(output.getValue());
+            if (BtczFees.isDust(output.getValue())) {
+                throw new IllegalArgumentException("Output to " + output.getKey() + " is below the dust threshold: " + output.getValue());
+            }
+            totalOut = totalOut.add(output.getValue());
+        }
+        if (!totalIn.equals(totalOut.add(fee))) {
+            throw new IllegalArgumentException("Escrow holds " + totalIn + " but outputs plus fee add up to " + totalOut.add(fee));
+        }
     }
 
     /**
@@ -399,6 +515,25 @@ public class BtczWalletService {
         String txid = rpc.call("sendrawtransaction", txHex).getAsString();
         log.info("Broadcast BitcoinZ tx {}", txid);
         return txid;
+    }
+
+    /**
+     * Sends a transaction this wallet knows about (including one involving a watched escrow
+     * address) to the network again, for example after a reorg dropped it.
+     *
+     * @return true if the node accepted it again or it is already waiting in the mempool,
+     *         false if it is already in the chain
+     * @throws BtczRpcException if the node rejects it, e.g. because its inputs were spent elsewhere
+     */
+    public boolean rebroadcastTransaction(String txid) {
+        String txHex = getTransactionHex(txid);
+        try {
+            sendRawTransaction(txHex);
+            return true;
+        } catch (BtczRpcException e) {
+            if (Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_VERIFY_ALREADY_IN_CHAIN)) return false;
+            throw e;
+        }
     }
 
     /**

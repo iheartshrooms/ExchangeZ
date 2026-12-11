@@ -97,7 +97,9 @@ public class BtczRpcClient {
         try {
             response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new BtczRpcException("Could not reach BitcoinZ node at " + config.getUrl() + " for '" + method + "': " + e.getMessage(), e);
+            // some connection errors, such as a refused connection, have no message
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            throw new BtczRpcException("Could not reach BitcoinZ node at " + config.getUrl() + " for '" + method + "': " + reason, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BtczRpcException("Interrupted while calling BitcoinZ node method '" + method + "'", e);
