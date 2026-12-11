@@ -26,6 +26,7 @@ import haveno.common.UserThread;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.api.model.XmrBalanceInfo;
+import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.LanguageUtil;
 import haveno.core.locale.Res;
@@ -774,8 +775,32 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         Label xmrInfoLabel = new AutoTooltipLabel();
         xmrInfoLabel.setId("footer-pane");
         xmrInfoLabel.textProperty().bind(model.getXmrInfo());
-        setLeftAnchor(xmrInfoLabel, 10d);
-        setBottomAnchor(xmrInfoLabel, 7d);
+
+        // BTCZ node status, with the node, network and any problem in a tooltip
+        Label btczInfoLabel = new Label();
+        btczInfoLabel.setId("footer-pane");
+        Consumer<BtczNodeStatus> showBtczStatus = status -> {
+            btczInfoLabel.setText(MainViewModel.formatBtczInfo(status));
+            btczInfoLabel.setTooltip(new Tooltip(model.getBtczInfoTooltip(status)));
+            boolean problem = status.getState() == BtczNodeStatus.State.WRONG_NETWORK
+                    || status.getState() == BtczNodeStatus.State.OFFLINE
+                    || status.getState() == BtczNodeStatus.State.ERROR;
+            // same error styling as the XMR label below
+            if (problem) {
+                btczInfoLabel.setId("splash-error-state-msg");
+                if (!btczInfoLabel.getStyleClass().contains("error-text")) btczInfoLabel.getStyleClass().add("error-text");
+            } else {
+                btczInfoLabel.setId("footer-pane");
+                btczInfoLabel.getStyleClass().remove("error-text");
+            }
+        };
+        showBtczStatus.accept(model.getBtczNodeStatus().get());
+        model.getBtczNodeStatus().addListener((ov, oldValue, newValue) -> showBtczStatus.accept(newValue));
+
+        HBox footerInfoBox = new HBox(16, xmrInfoLabel, btczInfoLabel);
+        footerInfoBox.setAlignment(Pos.CENTER_LEFT);
+        setLeftAnchor(footerInfoBox, 10d);
+        setBottomAnchor(footerInfoBox, 7d);
 
         // temporarily disabled due to high CPU usage (per issue #4649)
         //ProgressBar blockchainSyncIndicator = new JFXProgressBar(-1);
@@ -946,7 +971,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         setRightAnchor(vBox, networkIconRightAnchor + 45);
         setBottomAnchor(vBox, 7d);
 
-        return new AnchorPane(separator, xmrInfoLabel, versionBox, vBox, p2PNetworkStatusIcon, p2PNetworkIcon, useDarkModeIcon) {{
+        return new AnchorPane(separator, footerInfoBox, versionBox, vBox, p2PNetworkStatusIcon, p2PNetworkIcon, useDarkModeIcon) {{
             setId("footer-pane");
             setMinHeight(30);
             setMaxHeight(30);

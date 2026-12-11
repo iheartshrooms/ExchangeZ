@@ -34,6 +34,8 @@ import haveno.core.alert.PrivateNotificationManager;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.app.HavenoSetup;
+import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -116,6 +118,7 @@ import java.util.concurrent.TimeUnit;
 public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener {
     private final HavenoSetup havenoSetup;
     private final XmrConnectionService xmrConnectionService;
+    private final BtczConnectionService btczConnectionService;
     private final User user;
     private final BalancePresentation balancePresentation;
     private final SupportTicketsPresentation supportTicketsPresentation;
@@ -163,6 +166,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     public MainViewModel(HavenoSetup havenoSetup,
                          XmrConnectionService xmrConnectionService,
                          XmrWalletService xmrWalletService,
+                         BtczConnectionService btczConnectionService,
                          User user,
                          BalancePresentation balancePresentation,
                          SupportTicketsPresentation supportTicketsPresentation,
@@ -185,6 +189,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                          Navigation navigation) {
         this.havenoSetup = havenoSetup;
         this.xmrConnectionService = xmrConnectionService;
+        this.btczConnectionService = btczConnectionService;
         passwordRecoveryRequired = xmrWalletService.passwordRecoveryRequiredProperty();
         this.user = user;
         this.balancePresentation = balancePresentation;
@@ -711,6 +716,40 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         final StringProperty combinedInfo = new SimpleStringProperty();
         combinedInfo.bind(havenoSetup.getXmrInfo());
         return combinedInfo;
+    }
+
+    ReadOnlyObjectProperty<BtczNodeStatus> getBtczNodeStatus() {
+        return btczConnectionService.statusProperty();
+    }
+
+    static String formatBtczInfo(BtczNodeStatus status) {
+        switch (status.getState()) {
+            case NOT_CONFIGURED:
+                return Res.get("mainView.footer.btczInfo.notConfigured");
+            case CONNECTING:
+                return Res.get("mainView.footer.btczInfo.connecting");
+            case STARTING:
+                return Res.get("mainView.footer.btczInfo.starting");
+            case SYNCING:
+                return Res.get("mainView.footer.btczInfo.syncing", status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
+            case SYNCED:
+                return Res.get("mainView.footer.btczInfo.synced", status.getChainInfo().getBlocks());
+            case WRONG_NETWORK:
+                return Res.get("mainView.footer.btczInfo.wrongNetwork");
+            case OFFLINE:
+                return Res.get("mainView.footer.btczInfo.offline");
+            default:
+                return Res.get("mainView.footer.btczInfo.error");
+        }
+    }
+
+    /**
+     * Details for the BitcoinZ status tooltip: which node and network, plus the problem if there is one.
+     */
+    String getBtczInfoTooltip(BtczNodeStatus status) {
+        if (status.getState() == BtczNodeStatus.State.NOT_CONFIGURED) return Res.get("mainView.footer.btczInfo.tooltip.notConfigured");
+        String node = Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
+        return status.getMessage() == null ? node : node + "\n" + status.getMessage();
     }
 
     StringProperty getCombinedFooterInfo() {

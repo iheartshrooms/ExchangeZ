@@ -1,0 +1,147 @@
+/*
+ * This file is part of Haveno.
+ *
+ * Haveno is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Haveno is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Haveno. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package haveno.core.btcz;
+
+import haveno.common.UserThread;
+import haveno.core.btcz.model.BtczChainInfo;
+import haveno.core.btcz.model.BtczNodeStatus;
+import haveno.core.btcz.rpc.BtczRpcConfig;
+import haveno.core.btcz.rpc.BtczRpcException;
+import haveno.core.btcz.wallet.BtczWalletService;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Keeps track of the BitcoinZ node: whether it can be reached, whether it is on the configured
+ * network, and how far it has synced. This is the BitcoinZ counterpart of XmrConnectionService,
+ * much simpler because the app uses one configured node rather than a list of public nodes.
+ *
+ * The node is checked on a background thread every poll interval. Without an RPC password the
+ * service reports NOT_CONFIGURED and never contacts a node.
+ */
+@Slf4j
+public class BtczConnectionService {
+
+    private final BtczWalletService walletService;
+    private final BtczRpcConfig rpcConfig;
+    private final Duration pollInterval;
+    private final ObjectProperty<BtczNodeStatus> status = new SimpleObjectProperty<>(BtczNodeStatus.CONNECTING);
+    private volatile BtczNodeStatus lastStatus = BtczNodeStatus.CONNECTING;
+    private ScheduledExecutorService executor;
+
+    public BtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, Duration pollInterval) {
+        this.walletService = Objects.requireNonNull(walletService);
+        this.rpcConfig = Objects.requireNonNull(rpcConfig);
+        this.pollInterval = Objects.requireNonNull(pollInterval);
+    }
+
+    /**
+     * Returns true if an RPC password is set, i.e. the user has set up a BitcoinZ node.
+     */
+    public boolean isConfigured() {
+        return !rpcConfig.getPassword().isEmpty();
+    }
+
+    /**
+     * Starts checking the node. Calling it again has no effect.
+     */
+    public synchronized void start() {
+        if (executor != null) return;
+        if (!isConfigured()) {
+            log.info("No BitcoinZ node configured (btczNodePassword is not set)");
+            update(BtczNodeStatus.NOT_CONFIGURED);
+            return;
+        }
+        log.info("Checking BitcoinZ node at {} every {} seconds", rpcConfig.getUrl(), pollInterval.toSeconds());
+        executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "BtczConnectionService");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.scheduleWithFixedDelay(this::poll, 0, pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Stops checking the node, waiting up to 5 seconds for a check in progress to end.
+     */
+    public synchronized void shutDown() {
+        if (executor == null) return;
+        executor.shutdownNow();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) log.warn("BitcoinZ node check did not stop within 5 seconds");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        executor = null;
+    }
+
+    /**
+     * The latest status, as a JavaFX property updated on the user thread, for the UI to bind to.
+     */
+    public ReadOnlyObjectProperty<BtczNodeStatus> statusProperty() {
+        return status;
+    }
+
+    /**
+     * The latest status, safe to read from any thread.
+     */
+    public BtczNodeStatus getStatus() {
+        return lastStatus;
+    }
+
+    /**
+     * Checks the node once and returns the result. Normally called by the background thread.
+     */
+    public BtczNodeStatus poll() {
+        BtczNodeStatus next;
+        try {
+            BtczChainInfo info = walletService.getChainInfo();
+            if (!walletService.getExpectedChain().equals(info.getChain())) {
+                next = new BtczNodeStatus(BtczNodeStatus.State.WRONG_NETWORK, null,
+                        "BitcoinZ node is on chain '" + info.getChain() + "' but the app expects '" + walletService.getExpectedChain() + "'");
+            } else {
+                next = new BtczNodeStatus(info.isSynced() ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, null);
+            }
+        } catch (BtczRpcException e) {
+            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
+            else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
+        } catch (RuntimeException e) {
+            next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.toString());
+        }
+        update(next);
+        return next;
+    }
+
+    private void update(BtczNodeStatus next) {
+        BtczNodeStatus previous = lastStatus;
+        lastStatus = next;
+        if (previous.getState() != next.getState()) {
+            if (next.getMessage() == null) log.info("BitcoinZ node is {}", next.getState());
+            else log.warn("BitcoinZ node is {}: {}", next.getState(), next.getMessage());
+        }
+        UserThread.execute(() -> status.set(next));
+    }
+}

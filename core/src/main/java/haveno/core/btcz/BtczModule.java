@@ -24,12 +24,13 @@ import haveno.common.config.Config;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
+import java.time.Duration;
 
 import static com.google.inject.name.Names.named;
 
 /**
- * Provides the BitcoinZ node settings and wallet service to the rest of the app,
- * as XmrModule does for Monero.
+ * Provides the BitcoinZ node settings, wallet service and connection service to the rest of
+ * the app, as XmrModule and XmrConnectionModule do for Monero.
  *
  * The services are created the first time something asks for them, so installing this
  * module does not contact the node or change startup. The BitcoinZ classes are built here
@@ -67,6 +68,14 @@ public class BtczModule extends AppModule {
     @Singleton
     BtczWalletService provideBtczWalletService(BtczRpcClient rpcClient) {
         return new BtczWalletService(rpcClient, toChain(config.btczNetwork));
+    }
+
+    @Provides
+    @Singleton
+    BtczConnectionService provideBtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig) {
+        // BitcoinZ mines a block every 2.5 minutes, so checking every 10 seconds is plenty; regtest blocks come on demand
+        Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
+        return new BtczConnectionService(walletService, rpcConfig, pollInterval);
     }
 
     /**
