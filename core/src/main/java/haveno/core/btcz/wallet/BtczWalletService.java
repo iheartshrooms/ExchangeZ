@@ -71,6 +71,7 @@ public class BtczWalletService {
     private static final Pattern PUBLIC_KEY_PATTERN = Pattern.compile("^0[23][0-9a-fA-F]{64}$");
     private static final Pattern TXID_PATTERN = Pattern.compile("^[0-9a-fA-F]{64}$");
     private static final Pattern HEX_PATTERN = Pattern.compile("^([0-9a-fA-F]{2})+$");
+    private static final Pattern BACKUP_FILE_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9]+$");
     private static final int MAX_MULTISIG_KEYS = 16;
 
     private final BtczRpcClient rpc;
@@ -216,6 +217,73 @@ public class BtczWalletService {
                     getBoolean(utxo, "spendable")));
         }
         return outputs;
+    }
+
+    /**
+     * Locks outputs so the node's wallet does not spend them in send() or other automatic
+     * coin selection, e.g. funds reserved for an open offer. Locked outputs are left out of
+     * listUnspent() but still count in getBalance().
+     *
+     * Locks are kept in the node's memory only and are cleared whenever the node stops,
+     * so they must be applied again after the node restarts.
+     */
+    public void lockOutputs(Collection<BtczOutpoint> outputs) {
+        setOutputsLocked(outputs, true);
+    }
+
+    /**
+     * Unlocks outputs locked with lockOutputs(), so the wallet can spend them again.
+     */
+    public void unlockOutputs(Collection<BtczOutpoint> outputs) {
+        setOutputsLocked(outputs, false);
+    }
+
+    /**
+     * Returns the outputs currently locked in the node's memory.
+     */
+    public List<BtczOutpoint> listLockedOutputs() {
+        List<BtczOutpoint> locked = new ArrayList<>();
+        for (JsonElement element : rpc.call("listlockunspent").getAsJsonArray()) {
+            JsonObject outpoint = element.getAsJsonObject();
+            locked.add(new BtczOutpoint(outpoint.get("txid").getAsString(), outpoint.get("vout").getAsInt()));
+        }
+        return locked;
+    }
+
+    private void setOutputsLocked(Collection<BtczOutpoint> outputs, boolean lock) {
+        if (outputs == null || outputs.isEmpty()) return;
+        JsonArray outpoints = new JsonArray();
+        for (BtczOutpoint output : outputs) {
+            checkTxid(output.getTxid());
+            JsonObject outpoint = new JsonObject();
+            outpoint.addProperty("txid", output.getTxid());
+            outpoint.addProperty("vout", output.getVout());
+            outpoints.add(outpoint);
+        }
+        if (!rpc.call("lockunspent", !lock, outpoints).getAsBoolean()) {
+            throw new BtczRpcException("BitcoinZ node did not " + (lock ? "lock" : "unlock") + " the outputs", null, null);
+        }
+    }
+
+    /**
+     * Copies the node's wallet file, which holds every key, including escrow keys.
+     *
+     * BitcoinZ transparent keys are random, not derived from a seed (CWallet::GenerateNewKey in
+     * src/wallet/wallet.cpp), so there are no seed words to write down: a wallet file backup is the
+     * only way to recover them. The node pre-generates keys (its keypool, 100 by default), so a backup
+     * also covers the next addresses; take a new one before the keypool runs out.
+     *
+     * @param fileName letters and digits only; the node saves it in the folder set by its -exportdir option
+     * @return the full path of the backup on the node's machine
+     * @throws BtczRpcException if the node was started without -exportdir
+     */
+    public String backupWallet(String fileName) {
+        if (fileName == null || !BACKUP_FILE_NAME_PATTERN.matcher(fileName).matches()) {
+            throw new IllegalArgumentException("Backup file name must be letters and digits only: " + fileName);
+        }
+        String path = rpc.call("backupwallet", fileName).getAsString();
+        log.info("Backed up BitcoinZ wallet to {}", path);
+        return path;
     }
 
     /**

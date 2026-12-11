@@ -111,6 +111,11 @@ public class Config {
     public static final String XMR_NODE_USERNAME = "xmrNodeUsername";
     public static final String XMR_NODE_PASSWORD = "xmrNodePassword";
     public static final String XMR_NODES = "xmrNodes";
+    public static final String BTCZ_NODE_HOST = "btczNodeHost";
+    public static final String BTCZ_NODE_PORT = "btczNodePort";
+    public static final String BTCZ_NODE_USERNAME = "btczNodeUsername";
+    public static final String BTCZ_NODE_PASSWORD = "btczNodePassword";
+    public static final String BTCZ_NETWORK = "btczNetwork";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -140,6 +145,12 @@ public class Config {
     public static final int UNSPECIFIED_PORT = -1;
     public static final String DEFAULT_REGTEST_HOST = "none";
     public static final int DEFAULT_NUM_CONNECTIONS_FOR_BTC = 9; // down from BitcoinJ default of 12
+    public static final String DEFAULT_BTCZ_NODE_HOST = "127.0.0.1";
+    public static final int DEFAULT_BTCZ_MAINNET_RPC_PORT = 1979; // from src/chainparamsbase.cpp in btcz/bitcoinz
+    public static final int DEFAULT_BTCZ_TESTNET_RPC_PORT = 11979; // also the regtest default
+    public static final String BTCZ_MAINNET = "mainnet";
+    public static final String BTCZ_TESTNET = "testnet";
+    public static final String BTCZ_REGTEST = "regtest";
     static final String DEFAULT_CONFIG_FILE_NAME = "haveno.properties";
 
     // Static fields that provide access to Config properties in locations where injecting
@@ -217,6 +228,11 @@ public class Config {
     public final String xmrNodeUsername;
     public final String xmrNodePassword;
     public final String xmrNodes;
+    public final String btczNodeHost;
+    public final int btczNodePort;
+    public final String btczNodeUsername;
+    public final String btczNodePassword;
+    public final String btczNetwork;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -626,6 +642,32 @@ public class Config {
                         .describedAs("ip[,...]")
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<String> btczNodeHostOpt =
+                parser.accepts(BTCZ_NODE_HOST, "Host of the BitcoinZ node (bitcoinzd) to use")
+                        .withRequiredArg()
+                        .defaultsTo(DEFAULT_BTCZ_NODE_HOST);
+
+        ArgumentAcceptingOptionSpec<Integer> btczNodePortOpt =
+                parser.accepts(BTCZ_NODE_PORT, "RPC port of the BitcoinZ node (default: 1979 on mainnet, 11979 on testnet and regtest)")
+                        .withRequiredArg()
+                        .ofType(int.class)
+                        .defaultsTo(0);
+
+        ArgumentAcceptingOptionSpec<String> btczNodeUsernameOpt =
+                parser.accepts(BTCZ_NODE_USERNAME, "RPC username of the BitcoinZ node (rpcuser in bitcoinz.conf)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> btczNodePasswordOpt =
+                parser.accepts(BTCZ_NODE_PASSWORD, "RPC password of the BitcoinZ node (rpcpassword in bitcoinz.conf)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> btczNetworkOpt =
+                parser.accepts(BTCZ_NETWORK, "BitcoinZ network of the node: mainnet, testnet or regtest (default: matches the base currency network)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<Boolean> useNativeXmrWalletOpt =
                 parser.accepts(USE_NATIVE_XMR_WALLET, "Use the native Monero wallet library instead of monero-wallet-rpc (overrides the setting in the UI)")
                         .withRequiredArg()
@@ -865,6 +907,15 @@ public class Config {
             this.xmrNodeUsername = options.valueOf(xmrNodeUsernameOpt);
             this.xmrNodePassword = options.valueOf(xmrNodePasswordOpt);
             this.xmrNodes = options.valueOf(xmrNodesOpt);
+            this.btczNodeHost = options.valueOf(btczNodeHostOpt);
+            this.btczNetwork = options.valueOf(btczNetworkOpt).isEmpty()
+                    ? defaultBtczNetwork(this.baseCurrencyNetwork)
+                    : options.valueOf(btczNetworkOpt);
+            this.btczNodePort = options.valueOf(btczNodePortOpt) == 0
+                    ? (BTCZ_MAINNET.equals(this.btczNetwork) ? DEFAULT_BTCZ_MAINNET_RPC_PORT : DEFAULT_BTCZ_TESTNET_RPC_PORT)
+                    : options.valueOf(btczNodePortOpt);
+            this.btczNodeUsername = options.valueOf(btczNodeUsernameOpt);
+            this.btczNodePassword = options.valueOf(btczNodePasswordOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);
@@ -896,6 +947,20 @@ public class Config {
                             ex.getMessage());
         }
 
+        if (!BTCZ_MAINNET.equals(btczNetwork) && !BTCZ_TESTNET.equals(btczNetwork) && !BTCZ_REGTEST.equals(btczNetwork))
+            throw new ConfigException("The '%s' option must be %s, %s or %s, not '%s'", BTCZ_NETWORK, BTCZ_MAINNET, BTCZ_TESTNET, BTCZ_REGTEST, btczNetwork);
+
+        // keep real coins and test coins apart: a mainnet app only talks to a mainnet node, and vice versa
+        if (baseCurrencyNetwork.isMainnet() != BTCZ_MAINNET.equals(btczNetwork))
+            throw new ConfigException("The '%s' option is '%s' but the '%s' option is '%s'; mainnet and test networks cannot be mixed",
+                    BTCZ_NETWORK, btczNetwork, BASE_CURRENCY_NETWORK, baseCurrencyNetwork);
+
+        if (btczNodeHost.isBlank())
+            throw new ConfigException("The '%s' option must not be empty", BTCZ_NODE_HOST);
+
+        if (btczNodePort < 1 || btczNodePort > 65535)
+            throw new ConfigException("The '%s' option must be a port between 1 and 65535", BTCZ_NODE_PORT);
+
         if (apiHiddenServiceBeforeLogin && !apiHiddenService)
             throw new ConfigException("The '%s' option requires '%s'", API_HIDDEN_SERVICE_BEFORE_LOGIN, API_HIDDEN_SERVICE);
 
@@ -920,6 +985,12 @@ public class Config {
         // Assign values to special-case static fields
         APP_DATA_DIR_VALUE = appDataDir;
         BASE_CURRENCY_NETWORK_VALUE = baseCurrencyNetwork;
+    }
+
+    private static String defaultBtczNetwork(BaseCurrencyNetwork baseCurrencyNetwork) {
+        if (baseCurrencyNetwork.isMainnet()) return BTCZ_MAINNET;
+        if (baseCurrencyNetwork.isStagenet()) return BTCZ_TESTNET;
+        return BTCZ_REGTEST;
     }
 
     private static File absoluteConfigFile(File parentDir, String relativeConfigFilePath) {

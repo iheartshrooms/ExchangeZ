@@ -21,6 +21,11 @@ import static haveno.common.config.Config.APP_DATA_DIR;
 import static haveno.common.config.Config.APP_NAME;
 import static haveno.common.config.Config.BASE_CURRENCY_NETWORK;
 import static haveno.common.config.Config.BANNED_XMR_NODES;
+import static haveno.common.config.Config.BTCZ_NETWORK;
+import static haveno.common.config.Config.BTCZ_NODE_HOST;
+import static haveno.common.config.Config.BTCZ_NODE_PASSWORD;
+import static haveno.common.config.Config.BTCZ_NODE_PORT;
+import static haveno.common.config.Config.BTCZ_NODE_USERNAME;
 import static haveno.common.config.Config.CONFIG_FILE;
 import static haveno.common.config.Config.DEFAULT_CONFIG_FILE_NAME;
 import static haveno.common.config.Config.HELP;
@@ -314,6 +319,52 @@ public class ConfigTests {
         assertThrows(ConfigException.class, () -> configWithOpts(opt(API_HIDDEN_SERVICE, true), opt(API_PASSWORD, "12345678"), opt(API_HIDDEN_SERVICE_PORT, 65536)));
         assertThrows(ConfigException.class, () -> configWithOpts(opt(API_HIDDEN_SERVICE, true), opt(API_PASSWORD, "12345678"),
                 opt(BASE_CURRENCY_NETWORK, "XMR_STAGENET"), opt(USE_LOCALHOST_FOR_P2P, true)));
+    }
+
+    @Test
+    public void whenNoBtczOptionsAreSet_thenBtczNodeDefaultsMatchTheBaseCurrencyNetwork() {
+        Config mainnet = new Config();
+        assertEquals("127.0.0.1", mainnet.btczNodeHost);
+        assertEquals("mainnet", mainnet.btczNetwork);
+        assertEquals(1979, mainnet.btczNodePort);
+        assertEquals("", mainnet.btczNodeUsername);
+        assertEquals("", mainnet.btczNodePassword);
+
+        Config stagenet = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_STAGENET"));
+        assertEquals("testnet", stagenet.btczNetwork);
+        assertEquals(11979, stagenet.btczNodePort);
+
+        Config local = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_LOCAL"));
+        assertEquals("regtest", local.btczNetwork);
+        assertEquals(11979, local.btczNodePort);
+    }
+
+    @Test
+    public void whenBtczOptionsAreSet_thenBtczNodePropertiesReflectTheirValues() {
+        Config config = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_STAGENET"), opt(BTCZ_NETWORK, "regtest"),
+                opt(BTCZ_NODE_HOST, "192.0.2.5"), opt(BTCZ_NODE_PORT, 12001),
+                opt(BTCZ_NODE_USERNAME, "user"), opt(BTCZ_NODE_PASSWORD, "secret"));
+        assertEquals("regtest", config.btczNetwork);
+        assertEquals("192.0.2.5", config.btczNodeHost);
+        assertEquals(12001, config.btczNodePort);
+        assertEquals("user", config.btczNodeUsername);
+        assertEquals("secret", config.btczNodePassword);
+    }
+
+    @Test
+    public void whenBtczNetworkMixesMainnetAndTestNetworks_thenConfigExceptionIsThrown() {
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NETWORK, "testnet")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NETWORK, "regtest")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_STAGENET"), opt(BTCZ_NETWORK, "mainnet")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_LOCAL"), opt(BTCZ_NETWORK, "mainnet")));
+    }
+
+    @Test
+    public void whenBtczNetworkOrPortIsInvalid_thenConfigExceptionIsThrown() {
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NETWORK, "main")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PORT, 65536)));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PORT, -1)));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_HOST, " ")));
     }
 
     // == TEST SUPPORT FACILITIES ========================================================
