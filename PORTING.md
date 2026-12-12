@@ -71,7 +71,7 @@ How each part of Haveno that uses Monero maps to BitcoinZ:
 | Node connection and sync status | `XmrConnectionService` (1,672 lines: public node lists, Tor, fallbacks) | One configured node; sync from `getblockchaininfo` (`BtczChainInfo.isSynced()`) | Done: `BtczConnectionService`, shown in the status bar |
 | Receiving addresses per offer and trade | Subaddresses, `XmrAddressEntry` | A new t-address per offer and trade (`getNewAddress()`), same bookkeeping | To write |
 | Funds reserved by open offers | `freezeOutputs()` / `thawOutputs()`, `fixReservedOutputs()` | `lockOutputs()` / `unlockOutputs()`, applied again at every startup | Wallet methods done and tested |
-| Proof of funds for offers | Reserve transaction, key image checks (`XmrKeyImagePoller`) | Signed but unbroadcast transaction; arbitrator checks its inputs are unspent (`gettxout`) | Needs design (no `testmempoolaccept`) |
+| Proof of funds for offers | Reserve transaction, key image checks (`XmrKeyImagePoller`) | Signed but unbroadcast reserve transaction (`createReserveTransaction()`); arbitrator checks it with `verifyReserveTransaction()` and watches its inputs with `getSpentOutputs()` | Wallet methods done and tested; not yet used by offers |
 | Balances and updates | Wallet listeners | Poll the node, or use `-walletnotify` / `-blocknotify` | Done for the BitcoinZ tab (polls every 3 seconds); the top bar still shows Monero |
 | Sending and withdrawing | `createTx()`, `createSweepTxs()` | `send()`, `sendAll()`, `createRawTransaction()` | Done in the BitcoinZ tab |
 | History and transaction details | `MoneroTxWallet` (31 imports) | `BtczWalletTx`, `gettransaction` | Done in the BitcoinZ tab |
@@ -85,11 +85,33 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 1. **Settings and wiring** (done): node options, `BtczModule`, output locks and wallet backup.
 2. **Node status** (done): `BtczConnectionService` checks the node every 10 seconds (2 on regtest) and reports not set up, connecting, starting, syncing, synced, wrong network, not reachable or error. `HavenoSetup` starts it and the status bar shows it beside the Monero status, in red when there is a problem; the node, network and problem are in its tooltip.
 3. **Funds screens and balances** (done): a **BitcoinZ** tab under Wallet (`BtczWalletView`) with balances (available, pending, reserved), a deposit address with QR code, sending (with "send all") and transaction history. It sits beside the Monero tabs, because offers and trades still use Monero until stages 4 and 5; at that point Haveno's own Receive, Send and Transactions tabs switch to BitcoinZ and this tab folds into them, along with the balances in the top bar.
-4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`.
+4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`. In steps:
+   - **4a. Reserve transactions** (done): wallet methods to build, check and watch the proof of funds. See "Proof of funds" below.
+   - **4b. Reserved-funds bookkeeping:** remember which outputs each open offer reserved, and lock them again at every startup.
+   - **4c. Amounts and prices:** Haveno counts Monero in 12 decimals, BitcoinZ uses 8; trade limits and minimum amounts need BitcoinZ-sized values; prices per 1 BTCZ shown with 8 decimals.
+   - **4d. Offer creation and arbitrator signing:** use the reserve transaction in place of Monero's in placing, signing and checking offers.
+   - **4e. Create-offer screens**, then a BTCZ price source for market-price offers.
 5. **Trade protocol** (Approach step 2): deposits checked and broadcast together by the arbitrator, payouts through `createPayoutTransaction()` and `checkPayoutTransaction()`, disputes, the refund path, and rebroadcasting after reorgs.
 6. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
 7. **Startup and settings screens:** seed words become wallet backup, the wallet password, the node settings view.
 8. **Remove Monero:** the `monero-java` dependency and binary download, then rename `BaseCurrencyNetwork` (its `XMR_*` names also name the app's data folders, so this needs a migration) and user-facing names.
+
+## Proof of funds
+
+Haveno makes an offer maker prove they hold the funds by building a Monero "reserve transaction" that is signed but not broadcast. The arbitrator checks it by handing it to its Monero node without relaying it. BitcoinZ has no such "check without relaying" call (no `testmempoolaccept`), so the check is put together from calls it does have (`BtczWalletService`, tested on regtest by a 38-check scenario):
+
+- **Building** (`createReserveTransaction()`): the maker's wallet picks confirmed outputs of its own ordinary addresses, largest first, locks them, and signs a transaction that pays the penalty outputs and returns everything else, less the standard fee, to the maker's own return address. It never expires and has no time lock, so the penalty can be applied at any later time. Mining rewards are never picked: on mainnet they can only be spent to a shielded address.
+- **Checking** (`verifyReserveTransaction()`), done by the arbitrator with only its own node:
+  - every input is unspent, even counting the mempool (`gettxout` with `includemempool`), has enough confirmations, is an ordinary pay-to-public-key-hash output and is not a mining reward;
+  - every signature is valid: `signrawtransaction` with an empty private key list signs nothing but still checks each input's signature against the coins it spends, and reports `complete` only if all are valid;
+  - every signature signs the whole transaction (`SIGHASH_ALL`), so nobody holding it can change where the money goes;
+  - it pays exactly the expected penalty outputs plus one return output of at least the reserved amount, with a fee within the network's limits.
+- **Watching** (`getSpentOutputs()`): once any input is spent, the reserve can no longer be mined. Monero needs a key image poller for this; here it is a `gettxout` call per input. A spend is seen once it reaches the arbitrator's node, which takes a few seconds on the network.
+- **Applying the penalty:** the arbitrator broadcasts the reserve transaction as-is with `sendRawTransaction()`.
+
+The penalty outputs are a list of addresses and amounts, so where the penalty goes (Haveno burns it; a community float fund with a share for the arbitrator has been proposed) is a setting decided in step 4d, not part of the wallet code.
+
+Unlike Monero, the reserve transaction shows the arbitrator which of the maker's addresses hold the funds and how much they hold in total.
 
 ## Ground rules
 
