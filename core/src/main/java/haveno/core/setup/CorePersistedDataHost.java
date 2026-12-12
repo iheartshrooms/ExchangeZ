@@ -19,6 +19,7 @@ package haveno.core.setup;
 
 import com.google.inject.Injector;
 import haveno.common.proto.persistable.PersistedDataHost;
+import haveno.core.btcz.BtczReservedFundsList;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.support.dispute.arbitration.ArbitrationDisputeListService;
 import haveno.core.support.dispute.mediation.MediationDisputeListService;
@@ -51,6 +52,7 @@ public class CorePersistedDataHost {
         persistedDataHosts.add(injector.getInstance(User.class));
         persistedDataHosts.add(injector.getInstance(AddressEntryList.class));
         persistedDataHosts.add(injector.getInstance(XmrAddressEntryList.class));
+        persistedDataHosts.add(injector.getInstance(BtczReservedFundsList.class));
         persistedDataHosts.add(injector.getInstance(EncryptedConnectionList.class));
         persistedDataHosts.add(injector.getInstance(OpenOfferManager.class));
         persistedDataHosts.add(injector.getInstance(TradeManager.class));

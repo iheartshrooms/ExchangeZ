@@ -27,6 +27,7 @@ import haveno.common.proto.persistable.PersistableEnvelope;
 import haveno.common.proto.persistable.PersistenceProtoResolver;
 import haveno.core.account.sign.SignedWitnessStore;
 import haveno.core.account.witness.AccountAgeWitnessStore;
+import haveno.core.btcz.BtczReservedFundsList;
 import haveno.core.offer.SignedOfferList;
 import haveno.core.payment.PaymentAccountList;
 import haveno.core.proto.CoreProtoResolver;
@@ -80,6 +81,8 @@ public class CorePersistenceProtoResolver extends CoreProtoResolver implements P
                     return AddressEntryList.fromProto(proto.getAddressEntryList());
                 case XMR_ADDRESS_ENTRY_LIST:
                     return XmrAddressEntryList.fromProto(proto.getXmrAddressEntryList());
+                case BTCZ_RESERVED_FUNDS_LIST:
+                    return BtczReservedFundsList.fromProto(proto.getBtczReservedFundsList());
                 case ENCRYPTED_CONNECTION_LIST:
                     return EncryptedConnectionList.fromProto(proto.getEncryptedConnectionList());
                 case TRADABLE_LIST:

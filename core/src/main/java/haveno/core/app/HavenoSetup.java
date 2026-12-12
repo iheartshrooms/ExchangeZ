@@ -61,6 +61,7 @@ import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrConnectionService.XmrConnectionFallbackType;
 import haveno.core.api.XmrLocalNode;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.locale.Res;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.payment.AmazonGiftCardAccount;
@@ -126,6 +127,7 @@ public class HavenoSetup {
     private final WalletsSetup walletsSetup;
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
+    private final BtczReservedFundsService btczReservedFundsService;
     @Getter
     private final XmrWalletService xmrWalletService;
     private final P2PService p2PService;
@@ -230,6 +232,7 @@ public class HavenoSetup {
                        XmrConnectionService xmrConnectionService,
                        XmrWalletService xmrWalletService,
                        BtczConnectionService btczConnectionService,
+                       BtczReservedFundsService btczReservedFundsService,
                        P2PService p2PService,
                        PrivateNotificationManager privateNotificationManager,
                        SignedWitnessStorageService signedWitnessStorageService,
@@ -256,6 +259,7 @@ public class HavenoSetup {
         this.xmrConnectionService = xmrConnectionService;
         this.xmrWalletService = xmrWalletService;
         this.btczConnectionService = btczConnectionService;
+        this.btczReservedFundsService = btczReservedFundsService;
         this.p2PService = p2PService;
         this.privateNotificationManager = privateNotificationManager;
         this.signedWitnessStorageService = signedWitnessStorageService;
@@ -340,6 +344,7 @@ public class HavenoSetup {
     private void step3() {
         maybeInstallDependencies();
         btczConnectionService.start();
+        btczReservedFundsService.start();
         startP2pNetworkAndWallet(this::step4);
     }
 

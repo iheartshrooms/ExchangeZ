@@ -55,6 +55,7 @@ import haveno.core.api.AccountServiceListener;
 import haveno.core.api.CoreAccountService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.offer.OfferBookService;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.provider.price.PriceFeedService;
@@ -493,6 +494,7 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
         runShutDownTask("BtcWalletService", () -> injector.getInstance(BtcWalletService.class).shutDown());
         runShutDownTask("XmrWalletService", () -> injector.getInstance(XmrWalletService.class).shutDown());
         runShutDownTask("XmrConnectionService", () -> injector.getInstance(XmrConnectionService.class).shutDown());
+        runShutDownTask("BtczReservedFundsService", () -> injector.getInstance(BtczReservedFundsService.class).shutDown());
         runShutDownTask("BtczConnectionService", () -> injector.getInstance(BtczConnectionService.class).shutDown());
         // wallets setup waits for termination before returning, so continue even if its cleanup fails
         runShutDownTask("WalletsSetup", () -> injector.getInstance(WalletsSetup.class).shutDown());

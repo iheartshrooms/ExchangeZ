@@ -1447,6 +1447,7 @@ message PersistableEnvelope {
         XmrAddressEntryList xmr_address_entry_list = 18;
         SignedOfferList signed_offer_list = 19;
         EncryptedConnectionList encrypted_connection_list = 20;
+        BtczReservedFundsList btcz_reserved_funds_list = 21;
     }
 }
 
@@ -1506,6 +1507,24 @@ message AddressEntry {
     bytes pub_key_hash = 10;
     int64 coin_locked_in_multi_sig = 11;
     bool segwit = 12;
+}
+
+// funds a BitcoinZ reserve transaction has locked for an open offer or trade
+message BtczReservedFundsList {
+    repeated BtczReservedFunds reserved_funds = 1;
+}
+
+message BtczReservedFunds {
+    string offer_id = 1;
+    string reserve_tx_id = 2;
+    string reserve_tx_hex = 3;
+    repeated BtczOutpoint inputs = 4;
+    int64 date = 5;
+}
+
+message BtczOutpoint {
+    string txid = 1;
+    uint32 vout = 2;
 }
 
 message XmrAddressEntryList {

@@ -50,6 +50,7 @@ public class BtczModule extends AppModule {
         bindConstant().annotatedWith(named(Config.BTCZ_NODE_USERNAME)).to(config.btczNodeUsername);
         bindConstant().annotatedWith(named(Config.BTCZ_NODE_PASSWORD)).to(config.btczNodePassword);
         bindConstant().annotatedWith(named(Config.BTCZ_NETWORK)).to(config.btczNetwork);
+        bind(BtczReservedFundsList.class).in(Singleton.class);
     }
 
     @Provides
@@ -76,6 +77,16 @@ public class BtczModule extends AppModule {
         // BitcoinZ mines a block every 2.5 minutes, so checking every 10 seconds is plenty; regtest blocks come on demand
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
         return new BtczConnectionService(walletService, rpcConfig, pollInterval);
+    }
+
+    @Provides
+    @Singleton
+    BtczReservedFundsService provideBtczReservedFundsService(BtczWalletService walletService,
+                                                             BtczReservedFundsList reservedFundsList,
+                                                             BtczConnectionService connectionService) {
+        // a restarted node forgets its locks, so check as often as the node itself
+        Duration checkInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
+        return new BtczReservedFundsService(walletService, reservedFundsList, connectionService, checkInterval);
     }
 
     /**
