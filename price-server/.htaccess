@@ -1,0 +1,11 @@
+# The app asks for "getAllMarketPrices" with no ".php"
+RewriteEngine On
+RewriteRule ^getAllMarketPrices$ getAllMarketPrices.php [L]
+
+# Keep settings, code and saved data private
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php|update\.php)$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_autoindex.c>
+    Options -Indexes
+</IfModule>

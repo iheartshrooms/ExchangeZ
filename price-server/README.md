@@ -1,0 +1,40 @@
+# ExchangeZ price server
+
+A few PHP files that give the ExchangeZ app a live BTCZ price. They run on ordinary PHP web hosting, such as IONOS, with no server program to install.
+
+## What it does
+
+1. Asks CoinGecko (BTCZ in about 60 currencies) and CoinMarketCap (BTCZ in US dollars) for the BTCZ price, at most once every 5 minutes, however often the app asks.
+2. If both answer and their dollar prices are within 10% of each other, it publishes their average. Every other currency is CoinGecko's price scaled by the same amount, so all currencies stay consistent.
+3. If only one answers, it publishes that one alone.
+4. If they disagree by more than 10%, or neither answers, it keeps publishing the last good price. Once that price is an hour old it publishes nothing, and the app pauses market-price offers rather than use a stale price. Fixed-price offers keep working.
+
+The app asks for `<price server address>/getAllMarketPrices` and gets the prices in the format Haveno's app already reads. People can open `<price server address>/status.php` to see what is being published and why.
+
+## Setting it up
+
+1. **Get free API keys** (one set for each copy of the price server, so two copies don't use up one monthly limit):
+   - CoinGecko: sign up at https://www.coingecko.com/en/api for a free "Demo" key. It works without a key too, but less reliably.
+   - CoinMarketCap: sign up at https://coinmarketcap.com/api for a free "Basic" key. Without it, only CoinGecko is used.
+2. **Make the settings file:** copy `config.example.php` to `config.php` and paste the keys between the quotes.
+3. **Upload** everything in this folder, including the hidden `.htaccess` files and the `data` folder, to a new folder on the website, for example `exchangez-price`.
+4. **Check it works:** open `https://your-site/exchangez-price/status.php`. It should show a price within a few seconds. Also check that `https://your-site/exchangez-price/config.php` says "Forbidden", which means the keys are private.
+5. **Optional, keeps prices fresh even when nobody is asking:** in the hosting control panel, add a scheduled task (cron job) every 5 minutes that runs `php /path/to/exchangez-price/update.php`.
+
+The `data` folder must be writable by the website. If `status.php` says it cannot write to the data folder, set that folder's permissions to 755 (or 775) in the hosting file manager.
+
+## Settings
+
+All in `config.php`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `update_interval_seconds` | 300 | How often the price sites are asked. 300 uses about 8,600 calls a month per site, inside both free plans |
+| `max_disagreement` | 0.10 | How far apart (10%) the two sites' dollar prices may be and still be averaged |
+| `max_price_age_seconds` | 3600 | How long the last good price is still published when no new one is available |
+
+## Notes
+
+- Price data comes from CoinGecko and CoinMarketCap. CoinGecko's free plan asks for attribution, which `status.php` shows.
+- Run more than one copy, on different hosting companies if possible, so trading does not depend on one website. The app can be given a list of price servers and uses whichever answers.
+- The app reaches price servers through Tor, so the website does not see traders' IP addresses.
