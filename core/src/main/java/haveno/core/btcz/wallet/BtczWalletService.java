@@ -139,8 +139,12 @@ public class BtczWalletService {
         return BtczAmounts.fromJson(rpc.call("getbalance", "*", minConfirmations));
     }
 
+    /**
+     * Returns coins received but not yet confirmed. getBalance(0) leaves these out, because
+     * the node only counts unconfirmed coins it trusts, such as its own change.
+     */
     public BigInteger getUnconfirmedBalance() {
-        return getBalance(0).subtract(getBalance(1));
+        return BtczAmounts.fromJson(rpc.call("getunconfirmedbalance"));
     }
 
     /**
@@ -179,10 +183,31 @@ public class BtczWalletService {
     }
 
     /**
-     * Creates a new address in the wallet and returns its public key, for use in a new escrow.
+     * Creates a new key in the wallet and returns its public key, for use in a new escrow.
+     *
+     * The key comes from getrawchangeaddress, so it stays out of the wallet's list of receiving
+     * addresses and is never offered as a deposit address by getUnusedReceiveAddress(), which
+     * would link a user's deposits to their escrows on-chain. Like any key, it is covered by
+     * wallet backups (it comes from the same keypool).
      */
     public String getNewPublicKey() {
-        return getPublicKey(getNewAddress());
+        return getPublicKey(rpc.call("getrawchangeaddress").getAsString());
+    }
+
+    /**
+     * Returns a receiving address that has never received coins, creating one if needed, so the
+     * deposit address shown to the user stays the same until it is used.
+     */
+    public String getUnusedReceiveAddress() {
+        List<String> unused = new ArrayList<>();
+        for (JsonElement element : rpc.call("listreceivedbyaddress", 0, true, false).getAsJsonArray()) {
+            JsonObject entry = element.getAsJsonObject();
+            boolean used = entry.has("txids") && entry.getAsJsonArray("txids").size() > 0;
+            if (!used && BtczAmounts.fromJson(entry.get("amount")).signum() == 0) unused.add(entry.get("address").getAsString());
+        }
+        if (unused.isEmpty()) return getNewAddress();
+        Collections.sort(unused); // the node lists them in no fixed order
+        return unused.get(0);
     }
 
     // ------------------------------- sending and history -------------------------------
@@ -197,6 +222,41 @@ public class BtczWalletService {
         if (!isValidAddress(address)) throw new IllegalArgumentException("Invalid BitcoinZ address: " + address);
         String txid = rpc.call("sendtoaddress", address, BtczAmounts.toJson(amount)).getAsString();
         log.info("Sent {} BTCZ to {} in tx {}", BtczAmounts.toBtcz(amount).toPlainString(), address, txid);
+        return txid;
+    }
+
+    /**
+     * Returns the total an address of this wallet has received, counting transactions with at
+     * least the given number of confirmations (0 includes unconfirmed ones).
+     */
+    public BigInteger getReceivedByAddress(String address, int minConfirmations) {
+        return BtczAmounts.fromJson(rpc.call("getreceivedbyaddress", address, minConfirmations));
+    }
+
+    /**
+     * Returns the total the wallet can send right now: spendable outputs with at least one
+     * confirmation that are not locked (e.g. reserved for an open offer).
+     */
+    public BigInteger getAvailableBalance() {
+        BigInteger total = BigInteger.ZERO;
+        for (BtczUnspentOutput output : listUnspent(1, List.of())) {
+            if (output.isSpendable()) total = total.add(output.getAmount());
+        }
+        return total;
+    }
+
+    /**
+     * Sends the whole available balance (getAvailableBalance()) to an address, with the network
+     * fee taken from the amount sent.
+     *
+     * @return the transaction id
+     */
+    public String sendAll(String address) {
+        if (!isValidAddress(address)) throw new IllegalArgumentException("Invalid BitcoinZ address: " + address);
+        BigInteger amount = getAvailableBalance();
+        BtczAmounts.checkValidAmount(amount);
+        String txid = rpc.call("sendtoaddress", address, BtczAmounts.toJson(amount), "", "", true).getAsString();
+        log.info("Sent all {} BTCZ (minus the fee) to {} in tx {}", BtczAmounts.toBtcz(amount).toPlainString(), address, txid);
         return txid;
     }
 
@@ -294,11 +354,21 @@ public class BtczWalletService {
     }
 
     /**
-     * Returns the most recent wallet transactions, newest last.
+     * Returns the most recent wallet transactions, newest last, including those of watched escrow addresses.
      */
     public List<BtczWalletTx> listTransactions(int count, int skip) {
+        return listTransactions(count, skip, true);
+    }
+
+    /**
+     * Returns the most recent wallet transactions, newest last.
+     *
+     * @param includeWatchOnly whether to include transactions of watched escrow addresses, which
+     *                         this wallet cannot spend on its own
+     */
+    public List<BtczWalletTx> listTransactions(int count, int skip, boolean includeWatchOnly) {
         if (count <= 0 || skip < 0) throw new IllegalArgumentException("Invalid count or skip");
-        JsonArray result = rpc.call("listtransactions", "*", count, skip, true).getAsJsonArray();
+        JsonArray result = rpc.call("listtransactions", "*", count, skip, includeWatchOnly).getAsJsonArray();
         List<BtczWalletTx> txs = new ArrayList<>();
         for (JsonElement element : result) {
             JsonObject tx = element.getAsJsonObject();

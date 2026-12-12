@@ -33,6 +33,7 @@
             <Tab fx:id="depositTab" closable="false"/>
             <Tab fx:id="withdrawalTab" closable="false"/>
             <Tab fx:id="transactionsTab" closable="false"/>
+            <Tab fx:id="btczTab" closable="false"/>
         </JFXTabPane>
         <StackPane fx:id="headerControls" maxHeight="-Infinity" styleClass="funds-header-controls"/>
         <Separator fx:id="headerSeparator" orientation="VERTICAL" maxHeight="20" styleClass="funds-header-separator"/>

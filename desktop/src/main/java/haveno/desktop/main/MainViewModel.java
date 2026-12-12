@@ -722,7 +722,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         return btczConnectionService.statusProperty();
     }
 
-    static String formatBtczInfo(BtczNodeStatus status) {
+    public static String formatBtczInfo(BtczNodeStatus status) {
         switch (status.getState()) {
             case NOT_CONFIGURED:
                 return Res.get("mainView.footer.btczInfo.notConfigured");
