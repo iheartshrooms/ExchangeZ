@@ -70,7 +70,7 @@ How each part of Haveno that uses Monero maps to BitcoinZ:
 | --- | --- | --- | --- |
 | Node connection and sync status | `XmrConnectionService` (1,672 lines: public node lists, Tor, fallbacks) | One configured node; sync from `getblockchaininfo` (`BtczChainInfo.isSynced()`) | Done: `BtczConnectionService`, shown in the status bar |
 | Receiving addresses per offer and trade | Subaddresses, `XmrAddressEntry` | A new t-address per offer and trade (`getNewAddress()`), same bookkeeping | To write |
-| Funds reserved by open offers | `freezeOutputs()` / `thawOutputs()`, `fixReservedOutputs()` | `lockOutputs()` / `unlockOutputs()`, applied again at every startup | Wallet methods done and tested |
+| Funds reserved by open offers | `freezeOutputs()` / `thawOutputs()`, `fixReservedOutputs()` | `BtczReservedFundsService`: locks saved per offer and applied again whenever the node has forgotten them | Done and tested; not yet used by offers |
 | Proof of funds for offers | Reserve transaction, key image checks (`XmrKeyImagePoller`) | Signed but unbroadcast reserve transaction (`createReserveTransaction()`); arbitrator checks it with `verifyReserveTransaction()` and watches its inputs with `getSpentOutputs()` | Wallet methods done and tested; not yet used by offers |
 | Balances and updates | Wallet listeners | Poll the node, or use `-walletnotify` / `-blocknotify` | Done for the BitcoinZ tab (polls every 3 seconds); the top bar still shows Monero |
 | Sending and withdrawing | `createTx()`, `createSweepTxs()` | `send()`, `sendAll()`, `createRawTransaction()` | Done in the BitcoinZ tab |
@@ -87,7 +87,7 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 3. **Funds screens and balances** (done): a **BitcoinZ** tab under Wallet (`BtczWalletView`) with balances (available, pending, reserved), a deposit address with QR code, sending (with "send all") and transaction history. It sits beside the Monero tabs, because offers and trades still use Monero until stages 4 and 5; at that point Haveno's own Receive, Send and Transactions tabs switch to BitcoinZ and this tab folds into them, along with the balances in the top bar.
 4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`. In steps:
    - **4a. Reserve transactions** (done): wallet methods to build, check and watch the proof of funds. See "Proof of funds" below.
-   - **4b. Reserved-funds bookkeeping:** remember which outputs each open offer reserved, and lock them again at every startup.
+   - **4b. Reserved-funds bookkeeping** (done): `BtczReservedFundsService` reserves funds per offer id and saves them in the app's data folder (`BtczReservedFundsList`). While the node is usable it checks every 10 seconds (2 on regtest): it locks again any reserved output the node has forgotten (after a node restart), finishes unlocks that failed while the node was down, and reports offers whose reserved funds were spent, so step 4d can cancel them.
    - **4c. Amounts and prices:** Haveno counts Monero in 12 decimals, BitcoinZ uses 8; trade limits and minimum amounts need BitcoinZ-sized values; prices per 1 BTCZ shown with 8 decimals.
    - **4d. Offer creation and arbitrator signing:** use the reserve transaction in place of Monero's in placing, signing and checking offers.
    - **4e. Create-offer screens**, then a BTCZ price source for market-price offers.

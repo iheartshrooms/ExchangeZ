@@ -15,6 +15,8 @@ import haveno.core.app.P2PNetworkSetup;
 import haveno.core.app.TorSetup;
 import haveno.core.app.WalletAppSetup;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczReservedFundsList;
+import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.CurrencyUtil;
@@ -104,6 +106,8 @@ public class GuiceSetupTest {
         assertSingleton(BtczWalletService.class);
         assertSingleton(BtczRpcClient.class);
         assertSingleton(BtczConnectionService.class);
+        assertSingleton(BtczReservedFundsList.class);
+        assertSingleton(BtczReservedFundsService.class);
         assertSingleton(TradeLimits.class);
         assertSingleton(KeyStorage.class);
         assertSingleton(KeyRing.class);
