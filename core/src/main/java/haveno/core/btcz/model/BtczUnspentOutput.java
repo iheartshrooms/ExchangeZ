@@ -36,6 +36,7 @@ public class BtczUnspentOutput {
     BigInteger amount; // atomic units
     long confirmations;
     boolean spendable;
+    boolean coinbase; // a mining reward, which on mainnet can only be spent to a shielded address
 
     public BtczOutpoint toOutpoint() {
         return new BtczOutpoint(txid, vout);
