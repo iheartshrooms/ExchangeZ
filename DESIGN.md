@@ -28,7 +28,7 @@ Every design choice is checked against these six principles:
 ### What the project will never do
 
 - Hold, control or have keys to user funds.
-- Charge trading fees that flow to the developers.
+- Let any one person, developer or not, decide alone how trade fees are spent.
 - Process fiat payments. Traders pay each other directly.
 - Run the only network, appoint arbitrators, or keep a kill switch or forced-update mechanism.
 - Market the software as a way to avoid laws or KYC.
@@ -160,7 +160,7 @@ The developers publish code; independent operators run networks. This separation
 ### Rules for the developers
 
 - No developer holds escrow keys, acts as an arbitrator, or runs or administers a live network.
-- No fees or revenue from trades go to developers. Funding comes from donations or grants.
+- Trade fees that go to the community float fund are spent only by transfer to the BTCZ community funds or with a BTCZ community vote, and every payment is published. Whether the fund may pay for ExchangeZ development is still open (see Open questions).
 - No kill switch or forced updates.
 - Public messaging describes a privacy-respecting, non-custodial trading tool, never a way to evade laws.
 
@@ -212,7 +212,7 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] Which payment methods are allowed at launch?
 - [ ] How many confirmations should escrow wait for, given BTCZ's block time?
 - [ ] Who will be the first independent network operator?
-- [ ] How is development funded without trade fees (donations, community grants)?
+- [ ] How is development funded: donations, community grants, or the community float fund by community vote?
 - [ ] Should every escrow include a time-locked refund, signed by both traders when the escrow is funded, so funds are never stuck if a trader disappears and the arbitrator's key is lost? BTCZ supports CHECKLOCKTIMEVERIFY. How long should the wait be?
 - [ ] How are deposits checked and broadcast so neither trader can fund late, short or out of order? Haveno has the arbitrator check both deposits and broadcast them together. What refund applies if a trader cancels their deposit after handing it over?
 - [ ] How are escrow keys, especially arbitrators', protected and backed up, given that BTCZ node wallet encryption is experimental and off by default?
@@ -223,4 +223,4 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] How are users told that escrow amounts are public on-chain and that trades on a small chain may be linkable?
 - [ ] What protects the offer network from spam and attacks while it has few nodes?
 - [ ] Which coins come first in built-in swaps (BTC, LTC), and how long are the swap deadlines and refund times?
-- [ ] The community float fund pays for ExchangeZ development from trade fees, but the developer rules say no trade fees go to developers. How are the two reconciled?
+- [ ] Can the community float fund, which is fed by trade fees and spent by community vote, pay for ExchangeZ development without weakening the developers' legal position? Ask a crypto lawyer before mainnet.
