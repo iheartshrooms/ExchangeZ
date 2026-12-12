@@ -75,6 +75,23 @@ What built-in swaps would take:
 
 Order of work: crypto payment methods come with the port; the Komodo/Gleec listing runs alongside; built-in swaps wait until cash trading works and has been audited.
 
+### More coins in one app (version 2)
+
+ExchangeZ version 1 trades BTCZ only. Trading more than one coin inside the app, starting with BTCZ ⇄ XMR, is a version 2 decision, made once real trading volume shows whether it is worth it.
+
+**Why it is a large step.** Haveno is built around one main coin: every offer, amount, wallet, escrow, fee and limit assumes it. In the code, the main coin's name is used in 34 files, amount formatting in 53 and trade limits in 22. Two main coins means every one of those learns which coin an offer is in, the app runs a wallet and a node connection per coin, and arbitrators run a node for every coin. That is roughly as much work again as the BTCZ port.
+
+**What gets easier after that.** The BTCZ wallet code talks to a standard bitcoind-style node, which Litecoin, Dogecoin, Zcash and Bitcoin also use. Once the app handles more than one coin, each of those is mostly configuration and testing. Monero's wallet code already exists in Haveno.
+
+**The case for it.** BTCZ ⇄ XMR with both coins in escrow is something no other exchange offers, and the app can check both payments on their blockchains itself, so there are no "I paid / you didn't" disputes. It could also bring Monero users to BTCZ.
+
+**The case against.** BTCZ trades a few hundred dollars a day today, and more coins split that thin market further. Monero-for-cash trading would duplicate Haveno rather than add something new.
+
+**Keeping the option open in version 1:**
+
+- Amount decimals and price precision are set per coin, not by replacing Monero's settings everywhere (stage 4d).
+- Monero code is set aside rather than deleted when it is switched off (stage 8).
+
 ## Architecture
 
 Most of the app is reused from Haveno. The main new work is the BTCZ wallet layer, plus adapting the trade protocol's escrow steps.

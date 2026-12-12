@@ -89,7 +89,11 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
    - **4a. Reserve transactions** (done): wallet methods to build, check and watch the proof of funds. See "Proof of funds" below.
    - **4b. Reserved-funds bookkeeping** (done): `BtczReservedFundsService` reserves funds per offer id and saves them in the app's data folder (`BtczReservedFundsList`). While the node is usable it checks every 10 seconds (2 on regtest): it locks again any reserved output the node has forgotten (after a node restart), finishes unlocks that failed while the node was down, and reports offers whose reserved funds were spent, so step 4d can cancel them.
    - **4c. Amounts and prices:** Haveno counts Monero in 12 decimals, BitcoinZ uses 8; trade limits and minimum amounts need BitcoinZ-sized values; prices per 1 BTCZ shown with 8 decimals.
-   - **4d. Offer creation and arbitrator signing:** use the reserve transaction in place of Monero's in placing, signing and checking offers.
+   - **4d. Offers in BitcoinZ**, in steps:
+     - **4d-1. Units per coin** (done): `TradeCoin` (common) gives each coin its decimals (Monero 12, BitcoinZ 8). `HavenoUtils` converts and formats amounts with the network's coin (`BaseCurrencyNetwork.getCoin()`) instead of fixed Monero values. Every network is still Monero, so nothing changes yet. Done per coin, not by replacing Monero's values, so a later version can trade more than one coin (DESIGN.md, "More coins in one app").
+     - **4d-2. Prices per coin:** enough decimals for crypto prices of BitcoinZ.
+     - **4d-3. BitcoinZ networks:** BitcoinZ mainnet, testnet and regtest networks whose coin is BTCZ.
+     - **4d-4. Offer creation and arbitrator signing:** use the reserve transaction, `BtczTradeRules` and the reserved-funds service in place of Monero's in placing, signing and checking offers.
    - **4e. Create-offer screens**, then a BTCZ price source for market-price offers.
 5. **Trade protocol** (Approach step 2): deposits checked and broadcast together by the arbitrator, payouts through `createPayoutTransaction()` and `checkPayoutTransaction()`, disputes, the refund path, and rebroadcasting after reorgs.
 6. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
