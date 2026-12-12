@@ -88,7 +88,7 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 4. **Offers:** reserved funds (locks, re-applied at startup), proof of funds, and amounts in `core/offer`. In steps:
    - **4a. Reserve transactions** (done): wallet methods to build, check and watch the proof of funds. See "Proof of funds" below.
    - **4b. Reserved-funds bookkeeping** (done): `BtczReservedFundsService` reserves funds per offer id and saves them in the app's data folder (`BtczReservedFundsList`). While the node is usable it checks every 10 seconds (2 on regtest): it locks again any reserved output the node has forgotten (after a node restart), finishes unlocks that failed while the node was down, and reports offers whose reserved funds were spent, so step 4d can cancel them.
-   - **4c. Amounts and prices:** Haveno counts Monero in 12 decimals, BitcoinZ uses 8; trade limits and minimum amounts need BitcoinZ-sized values; prices per 1 BTCZ shown with 8 decimals.
+   - **4c. Fee and limit rules** (done): `BtczTradeRules` holds every number in the ExchangeZ fee document (fees, deposits, penalties, trade size limits, who receives what). See "Fees, amounts and prices" below. Switching the app's own amounts and prices to BitcoinZ happens in 4d, because it stops Monero offers from working.
    - **4d. Offers in BitcoinZ**, in steps:
      - **4d-1. Units per coin** (done): `TradeCoin` (common) gives each coin its decimals (Monero 12, BitcoinZ 8). `HavenoUtils` converts and formats amounts with the network's coin (`BaseCurrencyNetwork.getCoin()`) instead of fixed Monero values. Every network is still Monero, so nothing changes yet. Done per coin, not by replacing Monero's values, so the other coin in a swap or escrow can use its own units too (DESIGN.md, "Other coins in BTCZ trades").
      - **4d-2. Prices per coin:** enough decimals for crypto prices of BitcoinZ.
@@ -101,6 +101,14 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 8. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
 9. **Startup and settings screens:** seed words become wallet backup, the wallet password, the node settings view.
 10. **Remove Monero as the main coin:** rename `BaseCurrencyNetwork` (its `XMR_*` names also name the app's data folders, so this needs a migration) and user-facing names. The Monero wallet code stays for step 7.
+
+## Fees, amounts and prices
+
+**Rules.** `BtczTradeRules` implements the ExchangeZ fee document: maker fee 0.1%; taker fee 1.5% (bank, cash and transfers) or 0.5% (crypto); both fees together $0.05 to $7, split between maker and taker in proportion to their rates; 85% of fees to the arbitrator and 15% to the community float fund; fixed deposits (15% each for crypto; 30% buyer and 15% seller otherwise; at least $1); penalty 25% of the deposit, 2.5% to the arbitrator and 97.5% to the float fund; trades from $1 up to $2,000 (crypto), $1,000 (cash in person or by mail), $500 (money transfer services) or $250 (bank transfers, payment apps and everything else); no-deposit offers only as private crypto offers of at most $50. Dollar values are converted to BTCZ with a price the caller passes in, rounding minimums up and maximums down. Haveno payment methods are sorted into the four groups by id; any method not named (including cash deposits and cash at ATMs, which go through a bank) counts as bank and apps.
+
+**Amounts must switch to 8 decimals.** Haveno stores amounts as 64-bit numbers of Monero's smallest unit (12 decimals), for example `amount` and `min_amount` in `OfferPayload`. At 12 decimals the largest storable amount is about 9.2 million BTCZ, roughly $280 at $0.00003, which is below the $2,000 crypto trade limit. At BitcoinZ's own 8 decimals the largest storable amount is about 92 billion BTCZ, above the 21 billion supply. So BitcoinZ amounts cannot be carried in Haveno's 12-decimal unit; the unit itself has to become 8 decimals (`HavenoUtils.XMR_SMALLEST_UNIT_EXPONENT` and the conversions around it).
+
+**Crypto prices need more decimals.** Haveno stores a crypto price as the amount of the other crypto per 1 Monero, with 8 decimals (`CryptoMoney`). One BTCZ is worth about a third of a billionth of a bitcoin, which rounds to 0 at 8 decimals, and about 4 hundred-millionths of a Litecoin, which keeps only 1 or 2 digits. Prices in dollars and other national currencies (`TraditionalMoney`, 8 decimals) keep 3 or 4 digits at today's BTCZ price, which matches the decision to show prices per 1 BTCZ with 8 decimals. Crypto prices will need more decimals, or the price quoted the other way round (BTCZ per 1 BTC), when offers switch in 4d.
 
 ## Proof of funds
 
