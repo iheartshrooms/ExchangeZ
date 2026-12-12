@@ -15,9 +15,10 @@ return [
     // inside both free plans. Use 600 if two copies share one key.
     'update_interval_seconds' => 300,
 
-    // The two sites' US dollar prices are averaged only when they are at most this far apart (0.10 = 10%).
+    // The two sites' US dollar prices are averaged only when they are at most this far apart (0.30 = 30%).
+    // BTCZ trades thinly and the two sites use different sources, so they often differ by 10-25%.
     // When they disagree by more, no new price is published.
-    'max_disagreement' => 0.10,
+    'max_disagreement' => 0.30,
 
     // A price older than this is no longer published, so the app pauses market-price offers
     // instead of using a stale price. 3600 = 1 hour.
