@@ -23,9 +23,7 @@ import haveno.common.util.MathUtils;
 import static haveno.common.util.MathUtils.roundDoubleToLong;
 import static haveno.common.util.MathUtils.scaleUpByPowerOf10;
 import haveno.core.locale.CurrencyUtil;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
 import haveno.network.p2p.BootstrapListener;
@@ -104,9 +102,7 @@ public class TriggerPriceService {
 
         String currencyCode = openOffer.getOffer().getCounterCurrencyCode();
         boolean traditionalCurrency = CurrencyUtil.isTraditionalCurrency(currencyCode);
-        int smallestUnitExponent = traditionalCurrency ?
-                TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        int smallestUnitExponent = Price.getPriceExponent();
         long marketPriceAsLong = roundDoubleToLong(
                 scaleUpByPowerOf10(marketPrice.getPrice(), smallestUnitExponent));
         long triggerPrice = openOffer.getTriggerPrice();
@@ -126,9 +122,7 @@ public class TriggerPriceService {
         if (marketPrice == null || !marketPrice.isRecentExternalPriceAvailable()) return;
 
         String currencyCode = openOffer.getOffer().getCounterCurrencyCode();
-        int smallestUnitExponent = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        int smallestUnitExponent = Price.getPriceExponent();
 
         if (openOffer.getState() == OpenOffer.State.AVAILABLE && isTriggered(marketPrice, openOffer)) {
             log.info("Market price exceeded the trigger price of the open offer.\n" +
