@@ -23,6 +23,7 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.taskrunner.Task;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.availability.DisputeAgentSelection;
@@ -59,6 +60,19 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
         Offer offer = openOffer.getOffer();
         try {
             runInterceptHook();
+
+            // send BitcoinZ offers to the arbitrator their reserve tx pays
+            if (BtczOfferService.isBitcoinZ()) {
+                NodeAddress arbitratorAddress = offer.getOfferPayload().getArbitratorSigner();
+                if (arbitratorAddress == null) throw new IllegalStateException("No arbitrator chosen for BitcoinZ offer " + offer.getId());
+                SignOfferRequest request = createBtczRequest();
+                sendSignOfferRequests(request, arbitratorAddress, new HashSet<NodeAddress>(), () -> {
+                    complete();
+                }, (errorMessage) -> {
+                    failed("Error signing offer " + request.getOfferId() + ": " + errorMessage);
+                });
+                return;
+            }
 
             // get payout address entry
             String returnAddress;
@@ -152,8 +166,23 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                     return;
                 }
 
-                // get alternative arbitrator
-                Arbitrator altArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager(), excludedArbitrators);
+                // get alternative arbitrator, whose BitcoinZ address needs funds reserved for it
+                Arbitrator altArbitrator;
+                SignOfferRequest altRequest = request;
+                if (BtczOfferService.isBitcoinZ()) {
+                    altArbitrator = model.getOpenOfferManager().getBtczOfferService().pickArbitrator(model.getArbitratorManager().getObservableMap().values(), excludedArbitrators);
+                    if (altArbitrator != null) {
+                        try {
+                            MakerReserveOfferFunds.reserveBtczFunds(model, altArbitrator);
+                            altRequest = createBtczRequest();
+                        } catch (Exception e) {
+                            errorMessageHandler.handleErrorMessage("Could not reserve funds for alternative arbitrator: " + e.getMessage());
+                            return;
+                        }
+                    }
+                } else {
+                    altArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager(), excludedArbitrators);
+                }
                 if (altArbitrator == null) {
                     errorMessageHandler.handleErrorMessage("Offer " + request.getOfferId() + " could not be signed by any arbitrator");
                     return;
@@ -162,9 +191,29 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                 // send request to alternative arbitrator
                 log.info("Using alternative arbitrator {}", altArbitrator.getNodeAddress());
                 model.getProtocol().startTimeoutTimer(); // reset timeout
-                sendSignOfferRequests(request, altArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
+                sendSignOfferRequests(altRequest, altArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
             }
         });
+    }
+
+    // BitcoinZ reserve txs have no Monero tx key, and return the funds to an address in the reserve tx
+    private SignOfferRequest createBtczRequest() {
+        OpenOffer openOffer = model.getOpenOffer();
+        Offer offer = openOffer.getOffer();
+        return new SignOfferRequest(
+                offer.getId(),
+                P2PService.getMyNodeAddress(),
+                model.getKeyRing().getPubKeyRing(),
+                model.getUser().getAccountId(),
+                offer.getOfferPayload(),
+                UUID.randomUUID().toString(),
+                Version.getP2PMessageVersion(),
+                new Date().getTime(),
+                openOffer.getReserveTxHash(),
+                openOffer.getReserveTxHex(),
+                "",
+                offer.getOfferPayload().getReserveTxKeyImages(),
+                model.getOpenOfferManager().getBtczOfferService().getReturnAddress(openOffer.getReserveTxHex()));
     }
 
     private void sendSignOfferRequest(SignOfferRequest request, NodeAddress arbitratorNodeAddress, SendDirectMessageListener listener) {

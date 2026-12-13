@@ -46,6 +46,7 @@ import haveno.core.api.model.AddressBalanceInfo;
 import haveno.core.api.model.BalancesInfo;
 import haveno.core.api.model.BtcBalanceInfo;
 import haveno.core.api.model.XmrBalanceInfo;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.app.AppStartupState;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.user.Preferences;
@@ -442,7 +443,8 @@ class CoreWalletsService {
         //  prior to commit 838595cb03886c3980c40df9cfe5f19e9f8a0e39.  I would prefer
         //  to leave this check in place until certain AppStartupState will always work
         //  as expected.
-        if (!walletsManager.areWalletsAvailable())
+        // on BitcoinZ networks the wallet is the BitcoinZ node, which AppStartupState already waits for
+        if (!BtczOfferService.isBitcoinZ() && !walletsManager.areWalletsAvailable())
             throw new IllegalStateException("wallet is not yet available");
     }
 

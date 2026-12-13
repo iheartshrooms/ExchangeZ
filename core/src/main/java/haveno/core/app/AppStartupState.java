@@ -21,6 +21,9 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
+import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.common.UserThread;
@@ -56,7 +59,8 @@ public class AppStartupState {
     public AppStartupState(CoreNotificationService notificationService,
                            XmrConnectionService xmrConnectionService,
                            XmrWalletService xmrWalletService,
-                           P2PService p2PService) {
+                           P2PService p2PService,
+                           BtczConnectionService btczConnectionService) {
 
         p2PService.addP2PServiceListener(new BootstrapListener() {
             @Override
@@ -104,6 +108,18 @@ public class AppStartupState {
             if (xmrConnectionService.hasSufficientPeersForBroadcast())
                 hasSufficientPeersForBroadcast.set(true);
         });
+
+        // on BitcoinZ networks the wallet lives in the BitcoinZ node, which is ready once synced
+        if (BtczOfferService.isBitcoinZ()) {
+            btczConnectionService.statusProperty().addListener((observable, oldValue, newValue) -> {
+                if (newValue == null || newValue.getState() != BtczNodeStatus.State.SYNCED) return;
+                UserThread.execute(() -> {
+                    isBlockDownloadComplete.set(true);
+                    wasWalletSynced.set(true);
+                    hasSufficientPeersForBroadcast.set(true);
+                });
+            });
+        }
 
         p2pNetworkAndWalletInitialized = EasyBind.combine(updatedDataReceived,
                 isBlockDownloadComplete,

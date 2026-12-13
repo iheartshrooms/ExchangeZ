@@ -22,6 +22,7 @@ import com.google.inject.Singleton;
 import haveno.common.app.Version;
 import haveno.common.crypto.PubKeyRingProvider;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.payment.PaymentAccount;
@@ -218,6 +219,14 @@ public class CreateOfferService {
                 paymentAccount,
                 currencyCode);
 
+        // BitcoinZ offers use ExchangeZ's fixed security deposits
+        double buyerSecurityDepositPct = hasBuyerAsTakerWithoutDeposit ? 0d : securityDepositPct; // buyer as taker security deposit is optional for private offers
+        double sellerSecurityDepositPct = securityDepositPct;
+        if (BtczOfferService.isBitcoinZ()) {
+            buyerSecurityDepositPct = BtczOfferService.getBuyerSecurityDepositPct(currencyCode, hasBuyerAsTakerWithoutDeposit);
+            sellerSecurityDepositPct = BtczOfferService.getSellerSecurityDepositPct(currencyCode);
+        }
+
         OfferPayload offerPayload = new OfferPayload(offerId,
                 creationTime,
                 makerAddress,
@@ -231,8 +240,8 @@ public class CreateOfferService {
                 HavenoUtils.getMakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit),
                 HavenoUtils.getTakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit),
                 HavenoUtils.PENALTY_FEE_PCT,
-                hasBuyerAsTakerWithoutDeposit ? 0d : securityDepositPct, // buyer as taker security deposit is optional for private offers
-                securityDepositPct,
+                buyerSecurityDepositPct,
+                sellerSecurityDepositPct,
                 baseCurrencyCode,
                 counterCurrencyCode,
                 paymentAccount.getPaymentMethod().getId(),

@@ -24,6 +24,7 @@ import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.support.SupportType;
 import static haveno.core.support.SupportType.ARBITRATION;
 import static haveno.core.support.SupportType.MEDIATION;
@@ -62,6 +63,7 @@ class CoreDisputeAgentsService {
     private final MediatorManager mediatorManager;
     private final RefundAgentManager refundAgentManager;
     private final P2PService p2PService;
+    private final BtczOfferService btczOfferService;
     private final NodeAddress nodeAddress;
     private final List<String> languageCodes;
 
@@ -73,7 +75,8 @@ class CoreDisputeAgentsService {
                                     ArbitratorManager arbitratorManager,
                                     MediatorManager mediatorManager,
                                     RefundAgentManager refundAgentManager,
-                                    P2PService p2PService) {
+                                    P2PService p2PService,
+                                    BtczOfferService btczOfferService) {
         this.user = user;
         this.config = config;
         this.keyRing = keyRing;
@@ -82,6 +85,7 @@ class CoreDisputeAgentsService {
         this.mediatorManager = mediatorManager;
         this.refundAgentManager = refundAgentManager;
         this.p2PService = p2PService;
+        this.btczOfferService = btczOfferService;
         this.nodeAddress = new NodeAddress(getLoopbackAddress().getHostName(), config.nodePort);
         this.languageCodes = asList("de", "en", "es", "fr");
     }
@@ -177,7 +181,7 @@ class CoreDisputeAgentsService {
                 signature,
                 "",
                 null,
-                null);
+                btczOfferService.createArbitratorExtraData());
         runOnUserThread(() -> arbitratorManager.addDisputeAgent(arbitrator, () -> {
             if (!arbitratorManager.getDisputeAgentByNodeAddress(nodeAddress).isPresent()) errorMessageHandler.handleErrorMessage("could not register arbitrator");
             else resultHandler.handleResult();

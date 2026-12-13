@@ -116,6 +116,7 @@ public class Config {
     public static final String BTCZ_NODE_USERNAME = "btczNodeUsername";
     public static final String BTCZ_NODE_PASSWORD = "btczNodePassword";
     public static final String BTCZ_NETWORK = "btczNetwork";
+    public static final String BTCZ_FLOAT_FUND_ADDRESS = "btczFloatFundAddress";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -233,6 +234,7 @@ public class Config {
     public final String btczNodeUsername;
     public final String btczNodePassword;
     public final String btczNetwork;
+    public final String btczFloatFundAddress;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -668,6 +670,11 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<String> btczFloatFundAddressOpt =
+                parser.accepts(BTCZ_FLOAT_FUND_ADDRESS, "BitcoinZ address of the network's float fund, which receives its share of penalties (default: the fund's address on mainnet)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<Boolean> useNativeXmrWalletOpt =
                 parser.accepts(USE_NATIVE_XMR_WALLET, "Use the native Monero wallet library instead of monero-wallet-rpc (overrides the setting in the UI)")
                         .withRequiredArg()
@@ -916,6 +923,7 @@ public class Config {
                     : options.valueOf(btczNodePortOpt);
             this.btczNodeUsername = options.valueOf(btczNodeUsernameOpt);
             this.btczNodePassword = options.valueOf(btczNodePasswordOpt);
+            this.btczFloatFundAddress = options.valueOf(btczFloatFundAddressOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);

@@ -324,6 +324,8 @@ user1-desktop-local:
 # BitcoinZ local test network: needs a bitcoinzd regtest node with RPC on port 11979 (user u, password p).
 # Override the node with BTCZ_NODE_ARGS, e.g. BTCZ_NODE_ARGS="--btczNodePort=12002".
 BTCZ_NODE_ARGS ?= --btczNodeUsername=u --btczNodePassword=p
+# Every node on a network must use the same float fund address; any regtest address works locally.
+BTCZ_FLOAT_FUND_ARGS ?= --btczFloatFundAddress=tmE59yHb6dDTVLBiL4CM9sTneTxcvDLZ8Tc
 
 seednode-btcz-local:
 	./haveno-seednode$(APP_EXT) \
@@ -333,6 +335,21 @@ seednode-btcz-local:
 		--nodePort=2002 \
 		--appName=haveno-BTCZ_LOCAL_Seed_2002 \
 		$(BTCZ_NODE_ARGS) \
+		$(BTCZ_FLOAT_FUND_ARGS) \
+
+arbitrator-desktop-btcz-local:
+	# Arbitrator needs to be registered before offers can be signed; it needs its own BitcoinZ node
+	./haveno-desktop$(APP_EXT) \
+		--baseCurrencyNetwork=BTCZ_LOCAL \
+		--useLocalhostForP2P=true \
+		--useDevPrivilegeKeys=true \
+		--nodePort=4444 \
+		--appName=haveno-BTCZ_LOCAL_arbitrator \
+		--apiPassword=apitest \
+		--apiPort=9998 \
+		--logLevel=info \
+		$(BTCZ_NODE_ARGS) \
+		$(BTCZ_FLOAT_FUND_ARGS) \
 
 user1-desktop-btcz-local:
 	./haveno-desktop$(APP_EXT) \
@@ -345,6 +362,7 @@ user1-desktop-btcz-local:
 		--apiPort=9999 \
 		--logLevel=info \
 		$(BTCZ_NODE_ARGS) \
+		$(BTCZ_FLOAT_FUND_ARGS) \
 
 user2-desktop-local:
 	./haveno-desktop$(APP_EXT) \

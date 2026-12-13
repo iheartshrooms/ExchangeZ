@@ -19,6 +19,7 @@ package haveno.desktop.main.account.register.arbitrator;
 
 import com.google.inject.Inject;
 import haveno.common.crypto.KeyRing;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.core.user.User;
@@ -31,13 +32,17 @@ import java.util.Date;
 
 public class ArbitratorRegistrationViewModel extends AgentRegistrationViewModel<Arbitrator, ArbitratorManager> {
 
+    private final BtczOfferService btczOfferService;
+
     @Inject
     public ArbitratorRegistrationViewModel(ArbitratorManager arbitratorManager,
                                            User user,
                                            P2PService p2PService,
                                            XmrWalletService xmrWalletService,
-                                           KeyRing keyRing) {
+                                           KeyRing keyRing,
+                                           BtczOfferService btczOfferService) {
         super(arbitratorManager, user, p2PService, xmrWalletService, keyRing);
+        this.btczOfferService = btczOfferService;
     }
 
     @Override
@@ -52,7 +57,7 @@ public class ArbitratorRegistrationViewModel extends AgentRegistrationViewModel<
                 registrationSignature,
                 emailAddress,
                 null,
-                null
+                btczOfferService.createArbitratorExtraData()
         );
     }
 
