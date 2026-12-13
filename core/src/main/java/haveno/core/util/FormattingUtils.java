@@ -2,6 +2,7 @@ package haveno.core.util;
 
 import haveno.common.app.Version;
 import haveno.common.util.MathUtils;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.Res;
@@ -16,6 +17,9 @@ import org.bitcoinj.core.Monetary;
 import org.bitcoinj.utils.MonetaryFormat;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.text.DateFormat;
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -145,6 +149,13 @@ public class FormattingUtils {
     }
 
     public static String formatPrice(Price price, MonetaryFormat priceFormat, boolean appendCurrencyCode) {
+        if (price != null && BtczOfferService.isBitcoinZ()) {
+
+            // BitcoinZ prices are tiny, so they show every decimal they have, at least 2
+            BigDecimal value = BigDecimal.valueOf(price.getValue(), Price.getPriceExponent()).stripTrailingZeros();
+            String res = value.setScale(Math.max(2, value.scale())).toPlainString();
+            return appendCurrencyCode ? res + " " + price.getCurrencyCode() : res;
+        }
         if (price != null) {
             Monetary monetary = price.getMonetary();
             if (monetary instanceof TraditionalMoney)
@@ -165,10 +176,22 @@ public class FormattingUtils {
     }
 
     public static String formatMarketPrice(double price, String currencyCode) {
+        if (BtczOfferService.isBitcoinZ()) return formatBtczMarketPrice(price);
         if (CurrencyUtil.isTraditionalCurrency(currencyCode))
             return formatMarketPrice(price, 2);
         else
             return formatMarketPrice(price, 8);
+    }
+
+    /**
+     * Formats a BitcoinZ market price with 6 significant digits and at least 2 decimals, up to
+     * the decimals BitcoinZ prices keep: 0.0000245 USD, or 0.00000000027 BTC for 1 BTCZ.
+     */
+    public static String formatBtczMarketPrice(double price) {
+        if (price == 0 || Double.isNaN(price) || Double.isInfinite(price)) return "0.00";
+        BigDecimal value = BigDecimal.valueOf(price).round(new MathContext(6, RoundingMode.HALF_UP)).stripTrailingZeros();
+        int scale = Math.min(Price.getPriceExponent(), Math.max(2, value.scale()));
+        return value.setScale(scale, RoundingMode.HALF_UP).toPlainString();
     }
 
     public static String formatMarketPrice(double price, int precision) {

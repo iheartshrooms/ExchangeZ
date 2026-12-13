@@ -42,6 +42,7 @@ import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.XmrConnectionService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Country;
 import haveno.core.locale.CountryUtil;
 import haveno.core.locale.CryptoCurrency;
@@ -161,6 +162,7 @@ import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -914,10 +916,25 @@ public class GUIUtil {
     }
 
     public static String getMoneroURI(String address, BigInteger amount, String label) {
+        if (BtczOfferService.isBitcoinZ()) return getBitcoinZURI(address, amount, label);
         MoneroTxConfig txConfig = new MoneroTxConfig().setAddress(address);
         if (amount != null) txConfig.setAmount(amount);
         if (label != null && !label.isEmpty() && !disablePaymentUriLabel) txConfig.setNote(label);
         return MoneroUtils.getPaymentUri(txConfig);
+    }
+
+    // a payment link for BitcoinZ wallets, in the bitcoin style: bitcoinz:<address>?amount=<BTCZ>&label=<text>
+    private static String getBitcoinZURI(String address, BigInteger amount, String label) {
+        StringBuilder uri = new StringBuilder("bitcoinz:").append(address);
+        String separator = "?";
+        if (amount != null && amount.signum() > 0) {
+            uri.append(separator).append("amount=").append(new BigDecimal(amount).movePointLeft(HavenoUtils.getAtomicUnitExponent()).stripTrailingZeros().toPlainString());
+            separator = "&";
+        }
+        if (label != null && !label.isEmpty() && !disablePaymentUriLabel) {
+            uri.append(separator).append("label=").append(URLEncoder.encode(label, StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return uri.toString();
     }
 
     // A popup stealing window focus or a click on cancel fires focus-out on the edited field;
@@ -964,6 +981,9 @@ public class GUIUtil {
     }
 
     public static boolean isWalletSyncedWithinToleranceOrShowPopup(XmrWalletService xmrWalletService) {
+
+        // on BitcoinZ networks the wallet is the BitcoinZ node, which offers use directly and report when it fails
+        if (BtczOfferService.isBitcoinZ()) return true;
         if (!xmrWalletService.isSyncedWithinTolerance()) {
             new Popup().information(Res.get("popup.warning.walletNotSynced")).show();
             return false;
@@ -2162,7 +2182,7 @@ public class GUIUtil {
     // single color Monero mark for colored buttons
     public static Region getMoneroMark() {
         Region mark = new Region();
-        mark.getStyleClass().add("monero-mark");
+        mark.getStyleClass().add(BtczOfferService.isBitcoinZ() ? "btcz-mark" : "monero-mark"); // the base coin's mark
         return mark;
     }
 

@@ -27,6 +27,7 @@ import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.api.model.XmrBalanceInfo;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.LanguageUtil;
@@ -432,6 +433,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     private Tuple2<Label, VBox> getBalanceBox(String text, StringProperty balance, Runnable onClick) {
         Label balanceDisplay = new Label();
         balanceDisplay.getStyleClass().add("nav-balance-display");
+        if (BtczOfferService.isBitcoinZ()) balanceDisplay.setMinWidth(Region.USE_PREF_SIZE); // BTCZ balances are long numbers, so keep them whole
         balanceDisplay.textProperty().bind(Bindings.createStringBinding(
                 () -> DisplayUtils.formatCompactXmr(balance.get()), balance));
 
@@ -485,6 +487,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         ComboBox<PriceFeedComboBoxItem> priceComboBox = new JFXComboBox<>();
         priceComboBox.setVisibleRowCount(12);
         priceComboBox.setId("price-feed-combo");
+        if (BtczOfferService.isBitcoinZ()) priceComboBox.setMinWidth(210); // room for prices of a billionth of a bitcoin
         priceComboBox.setCellFactory(p -> getPriceFeedComboBoxListCell());
         ListCell<PriceFeedComboBoxItem> buttonCell = getPriceFeedComboBoxListCell();
         buttonCell.setId("price-feed-combo");

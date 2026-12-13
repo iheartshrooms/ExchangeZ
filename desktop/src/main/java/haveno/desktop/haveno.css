@@ -4132,6 +4132,18 @@ textfield */
     -fx-max-height: 18px;
 }
 
+/* a Z in a ring, marking BitcoinZ like monero-mark marks Monero */
+.btcz-mark {
+    -fx-shape: "M12 0A12 12 0 1 1 12 24A12 12 0 1 1 12 0Z M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2Z M7 6H17V8.4L10.2 15.6H17V18H7V15.6L13.8 8.4H7Z";
+    -fx-background-color: -bs-white;
+    -fx-min-width: 18px;
+    -fx-pref-width: 18px;
+    -fx-max-width: 18px;
+    -fx-min-height: 18px;
+    -fx-pref-height: 18px;
+    -fx-max-height: 18px;
+}
+
 #copy-button-thin {
     -fx-background-color: -bs-buy;
     -fx-text-fill: -bs-white;

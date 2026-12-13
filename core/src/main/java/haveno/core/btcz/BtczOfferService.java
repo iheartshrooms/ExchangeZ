@@ -448,6 +448,20 @@ public class BtczOfferService {
     }
 
     /**
+     * The address to fund offers at: an address of this wallet that has not received coins yet.
+     */
+    public String getFundingAddress() {
+        return walletService.getUnusedReceiveAddress();
+    }
+
+    /**
+     * The wallet's confirmed coins that are not reserved for other offers.
+     */
+    public BigInteger getAvailableBalance() {
+        return walletService.getAvailableBalance();
+    }
+
+    /**
      * Enough funds to reserve an offer: everything it needs plus the reserve transaction's fee.
      */
     public boolean hasEnoughFunds(Offer offer) {
