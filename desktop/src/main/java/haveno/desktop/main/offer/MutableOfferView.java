@@ -24,6 +24,7 @@ import haveno.common.app.DevEnv;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
@@ -66,6 +67,7 @@ import haveno.desktop.util.FormBuilder;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -708,7 +710,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         placeOfferBox.managedProperty().bind(model.getDataModel().getIsXmrWalletFunded().and(model.showPayFundsScreenDisplayed));
         placeOfferButton.disableProperty().bind(model.isPlaceOfferButtonDisabled);
         cancelButton2.disableProperty().bind(model.cancelButtonDisabled);
-        reserveExactAmountSlider.visibleProperty().bind(model.showPayFundsScreenDisplayed);
+        // BitcoinZ reserve transactions spend whole outputs, so there is nothing to split first
+        reserveExactAmountSlider.visibleProperty().bind(model.showPayFundsScreenDisplayed.and(new SimpleBooleanProperty(!BtczOfferService.isBitcoinZ())));
         reserveExactAmountSlider.managedProperty().bind(reserveExactAmountSlider.visibleProperty());
 
         // trading account
@@ -1006,7 +1009,9 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         } else {
             // show %
             securityDepositPercentageLabel.setText("%");
-            securityDepositInputTextField.setDisable(model.getDataModel().buyerAsTakerWithoutDeposit.get());
+
+            // BitcoinZ offers have fixed security deposits
+            securityDepositInputTextField.setDisable(model.getDataModel().buyerAsTakerWithoutDeposit.get() || BtczOfferService.isBitcoinZ());
         }
     }
 

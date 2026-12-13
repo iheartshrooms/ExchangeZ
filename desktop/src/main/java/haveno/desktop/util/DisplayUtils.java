@@ -3,6 +3,7 @@ package haveno.desktop.util;
 import haveno.common.crypto.PubKeyRing;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.Res;
@@ -209,12 +210,15 @@ public class DisplayUtils {
     // shortens a formatted XMR balance for the navigation header without hiding small balances
     public static String formatCompactXmr(String formattedXmr) {
         if (formattedXmr == null || formattedXmr.isEmpty()) return "";
-        BigDecimal amount = new BigDecimal(formattedXmr.replace(" XMR", ""));
-        BigDecimal rounded = amount.setScale(8, RoundingMode.DOWN).stripTrailingZeros();
+        String code = " " + Res.getBaseCurrencyCode(); // XMR, or BTCZ on BitcoinZ networks
+        BigDecimal amount = new BigDecimal(formattedXmr.replace(code, ""));
+        int decimals = BtczOfferService.isBitcoinZ() ? 2 : 8; // BTCZ amounts are large, so cents of a coin are enough here
+        BigDecimal rounded = amount.setScale(decimals, RoundingMode.DOWN).stripTrailingZeros();
         if (amount.signum() != 0 && rounded.signum() == 0) {
-            return amount.signum() > 0 ? "< 0.00000001 XMR" : "> -0.00000001 XMR";
+            String smallest = BigDecimal.ONE.movePointLeft(decimals).toPlainString();
+            return (amount.signum() > 0 ? "< " + smallest : "> -" + smallest) + code;
         }
-        return rounded.setScale(Math.max(2, rounded.scale())).toPlainString() + " XMR";
+        return rounded.setScale(Math.max(2, rounded.scale())).toPlainString() + code;
     }
 
     public static String formatAmount(Offer offer, CoinFormatter coinFormatter) {
@@ -244,6 +248,7 @@ public class DisplayUtils {
 
     // shortens a crypto market price to 8 significant digits, with 2 to 8 decimals, for the navigation header
     public static String formatCompactMarketPrice(double price, String currencyCode) {
+        if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatBtczMarketPrice(price);
         if (CurrencyUtil.isTraditionalCurrency(currencyCode)) return FormattingUtils.formatMarketPrice(price, currencyCode);
         BigDecimal rounded = BigDecimal.valueOf(price).round(new MathContext(8));
         int integerDigits = Math.max(0, rounded.precision() - rounded.scale());
@@ -251,7 +256,7 @@ public class DisplayUtils {
     }
 
     public static String formatTradePrice(Price price) {
-        return price != null && CurrencyUtil.isFiatCurrency(price.getCurrencyCode())
+        return price != null && CurrencyUtil.isFiatCurrency(price.getCurrencyCode()) && !BtczOfferService.isBitcoinZ()
                 ? FormattingUtils.formatMarketPrice(price.getDoubleValue(), 2)
                 : FormattingUtils.formatPrice(price);
     }

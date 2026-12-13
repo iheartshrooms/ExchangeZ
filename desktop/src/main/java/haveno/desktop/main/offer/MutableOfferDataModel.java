@@ -25,6 +25,9 @@ import haveno.common.UserThread;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules.PaymentGroup;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.monetary.Price;
@@ -52,6 +55,7 @@ import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.Navigation;
 import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.P2PService;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import static java.util.Comparator.comparing;
 import java.util.HashSet;
@@ -194,11 +198,13 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
 
     private void addListeners() {
         if (balanceListener != null) xmrWalletService.addBalanceListener(balanceListener);
+        startBtczBalanceUpdates();
         user.getPaymentAccountsAsObservable().addListener(paymentAccountsChangeListener);
     }
 
     private void removeListeners() {
         if (balanceListener != null) xmrWalletService.removeBalanceListener(balanceListener);
+        stopBtczBalanceUpdates();
         user.getPaymentAccountsAsObservable().removeListener(paymentAccountsChangeListener);
     }
 
@@ -243,6 +249,10 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
 
         setTradeCurrencyFromPaymentAccount(paymentAccount);
         tradeCurrencyCode.set(this.tradeCurrency.getCode());
+        if (BtczOfferService.isBitcoinZ()) {
+            updateBtczSecurityDepositPct();
+            tradeCurrencyCode.addListener((observable, oldValue, newValue) -> updateBtczSecurityDepositPct());
+        }
 
         priceFeedService.setCurrencyCode(tradeCurrencyCode.get());
 
@@ -657,6 +667,14 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
         return securityDepositPct;
     }
 
+    // BitcoinZ offers have fixed security deposits: 15% for crypto, and for other trades 30% for the buyer and 15% for the seller
+    private void updateBtczSecurityDepositPct() {
+        if (tradeCurrencyCode.get() == null || direction == null) return;
+        securityDepositPct.set(isBuyOffer() ?
+                BtczOfferService.getBuyerSecurityDepositPct(tradeCurrencyCode.get(), false) :
+                BtczOfferService.getSellerSecurityDepositPct(tradeCurrencyCode.get()));
+    }
+
     protected BigInteger getSecurityDeposit() {
         BigInteger amount = this.amount.get();
         if (amount == null) amount = BigInteger.ZERO;
@@ -673,6 +691,14 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
     }
 
     public BigInteger getMaxMakerFee() {
+
+        // BitcoinZ fees together are kept between $0.05 and $7 at the current price
+        BigDecimal usdPrice = BtczOfferService.getCurrentUsdPrice();
+        if (BtczOfferService.isBitcoinZ() && usdPrice != null && paymentAccount != null && amount.get() != null && amount.get().signum() > 0) {
+            PaymentGroup group = BtczTradeRules.getPaymentGroup(paymentAccount.getPaymentMethod().getId());
+            boolean noDepositOffer = buyerAsTakerWithoutDeposit.get() && group.isCrypto();
+            return BtczTradeRules.getTradeFees(amount.get(), group, noDepositOffer, usdPrice).getMakerFee();
+        }
         return HavenoUtils.multiply(amount.get(), HavenoUtils.getMakerFeePct(tradeCurrencyCode.get(), buyerAsTakerWithoutDeposit.get()));
     }
 

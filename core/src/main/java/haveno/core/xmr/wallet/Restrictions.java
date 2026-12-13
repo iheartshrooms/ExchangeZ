@@ -19,10 +19,13 @@ package haveno.core.xmr.wallet;
 
 import haveno.common.config.Config;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.trade.HavenoUtils;
 import org.bitcoinj.core.Coin;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 
 public class Restrictions {
 
@@ -72,6 +75,8 @@ public class Restrictions {
     }
 
     public static BigInteger getMinSecurityDeposit() {
+        BigDecimal usdPrice = BtczOfferService.getCurrentUsdPrice();
+        if (BtczOfferService.isBitcoinZ() && usdPrice != null) return BtczTradeRules.usdToBtcz(BtczTradeRules.MIN_DEPOSIT_USD, usdPrice, RoundingMode.CEILING); // $1
         return MIN_SECURITY_DEPOSIT;
     }
 

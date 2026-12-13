@@ -396,7 +396,7 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
         if (showTradeFee) {
             boolean isTaker = takeOfferHandlerOptional.isPresent();
             BigInteger feeBasisAmount = isTaker ? tradeAmount : offer.getAmount();
-            BigInteger tradeFee = HavenoUtils.multiply(feeBasisAmount, isTaker ? offer.getTakerFeePct() : offer.getMakerFeePct());
+            BigInteger tradeFee = isTaker ? offer.getTakerFee(feeBasisAmount) : offer.getMakerFee(feeBasisAmount);
             addSeparator(gridPane, ++rowIndex);
             addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("createOffer.tradeFee.descriptionXMROnly"),
                     OfferViewModelUtil.getTradeFeeWithFiatEquivalentAndPercentage(offerUtil, tradeFee, feeBasisAmount, formatter));

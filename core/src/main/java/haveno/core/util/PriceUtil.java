@@ -21,6 +21,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.util.MathUtils;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.monetary.Price;
 import haveno.core.offer.Offer;
@@ -33,6 +34,7 @@ import haveno.core.util.validation.AmountValidator4Decimals;
 import haveno.core.util.validation.AmountValidator8Decimals;
 import haveno.core.util.validation.InputValidator;
 import haveno.core.util.validation.MonetaryValidator;
+import haveno.core.util.validation.PriceDecimalsValidator;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -52,6 +54,7 @@ public class PriceUtil {
     }
 
     public static MonetaryValidator getPriceValidator(String currencyCode) {
+        if (BtczOfferService.isBitcoinZ()) return new PriceDecimalsValidator();
         return CurrencyUtil.isPricePrecise(currencyCode) ?
                 new AmountValidator4Decimals() :
                 new AmountValidator8Decimals();
@@ -153,6 +156,7 @@ public class PriceUtil {
         }
 
         double priceAsDouble = ParsingUtils.parseNumberStringToDouble(inputValue);
+        if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatBtczMarketPrice(priceAsDouble);
         int precision = getMarketPricePrecision(currencyCode);
         return FormattingUtils.formatRoundedDoubleWithPrecision(priceAsDouble, precision);
     }

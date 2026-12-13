@@ -27,6 +27,7 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.util.MathUtils;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
@@ -60,6 +61,7 @@ import haveno.core.util.validation.AmountValidator8Decimals;
 import haveno.core.util.validation.InputValidator;
 import haveno.core.util.validation.InputValidator.ValidationResult;
 import haveno.core.util.validation.MonetaryValidator;
+import haveno.core.util.validation.PriceDecimalsValidator;
 import haveno.core.xmr.wallet.Restrictions;
 import haveno.desktop.Navigation;
 import haveno.desktop.common.model.ActivatableWithDataModel;
@@ -370,7 +372,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
                                         TraditionalMoney.SMALLEST_UNIT_EXPONENT : CryptoMoney.SMALLEST_UNIT_EXPONENT;
                                 // protect from triggering unwanted updates
                                 ignorePriceStringListener = true;
-                                price.set(FormattingUtils.formatRoundedDoubleWithPrecision(targetPrice, precision));
+                                price.set(formatMarketPrice(targetPrice, precision));
                                 ignorePriceStringListener = false;
                                 setPriceToModel();
                                 dataModel.setMarketPriceMarginPct(percentage);
@@ -1087,6 +1089,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
     public String getSecurityDepositLabel() {
         return dataModel.buyerAsTakerWithoutDeposit.get() && dataModel.isSellOffer() ? Res.get("createOffer.myDeposit") :
                 isMinSecurityDeposit.get() ? Res.get("createOffer.minSecurityDepositUsed") :
+                BtczOfferService.isBitcoinZ() ? Res.get("createOffer.myFixedDeposit") : // BitcoinZ deposits are fixed
                 Preferences.USE_SYMMETRIC_SECURITY_DEPOSIT ? Res.get("createOffer.setDepositForBothTraders") :
                 dataModel.isBuyOffer() ? Res.get("createOffer.setDepositAsBuyer") : Res.get("createOffer.setDeposit");
     }
@@ -1274,7 +1277,14 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
 
     // TODO: replace with PriceUtils and VolumeUtils?
 
+    // BitcoinZ prices keep more decimals than the given precision
+    private static String formatMarketPrice(double price, int precision) {
+        if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatBtczMarketPrice(price);
+        return FormattingUtils.formatRoundedDoubleWithPrecision(price, precision);
+    }
+
     private MonetaryValidator getPriceValidator() {
+        if (BtczOfferService.isBitcoinZ()) return new PriceDecimalsValidator();
         return CurrencyUtil.isPricePrecise(getTradeCurrency().getCode()) ? amountValidator8Decimals : amountValidator4Decimals;
     }
 
@@ -1378,7 +1388,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
         int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
                 TraditionalMoney.SMALLEST_UNIT_EXPONENT : CryptoMoney.SMALLEST_UNIT_EXPONENT;
         ignorePriceStringListener = true;
-        price.set(FormattingUtils.formatRoundedDoubleWithPrecision(marketPrice.getPrice(), precision));
+        price.set(formatMarketPrice(marketPrice.getPrice(), precision));
         ignorePriceStringListener = false;
         setPriceToModel();
         dataModel.setMarketPriceMarginPct(0);

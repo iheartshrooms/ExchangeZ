@@ -18,7 +18,9 @@
 package haveno.desktop.main.offer;
 
 import haveno.common.ThreadUtils;
+import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.OfferUtil;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.xmr.listeners.XmrBalanceListener;
@@ -33,6 +35,7 @@ import lombok.Getter;
 
 import javax.annotation.Nullable;
 import java.math.BigInteger;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -67,6 +70,9 @@ public abstract class OfferDataModel extends ActivatableDataModel {
     protected XmrBalanceListener balanceListener;
     protected boolean useSavingsWallet;
     protected boolean activated;
+    private static final long BTCZ_BALANCE_UPDATE_SEC = 5;
+    private volatile BigInteger btczAvailableBalance = BigInteger.ZERO;
+    private Timer btczBalanceTimer;
     private boolean fundedStateInitialized;
 
     public OfferDataModel(XmrWalletService xmrWalletService, OpenOfferManager openOfferManager, OfferUtil offerUtil) {
@@ -77,6 +83,10 @@ public abstract class OfferDataModel extends ActivatableDataModel {
 
     // fetch the funding address entry off thread, since creating a subaddress can block on a busy wallet
     protected void requestAddressEntry(String offerId, @Nullable Consumer<XmrAddressEntry> resultHandler) {
+        if (BtczOfferService.isBitcoinZ()) {
+            requestBtczAddressEntry(offerId, resultHandler);
+            return;
+        }
         ThreadUtils.submitToPool(() -> {
             try {
                 XmrAddressEntry entry = xmrWalletService.getOrCreateAddressEntry(offerId, XmrAddressEntry.Context.OFFER_FUNDING);
@@ -105,7 +115,63 @@ public abstract class OfferDataModel extends ActivatableDataModel {
         });
     }
 
+    // on BitcoinZ networks offers are funded from the whole BitcoinZ wallet, shown at an unused address of it
+    private void requestBtczAddressEntry(String offerId, @Nullable Consumer<XmrAddressEntry> resultHandler) {
+        ThreadUtils.submitToPool(() -> {
+            try {
+                String address = openOfferManager.getBtczOfferService().getFundingAddress();
+                BigInteger balance = openOfferManager.getBtczOfferService().getAvailableBalance();
+                UserThread.execute(() -> {
+                    btczAvailableBalance = balance;
+                    if (addressEntry == null) {
+                        addressEntry = new XmrAddressEntry(0, address, XmrAddressEntry.Context.OFFER_FUNDING, offerId, null);
+                        if (activated) {
+                            startBtczBalanceUpdates();
+                            updateBalances();
+                        }
+                    }
+                    if (resultHandler != null) resultHandler.accept(addressEntry);
+                });
+            } catch (Exception e) {
+                log.warn("Error getting BitcoinZ funding address for offer {}: {}", offerId, e.getMessage());
+                if (resultHandler != null) UserThread.execute(() -> resultHandler.accept(null));
+            }
+        });
+    }
+
+    // the BitcoinZ balance is read off the user thread every few seconds while the view is shown
+    protected void startBtczBalanceUpdates() {
+        if (!BtczOfferService.isBitcoinZ() || addressEntry == null || btczBalanceTimer != null) return;
+        btczBalanceTimer = UserThread.runPeriodically(() -> ThreadUtils.submitToPool(() -> {
+            try {
+                BigInteger balance = openOfferManager.getBtczOfferService().getAvailableBalance();
+                UserThread.execute(() -> {
+                    btczAvailableBalance = balance;
+                    if (activated) updateBalances();
+                });
+            } catch (Exception e) {
+                log.warn("Error getting BitcoinZ balance: {}", e.getMessage());
+            }
+        }), BTCZ_BALANCE_UPDATE_SEC, TimeUnit.SECONDS);
+    }
+
+    protected void stopBtczBalanceUpdates() {
+        if (btczBalanceTimer == null) return;
+        btczBalanceTimer.stop();
+        btczBalanceTimer = null;
+    }
+
     protected void updateBalances() {
+        if (BtczOfferService.isBitcoinZ()) {
+            UserThread.await(() -> {
+                totalUnallocatedBalance = btczAvailableBalance;
+                totalAvailableBalance = btczAvailableBalance;
+                BigInteger total = totalToPay.get() == null ? btczAvailableBalance : totalToPay.get().min(btczAvailableBalance);
+                unallocatedBalance.set(total);
+                availableBalance.set(total);
+            });
+            return;
+        }
         BigInteger tradeWalletBalance = xmrWalletService.getBalanceForSubaddress(addressEntry.getSubaddressIndex());
         BigInteger tradeWalletAvailableBalance = xmrWalletService.getAvailableBalanceForSubaddress(addressEntry.getSubaddressIndex());
         BigInteger walletUnallocatedBalance = openOfferManager.getUnallocatedBalance();

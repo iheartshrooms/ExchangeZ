@@ -326,6 +326,19 @@ public class BtczWalletService {
         return locked;
     }
 
+    /**
+     * Returns the total of the outputs currently locked, e.g. reserved for open offers. Locked
+     * outputs that are already spent are not counted.
+     */
+    public BigInteger getLockedBalance() {
+        BigInteger total = BigInteger.ZERO;
+        for (BtczOutpoint outpoint : listLockedOutputs()) {
+            JsonElement txOut = rpc.call("gettxout", outpoint.getTxid(), outpoint.getVout(), true);
+            if (txOut != null && !txOut.isJsonNull()) total = total.add(BtczAmounts.fromJson(txOut.getAsJsonObject().get("value")));
+        }
+        return total;
+    }
+
     private void setOutputsLocked(Collection<BtczOutpoint> outputs, boolean lock) {
         if (outputs == null || outputs.isEmpty()) return;
         JsonArray outpoints = new JsonArray();
