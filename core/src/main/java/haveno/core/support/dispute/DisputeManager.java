@@ -47,11 +47,8 @@ import haveno.common.util.MathUtils;
 import haveno.common.util.Tuple2;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
-import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.offer.OfferPayload;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.provider.price.MarketPrice;
@@ -1393,9 +1390,7 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         if (marketPrice != null && marketPrice.isRecentExternalPriceAvailable()) {
             double marketPriceAsDouble = marketPrice.getPrice();
             try {
-                int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                        TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                        CryptoMoney.SMALLEST_UNIT_EXPONENT;
+                int precision = Price.getPriceExponent();
                 double scaled = MathUtils.scaleUpByPowerOf10(marketPriceAsDouble, precision);
                 long roundedToLong = MathUtils.roundDoubleToLong(scaled);
                 return Price.valueOf(currencyCode, roundedToLong);

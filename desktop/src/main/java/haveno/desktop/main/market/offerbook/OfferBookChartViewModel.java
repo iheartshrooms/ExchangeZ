@@ -483,7 +483,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
             for (Offer offer : sortedList) {
                 Price price = offer.getPrice();
                 if (price != null) {
-                    double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.XMR_SMALLEST_UNIT_EXPONENT);
+                    double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.getAtomicUnitExponent());
                     accumulatedAmount += amount;
     
                     double priceAsDouble = (double) price.getValue() / LongMath.pow(10, price.smallestUnitExponent());

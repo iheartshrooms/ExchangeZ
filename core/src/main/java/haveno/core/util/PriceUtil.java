@@ -22,9 +22,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.util.MathUtils;
 import haveno.core.locale.CurrencyUtil;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.provider.price.MarketPrice;
@@ -78,9 +76,7 @@ public class PriceUtil {
     public static Price marketPriceToPrice(MarketPrice marketPrice) {
         String currencyCode = marketPrice.getCurrencyCode();
         double priceAsDouble = marketPrice.getPrice();
-        int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        int precision = Price.getPriceExponent();
         double scaled = MathUtils.scaleUpByPowerOf10(priceAsDouble, precision);
         long roundedToLong = MathUtils.roundDoubleToLong(scaled);
         return Price.valueOf(currencyCode, roundedToLong);
@@ -119,9 +115,7 @@ public class PriceUtil {
         // If the offer did not use % price we calculate % from current market price
         String currencyCode = offer.getCounterCurrencyCode();
         Price price = offer.getPrice();
-        int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        int precision = Price.getPriceExponent();
         long priceAsLong = checkNotNull(price).getValue();
         double scaled = MathUtils.scaleDownByPowerOf10(priceAsLong, precision);
         double value;
@@ -169,13 +163,12 @@ public class PriceUtil {
     }
 
     public static int getMarketPricePrecision(String currencyCode) {
-        return CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                TraditionalMoney.SMALLEST_UNIT_EXPONENT : CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        return Price.getPriceExponent();
     }
 
     public static long invertLongPrice(long price, String currencyCode) {
         if (price == 0) return 0;
-        int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ? TraditionalMoney.SMALLEST_UNIT_EXPONENT : CryptoMoney.SMALLEST_UNIT_EXPONENT;
+        int precision = Price.getPriceExponent();
         double priceDouble = MathUtils.scaleDownByPowerOf10(price, precision);
         double priceDoubleInverted = BigDecimal.ONE.divide(BigDecimal.valueOf(priceDouble), precision, RoundingMode.HALF_UP).doubleValue();
         double scaled = MathUtils.scaleUpByPowerOf10(priceDoubleInverted, precision);

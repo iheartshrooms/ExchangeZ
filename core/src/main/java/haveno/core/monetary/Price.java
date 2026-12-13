@@ -20,6 +20,7 @@ package haveno.core.monetary;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.util.ParsingUtils;
+import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Monetary;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -58,9 +59,9 @@ public class Price extends MonetaryWrapper implements Comparable<Price> {
     public static Price parse(String currencyCode, String input) {
         String cleaned = ParsingUtils.convertCharsForNumber(input);
         if (CurrencyUtil.isTraditionalCurrency(currencyCode))
-            return new Price(TraditionalMoney.parseTraditionalMoney(currencyCode, cleaned));
+            return new Price(TraditionalMoney.parseTraditionalMoney(currencyCode, cleaned, getPriceExponent()));
         else
-            return new Price(CryptoMoney.parseCrypto(currencyCode, cleaned));
+            return new Price(CryptoMoney.parseCrypto(currencyCode, cleaned, getPriceExponent()));
     }
 
     /**
@@ -72,17 +73,30 @@ public class Price extends MonetaryWrapper implements Comparable<Price> {
      */
     public static Price valueOf(String currencyCode, long value) {
         if (CurrencyUtil.isTraditionalCurrency(currencyCode)) {
-            return new Price(TraditionalMoney.valueOf(currencyCode, value));
+            return new Price(TraditionalMoney.valueOf(currencyCode, value, getPriceExponent()));
         } else {
-            return new Price(CryptoMoney.valueOf(currencyCode, value));
+            return new Price(CryptoMoney.valueOf(currencyCode, value, getPriceExponent()));
         }
+    }
+
+    /**
+     * Decimals of prices of the network's coin (8 for Monero, more for BitcoinZ). Volumes keep
+     * their currency's usual decimals.
+     */
+    public static int getPriceExponent() {
+        return HavenoUtils.getBaseCoin().getPriceDecimals();
+    }
+
+    // one coin in centineros, scaled so that amount x price gives a volume with its usual decimals
+    private Coin getRateCoin() {
+        return Coin.valueOf(BigInteger.TEN.pow(monetary.smallestUnitExponent()).longValueExact());
     }
 
     public Volume getVolumeByAmount(BigInteger amount) {
         if (monetary instanceof TraditionalMoney)
-            return new Volume(new TraditionalExchangeRate((TraditionalMoney) monetary).coinToTraditionalMoney(HavenoUtils.atomicUnitsToCoin(amount)));
+            return new Volume(new TraditionalExchangeRate(getRateCoin(), (TraditionalMoney) monetary).coinToTraditionalMoney(HavenoUtils.atomicUnitsToCoin(amount)));
         else if (monetary instanceof CryptoMoney)
-            return new Volume(new CryptoExchangeRate((CryptoMoney) monetary).coinToCrypto(HavenoUtils.atomicUnitsToCoin(amount)));
+            return new Volume(new CryptoExchangeRate(getRateCoin(), (CryptoMoney) monetary).coinToCrypto(HavenoUtils.atomicUnitsToCoin(amount)));
         else
             throw new IllegalStateException("Monetary must be either of type TraditionalMoney or CryptoMoney");
     }
@@ -90,9 +104,9 @@ public class Price extends MonetaryWrapper implements Comparable<Price> {
     public BigInteger getAmountByVolume(Volume volume) {
         Monetary monetary = volume.getMonetary();
         if (monetary instanceof TraditionalMoney && this.monetary instanceof TraditionalMoney)
-            return HavenoUtils.coinToAtomicUnits(new TraditionalExchangeRate((TraditionalMoney) this.monetary).traditionalMoneyToCoin((TraditionalMoney) monetary));
+            return HavenoUtils.coinToAtomicUnits(new TraditionalExchangeRate(getRateCoin(), (TraditionalMoney) this.monetary).traditionalMoneyToCoin((TraditionalMoney) monetary));
         else if (monetary instanceof CryptoMoney && this.monetary instanceof CryptoMoney)
-            return HavenoUtils.coinToAtomicUnits(new CryptoExchangeRate((CryptoMoney) this.monetary).cryptoToCoin((CryptoMoney) monetary));
+            return HavenoUtils.coinToAtomicUnits(new CryptoExchangeRate(getRateCoin(), (CryptoMoney) this.monetary).cryptoToCoin((CryptoMoney) monetary));
         else
             return BigInteger.ZERO;
     }

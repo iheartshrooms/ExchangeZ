@@ -21,6 +21,7 @@ import com.google.common.annotations.VisibleForTesting;
 import haveno.common.util.MathUtils;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.monetary.CryptoMoney;
+import haveno.core.monetary.Price;
 import haveno.core.monetary.TraditionalMoney;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.statistics.TradeStatistics3;
@@ -267,8 +268,10 @@ public class ChartCalculations {
         tradePrices.toArray(prices);
         long medianPrice = MathUtils.getMedian(prices);
         boolean isBullish = close > open;
-        int smallestUnitExponent = CurrencyUtil.isCryptoCurrency(currencyCode) ? CryptoMoney.SMALLEST_UNIT_EXPONENT : TraditionalMoney.SMALLEST_UNIT_EXPONENT;
-        BigInteger accumulatedVolumeAsBI = MathUtils.scaleUpByPowerOf10(accumulatedVolume, smallestUnitExponent + 4);
+        // volume (8 decimals) per amount (the coin's atomic units), scaled to the price's decimals
+        int volumeExponent = CurrencyUtil.isCryptoCurrency(currencyCode) ? CryptoMoney.SMALLEST_UNIT_EXPONENT : TraditionalMoney.SMALLEST_UNIT_EXPONENT;
+        int scaleExponent = Price.getPriceExponent() - volumeExponent + HavenoUtils.getAtomicUnitExponent();
+        BigInteger accumulatedVolumeAsBI = MathUtils.scaleUpByPowerOf10(accumulatedVolume, scaleExponent);
         averagePrice = MathUtils.roundDoubleToLongOrZero(HavenoUtils.divide(accumulatedVolumeAsBI, accumulatedAmount));
 
         Date dateFrom = new Date(getTimeFromTickIndex(tick, itemsPerInterval));
@@ -291,11 +294,10 @@ public class ChartCalculations {
         long volumeInUsd = 0;
         for (Map.Entry<Long, BigInteger> dayAmount : amountPerDay.entrySet()) {
             long usdRate = getInterpolatedUsdRate(usdPricePerDay, dayAmount.getKey());
-            // We do not need precision, so we scale down before multiplication otherwise we could get an overflow.
-            long scaledRate = (long) MathUtils.scaleDownByPowerOf10((double) usdRate, smallestUnitExponent);
-            long partialVolumeInUsd = scaledRate * MathUtils.scaleDownByPowerOf10(dayAmount.getValue(), 4).longValue();
+            // USD per coin times coins traded, in doubles: a coin worth a fraction of a cent has no whole-dollar rate
+            double usdPerCoin = MathUtils.scaleDownByPowerOf10((double) usdRate, Price.getPriceExponent());
             // We store USD value without decimals as its only total volume, no precision is needed.
-            volumeInUsd += (long) MathUtils.scaleDownByPowerOf10((double) partialVolumeInUsd, smallestUnitExponent);
+            volumeInUsd += (long) (usdPerCoin * HavenoUtils.atomicUnitsToXmr(dayAmount.getValue()));
         }
         return new CandleData(tick, open, close, high, low, averagePrice, medianPrice, toLongClamped(accumulatedAmount), toLongClamped(accumulatedVolume),
                 numTrades, isBullish, dateString, volumeInUsd);

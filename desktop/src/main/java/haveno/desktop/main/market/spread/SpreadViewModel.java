@@ -21,9 +21,7 @@ import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import haveno.common.UserThread;
 import haveno.core.locale.Res;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.provider.price.MarketPrice;
@@ -183,9 +181,7 @@ class SpreadViewModel extends ActivatableViewModel {
                     if (spread != null && marketPrice != null && marketPrice.isPriceAvailable()) {
                         double marketPriceAsDouble = marketPrice.getPrice();
                         boolean isTraditionalCurrency = (offers.size() > 0 && offers.get(0).getPaymentMethod().isTraditional());
-                        final double precision = isTraditionalCurrency ?
-                                Math.pow(10, TraditionalMoney.SMALLEST_UNIT_EXPONENT) :
-                                Math.pow(10, CryptoMoney.SMALLEST_UNIT_EXPONENT);
+                        final double precision = Math.pow(10, Price.getPriceExponent());
 
                         BigDecimal marketPriceAsBigDecimal = BigDecimal.valueOf(marketPriceAsDouble)
                                 .multiply(BigDecimal.valueOf(precision));
