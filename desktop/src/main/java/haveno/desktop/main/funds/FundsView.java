@@ -18,6 +18,7 @@
 package haveno.desktop.main.funds;
 
 import com.google.inject.Inject;
+import haveno.common.config.Config;
 import haveno.core.locale.Res;
 import haveno.desktop.Navigation;
 import haveno.desktop.util.Accessibility;
@@ -79,6 +80,9 @@ public class FundsView extends ActivatableView<VBox, Void> {
         withdrawalTab.setText(Res.get("funds.tab.withdrawal"));
         transactionsTab.setText(Res.get("funds.tab.transactions"));
         btczTab.setText(Res.get("funds.tab.btcz"));
+
+        // on a BitcoinZ network the Monero wallet does not run, so only the BitcoinZ tab is shown
+        if (!Config.baseCurrencyNetwork().isMonero()) tabPane.getTabs().removeAll(depositTab, withdrawalTab, transactionsTab);
 
         // preserve the tab content's clipping when a view exceeds the available space
         Rectangle contentClip = new Rectangle();
@@ -148,6 +152,8 @@ public class FundsView extends ActivatableView<VBox, Void> {
     }
 
     private void loadView(Class<? extends View> viewClass) {
+        // links to the Monero wallet's screens open the BitcoinZ wallet on a BitcoinZ network
+        if (!Config.baseCurrencyNetwork().isMonero()) viewClass = BtczWalletView.class;
         View view = viewLoader.load(viewClass);
 
         if (view instanceof DepositView)

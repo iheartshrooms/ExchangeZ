@@ -61,6 +61,7 @@ public class ArbitratorManager extends DisputeAgentManager<Arbitrator> {
     protected List<String> getPubKeyList() {
         switch (Config.baseCurrencyNetwork()) {
         case XMR_LOCAL:
+        case BTCZ_LOCAL:
             return List.of(
                     "027a381b5333a56e1cc3d90d3a7d07f26509adf7029ed06fc997c656621f8da1ee",
                     "024baabdba90e7cc0dc4626ef73ea9d722ea7085d1104491da8c76f28187513492",
@@ -78,6 +79,10 @@ public class ArbitratorManager extends DisputeAgentManager<Arbitrator> {
                     "02a1a458df5acf4ab08fdca748e28f33a955a30854c8c1a831ee733dca7f0d2fcd",
                     "0374dd70f3fa6e47ec5ab97932e1cec6233e98e6ae3129036b17118650c44fd3de");
         case XMR_MAINNET:
+            return List.of();
+        case BTCZ_TESTNET:
+        case BTCZ_MAINNET:
+            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());

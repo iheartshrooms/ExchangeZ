@@ -219,7 +219,7 @@ public class XmrWalletService extends XmrWalletBase {
     private Long cachedHeight;
     private BigInteger cachedBalance;
     private BigInteger cachedAvailableBalance = null;
-    private volatile List<MoneroSubaddress> cachedSubaddresses; // read without the wallet lock
+    private volatile List<MoneroSubaddress> cachedSubaddresses = new ArrayList<>(); // read without the wallet lock; empty until the wallet opens (never on BitcoinZ networks)
     private List<MoneroOutputWallet> cachedOutputs;
     private volatile List<MoneroTxWallet> cachedTxs; // replaced rather than mutated so readers can iterate without the wallet lock
     private boolean isInitializingWallet;
@@ -1917,6 +1917,10 @@ public class XmrWalletService extends XmrWalletBase {
             return MoneroNetworkType.STAGENET;
         case XMR_MAINNET:
             return MoneroNetworkType.MAINNET;
+        case BTCZ_LOCAL:
+        case BTCZ_TESTNET:
+        case BTCZ_MAINNET:
+            return MoneroNetworkType.MAINNET; // not used: Monero does not run on BitcoinZ networks
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }
@@ -1931,6 +1935,12 @@ public class XmrWalletService extends XmrWalletBase {
     // ------------------------------ PRIVATE HELPERS -------------------------
 
     private void initialize() {
+
+        // Monero is not used on BitcoinZ networks
+        if (!Config.baseCurrencyNetwork().isMonero()) {
+            log.info("Not opening the Monero wallet on {}", Config.baseCurrencyNetwork());
+            return;
+        }
 
         // try to load native monero library
         if (isUseNativeXmrWallet() && !MoneroUtils.isNativeLibraryLoaded()) {

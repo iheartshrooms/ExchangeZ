@@ -56,6 +56,12 @@ public class ProvidersRepository {
             "http://glex4bepv2jqa7imsd5k4pqec7lyubbwzj27tlxnoydl63fmsttmroqd.onion/" // Glex
     );
 
+    // price servers for BitcoinZ networks (see price-server/ in this repository)
+    private static final List<String> DEFAULT_BTCZ_NODES = Arrays.asList(
+            "https://iheartshrooms.com/exchangez-price/",
+            "https://smashedflat.com/exchangez-price/"
+    );
+
     private final Config config;
     private final List<String> providersFromProgramArgs;
     private final boolean useLocalhostForP2P;
@@ -83,6 +89,7 @@ public class ProvidersRepository {
         this.useLocalhostForP2P = useLocalhostForP2P;
 
         Collections.shuffle(DEFAULT_NODES); // randomize order of default nodes
+        Collections.shuffle(DEFAULT_BTCZ_NODES);
 
         applyBannedNodes(config.bannedPriceRelayNodes);
     }
@@ -132,7 +139,10 @@ public class ProvidersRepository {
     private void fillProviderList() {
         List<String> providers;
         if (providersFromProgramArgs.isEmpty()) {
-            if (useLocalhostForP2P) {
+            if (!config.baseCurrencyNetwork.isMonero()) {
+                // the BitcoinZ price servers are on the clearnet, so they are used in localhost mode too
+                providers = new ArrayList<String>(DEFAULT_BTCZ_NODES);
+            } else if (useLocalhostForP2P) {
                 // If we run in localhost mode we don't have the tor node running, so we need a clearnet host
                 // Use localhost for using a locally running provider
                 providers = List.of(

@@ -141,7 +141,7 @@ public class Version {
         return p2pMessageVersion;
     }
 
-    // The version for the crypto network (XMR_MAINNET = 0, XMR_STAGENET = 1, XMR_LOCAL = 2)
+    // The version for the crypto network (XMR_MAINNET = 0, XMR_STAGENET = 1, XMR_LOCAL = 2, BTCZ_MAINNET = 3, BTCZ_TESTNET = 4, BTCZ_LOCAL = 5)
     private static int BASE_CURRENCY_NETWORK;
 
     public static void setBaseCryptoNetworkId(int baseCryptoNetworkId) {
@@ -149,12 +149,7 @@ public class Version {
 
         // CRYPTO_NETWORK_ID is ordinal of enum. We use for changes at NETWORK_PROTOCOL_VERSION a multiplication with 10
         // to not mix up networks:
-        if (BASE_CURRENCY_NETWORK == 0)
-            p2pMessageVersion =  "0" + P2P_NETWORK_VERSION;
-        if (BASE_CURRENCY_NETWORK == 1)
-            p2pMessageVersion =  "1" + P2P_NETWORK_VERSION;
-        if (BASE_CURRENCY_NETWORK == 2)
-            p2pMessageVersion =  "2" + P2P_NETWORK_VERSION;
+        p2pMessageVersion = BASE_CURRENCY_NETWORK + P2P_NETWORK_VERSION;
     }
 
     public static int getBaseCurrencyNetwork() {

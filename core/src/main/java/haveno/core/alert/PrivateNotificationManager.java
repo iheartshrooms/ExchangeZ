@@ -101,6 +101,7 @@ public class PrivateNotificationManager implements MessageListener {
         if (useDevPrivilegeKeys) return List.of(DevEnv.DEV_PRIVILEGE_PUB_KEY);
         switch (Config.baseCurrencyNetwork()) {
         case XMR_LOCAL:
+        case BTCZ_LOCAL:
             return List.of(
                     "027a381b5333a56e1cc3d90d3a7d07f26509adf7029ed06fc997c656621f8da1ee",
                     "024baabdba90e7cc0dc4626ef73ea9d722ea7085d1104491da8c76f28187513492");
@@ -110,6 +111,10 @@ public class PrivateNotificationManager implements MessageListener {
                     "02d3beb1293ca2ca14e6d42ca8bd18089a62aac62fd6bb23923ee6ead46ac60fba",
                     "0374dd70f3fa6e47ec5ab97932e1cec6233e98e6ae3129036b17118650c44fd3de");
         case XMR_MAINNET:
+            return List.of();
+        case BTCZ_TESTNET:
+        case BTCZ_MAINNET:
+            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());

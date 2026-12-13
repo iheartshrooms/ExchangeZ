@@ -84,6 +84,10 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
     private static final ArrayList<BlockChainExplorer> XMR_MAIN_NET_EXPLORERS = new ArrayList<>(Arrays.asList(
             new BlockChainExplorer("xmrchain.net", "https://xmrchain.net/tx/")
     ));
+    // TODO: a BitcoinZ block explorer; until one is chosen, transaction links open nothing
+    private static final ArrayList<BlockChainExplorer> BTCZ_EXPLORERS = new ArrayList<>(Arrays.asList(
+            new BlockChainExplorer("BitcoinZ explorer (not set yet)", "")
+    ));
     private static final ArrayList<BlockChainExplorer> XMR_STAGE_NET_EXPLORERS = new ArrayList<>(Arrays.asList(
             new BlockChainExplorer("stagenet.xmrchain.net", "https://stagenet.xmrchain.net/tx/")
     ));
@@ -285,6 +289,9 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
         if ("XMR".equals(baseCurrencyNetwork.getCurrencyCode())) {
             setBlockChainExplorerMainNet(XMR_MAIN_NET_EXPLORERS.get(0));
             setBlockChainExplorerStageNet(XMR_STAGE_NET_EXPLORERS.get(0));
+        } else if ("BTCZ".equals(baseCurrencyNetwork.getCurrencyCode())) {
+            setBlockChainExplorerMainNet(BTCZ_EXPLORERS.get(0));
+            setBlockChainExplorerStageNet(BTCZ_EXPLORERS.get(0));
         } else {
             throw new RuntimeException("BaseCurrencyNetwork not defined. BaseCurrencyNetwork=" + baseCurrencyNetwork);
         }
@@ -1055,6 +1062,11 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
                 return prefPayload.getBlockChainExplorerTestNet();
             case XMR_LOCAL:
                 return prefPayload.getBlockChainExplorerTestNet(); // TODO: no testnet explorer for private testnet
+            case BTCZ_MAINNET:
+                return prefPayload.getBlockChainExplorerMainNet();
+            case BTCZ_TESTNET:
+            case BTCZ_LOCAL:
+                return prefPayload.getBlockChainExplorerTestNet();
             default:
                 throw new RuntimeException("BaseCurrencyNetwork not defined. BaseCurrencyNetwork=" + baseCurrencyNetwork);
         }
@@ -1069,6 +1081,10 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
                 return XMR_STAGE_NET_EXPLORERS;
             case XMR_LOCAL:
                 return XMR_STAGE_NET_EXPLORERS; // TODO: no testnet explorer for private testnet
+            case BTCZ_MAINNET:
+            case BTCZ_TESTNET:
+            case BTCZ_LOCAL:
+                return BTCZ_EXPLORERS;
             default:
                 throw new RuntimeException("BaseCurrencyNetwork not defined. BaseCurrencyNetwork=" + baseCurrencyNetwork);
         }

@@ -206,6 +206,7 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
     }
 
     protected void checkForRunningWalletProcesses() {
+        if (!Config.baseCurrencyNetwork().isMonero()) return; // no Monero wallet processes on BitcoinZ networks
         MoneroWalletRpcManager.checkForRunningProcesses(new File(XmrWalletService.getMoneroWalletRpcPath()), config.walletDir);
     }
 

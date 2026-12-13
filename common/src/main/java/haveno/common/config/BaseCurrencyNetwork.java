@@ -26,7 +26,10 @@ import org.bitcoinj.utils.MonetaryFormat;
 public enum BaseCurrencyNetwork {
     XMR_MAINNET(new XmrMainNetParams(), "XMR", "MAINNET", "Monero"), // TODO (woodser): network params are part of bitcoinj and shouldn't be needed. only used to get MonetaryFormat? replace with MonetaryFormat if so
     XMR_STAGENET(new XmrStageNetParams(), "XMR", "STAGENET", "Monero"),
-    XMR_LOCAL(new XmrRegTestParams(), "XMR", "REGTEST", "Monero");
+    XMR_LOCAL(new XmrRegTestParams(), "XMR", "REGTEST", "Monero"),
+    BTCZ_MAINNET(new BtczMainNetParams(), "BTCZ", "MAINNET", "BitcoinZ"),
+    BTCZ_TESTNET(new BtczTestNetParams(), "BTCZ", "TESTNET", "BitcoinZ"),
+    BTCZ_LOCAL(new BtczRegTestParams(), "BTCZ", "REGTEST", "BitcoinZ");
 
     @Getter
     private final NetworkParameters parameters;
@@ -39,7 +42,12 @@ public enum BaseCurrencyNetwork {
 
     // the coin this network trades
     public TradeCoin getCoin() {
-        return TradeCoin.XMR;
+        return TradeCoin.valueOf(currencyCode);
+    }
+
+    // whether this network trades Monero, so the Monero wallet and node connection run
+    public boolean isMonero() {
+        return getCoin() == TradeCoin.XMR;
     }
 
     BaseCurrencyNetwork(NetworkParameters parameters, String currencyCode, String network, String currencyName) {
@@ -50,15 +58,16 @@ public enum BaseCurrencyNetwork {
     }
 
     public boolean isMainnet() {
-        return "XMR_MAINNET".equals(name());
+        return "MAINNET".equals(network);
     }
 
     public boolean isLocal() {
-        return "XMR_LOCAL".equals(name());
+        return "REGTEST".equals(network);
     }
 
+    // the public test network: Monero's stagenet or BitcoinZ's testnet
     public boolean isStagenet() {
-        return "XMR_STAGENET".equals(name());
+        return "STAGENET".equals(network) || "TESTNET".equals(network);
     }
 
     public long getDefaultMinFeePerVbyte() {
@@ -85,6 +94,29 @@ public enum BaseCurrencyNetwork {
         @Override
         public MonetaryFormat getMonetaryFormat() {
             return XMR_MONETARY_FORMAT;
+        }
+    }
+
+    private static final MonetaryFormat BTCZ_MONETARY_FORMAT = new MonetaryFormat().minDecimals(2).repeatOptionalDecimals(2, 3).noCode().code(0, "BTCZ");
+
+    private static class BtczMainNetParams extends MainNetParams {
+        @Override
+        public MonetaryFormat getMonetaryFormat() {
+            return BTCZ_MONETARY_FORMAT;
+        }
+    }
+
+    private static class BtczTestNetParams extends MainNetParams {
+        @Override
+        public MonetaryFormat getMonetaryFormat() {
+            return BTCZ_MONETARY_FORMAT;
+        }
+    }
+
+    private static class BtczRegTestParams extends RegTestParams {
+        @Override
+        public MonetaryFormat getMonetaryFormat() {
+            return BTCZ_MONETARY_FORMAT;
         }
     }
 }

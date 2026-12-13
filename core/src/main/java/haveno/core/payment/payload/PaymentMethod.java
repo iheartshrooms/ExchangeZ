@@ -34,7 +34,6 @@
 
 package haveno.core.payment.payload;
 
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.common.proto.persistable.PersistablePayload;
 import haveno.core.locale.CurrencyUtil;
@@ -145,8 +144,8 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     // time in ms for 1 "day" (mainnet), 30m (stagenet) or 1 minute (local)
-    private static final long DAY = Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_LOCAL ? TimeUnit.MINUTES.toMillis(1) :
-                                    Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_STAGENET ? TimeUnit.MINUTES.toMillis(30) :
+    private static final long DAY = Config.baseCurrencyNetwork().isLocal() ? TimeUnit.MINUTES.toMillis(1) :
+                                    Config.baseCurrencyNetwork().isStagenet() ? TimeUnit.MINUTES.toMillis(30) :
                                     TimeUnit.DAYS.toMillis(1);
 
     // These values are not used except to derive the associated risk factor.

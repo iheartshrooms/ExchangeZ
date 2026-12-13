@@ -955,6 +955,11 @@ public class Config {
             throw new ConfigException("The '%s' option is '%s' but the '%s' option is '%s'; mainnet and test networks cannot be mixed",
                     BTCZ_NETWORK, btczNetwork, BASE_CURRENCY_NETWORK, baseCurrencyNetwork);
 
+        // a BitcoinZ network uses its own BitcoinZ chain: mainnet, testnet or regtest
+        if (!baseCurrencyNetwork.isMonero() && !defaultBtczNetwork(baseCurrencyNetwork).equals(btczNetwork))
+            throw new ConfigException("The '%s' option is '%s' but %s uses the BitcoinZ %s",
+                    BTCZ_NETWORK, btczNetwork, baseCurrencyNetwork, defaultBtczNetwork(baseCurrencyNetwork));
+
         if (btczNodeHost.isBlank())
             throw new ConfigException("The '%s' option must not be empty", BTCZ_NODE_HOST);
 
