@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.google.protobuf.ByteString;
+import haveno.common.config.Config;
 import haveno.common.crypto.Hash;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.proto.ProtoUtil;
@@ -323,7 +324,7 @@ public final class OfferPayload implements ProtectedStoragePayload, ExpirablePay
     // The rest of the app does not support yet that concept of base currency and counter currencies
     // so we map here for convenience
     public String getCurrencyCode() {
-        return getBaseCurrencyCode().equals("XMR") ? getCounterCurrencyCode() : getBaseCurrencyCode();
+        return getBaseCurrencyCode().equals(Config.baseCurrencyNetwork().getCurrencyCode()) ? getCounterCurrencyCode() : getBaseCurrencyCode();
     }
 
     public BigInteger getMaxMakerFee() {

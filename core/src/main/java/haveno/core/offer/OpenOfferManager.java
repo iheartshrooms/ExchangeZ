@@ -58,6 +58,10 @@ import haveno.core.api.CoreContext;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrKeyImageListener;
 import haveno.core.api.XmrKeyImagePoller;
+import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczNodeStatus;
+import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.exceptions.TradePriceOutOfToleranceException;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Res;
@@ -190,6 +194,11 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     private Object processOffersLock = new Object(); // lock for processing offers
 
+    // set by Guice after construction, so code that builds this class by hand does not need them
+    @Getter
+    private BtczOfferService btczOfferService;
+    private BtczConnectionService btczConnectionService;
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor, Initialization
@@ -241,6 +250,23 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
         this.persistenceManager.initialize(openOffers, "OpenOffers", PersistenceManager.Source.PRIVATE);
         this.signedOfferPersistenceManager.initialize(signedOffers, "SignedOffers", PersistenceManager.Source.PRIVATE); // arbitrator stores reserve tx for signed offers
+    }
+
+    @Inject(optional = true)
+    public void setBtczServices(BtczOfferService btczOfferService, BtczConnectionService btczConnectionService) {
+        this.btczOfferService = btczOfferService;
+        this.btczConnectionService = btczConnectionService;
+    }
+
+    // whether this app's Monero or BitcoinZ node is connected
+    private boolean isNodeConnected() {
+        if (isMoneroNetwork()) return Boolean.TRUE.equals(xmrConnectionService.isConnected());
+        return btczConnectionService.getStatus().getState() == BtczNodeStatus.State.SYNCED;
+    }
+
+    // BitcoinZ offers list their reserved outputs as "key images", which the Monero poller cannot check
+    private boolean isMoneroNetwork() {
+        return !BtczOfferService.isBitcoinZ();
     }
 
     @Override
@@ -449,7 +475,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         maybeUpdatePersistedOffers();
 
         // listen for spent key images to close open and signed offers
-        xmrConnectionService.getKeyImagePoller().addListener(new XmrKeyImageListener() {
+        if (isMoneroNetwork()) xmrConnectionService.getKeyImagePoller().addListener(new XmrKeyImageListener() {
             @Override
             public void onSpentStatusChanged(Map<String, MoneroKeyImageSpentStatus> spentStatuses) {
                 for (Entry<String, MoneroKeyImageSpentStatus> entry : spentStatuses.entrySet()) {
@@ -500,6 +526,17 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 });
 
                 // register to process offers on new block
+                if (!isMoneroNetwork()) {
+                    btczConnectionService.statusProperty().addListener((observable, oldStatus, newStatus) -> {
+                        Long oldHeight = oldStatus == null || oldStatus.getChainInfo() == null ? null : oldStatus.getChainInfo().getBlocks();
+                        Long newHeight = newStatus == null || newStatus.getChainInfo() == null ? null : newStatus.getChainInfo().getBlocks();
+                        if (newHeight == null || newHeight.equals(oldHeight)) return;
+                        processOffers(true, (transaction) -> {}, (errorMessage) -> {
+                            log.warn("Error processing offers on new BitcoinZ block {}: {}", newHeight, errorMessage);
+                        });
+                    });
+                    return;
+                }
                 xmrWalletService.addWalletListener(new MoneroWalletListener() {
                     @Override
                     public void onNewBlock(long height) {
@@ -593,6 +630,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // check source offer and clone limit
             OpenOffer sourceOffer = null;
+            if (sourceOfferId != null && !isMoneroNetwork()) {
+                errorMessageHandler.handleErrorMessage("Offers that share funds are not supported for BitcoinZ yet.");
+                return;
+            }
             if (sourceOfferId != null) {
 
                 // get source offer
@@ -1046,7 +1087,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (!hasClonedOffer) closedTradableManager.add(openOffer); // do not add clones to closed trades TODO: don't add canceled offers to closed tradables?
         if (resetAddressEntries) xmrWalletService.resetAddressEntriesForOpenOffer(offer.getId());
         requestPersistence();
-        if (thawOutputs && !hasClonedOffer) { // clones share the reserve and split output txs
+        if (thawOutputs && !hasClonedOffer && !isMoneroNetwork()) btczOfferService.release(offer.getId());
+        else if (thawOutputs && !hasClonedOffer) { // clones share the reserve and split output txs
             synchronized (xmrWalletService.getWalletLock()) { // read key images after any in-flight assignment or reserve tx creation
                 xmrWalletService.thawOutputs(offer.getOfferPayload().getReserveTxKeyImages());
                 xmrWalletService.thawOutputs(getSplitOutputKeyImages(openOffer));
@@ -1065,6 +1107,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     private void doCloseOpenOffer(OpenOffer openOffer) {
         doRemoveOpenOffer(openOffer);
+        if (!isMoneroNetwork()) btczOfferService.release(openOffer.getId());
         openOffer.setState(OpenOffer.State.CLOSED);
         xmrWalletService.resetAddressEntriesForOpenOffer(openOffer.getId());
         try {
@@ -1296,7 +1339,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // add new signed offer
             signedOffers.add(signedOffer);
-            xmrConnectionService.getKeyImagePoller().addKeyImages(signedOffer.getReserveTxKeyImages(), SIGNED_OFFER_KEY_IMAGE_GROUP_ID);
+            if (isMoneroNetwork()) xmrConnectionService.getKeyImagePoller().addKeyImages(signedOffer.getReserveTxKeyImages(), SIGNED_OFFER_KEY_IMAGE_GROUP_ID);
         }
     }
 
@@ -1435,6 +1478,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     return;
                 }
 
+                // reserve BitcoinZ funds if the wallet has enough, otherwise wait for funds
+                if (!isMoneroNetwork()) {
+                    if (btczOfferService.hasEnoughFunds(openOffer.getOffer())) reserveAndPostOffer(openOffer, resultHandler, errorMessageHandler);
+                    else resultHandler.handleResult(null);
+                    return;
+                }
+
                 // reset state if scheduled txs become unavailable
                 if (openOffer.getScheduledTxHashes() != null) {
                     boolean scheduledTxsAvailable = true;
@@ -1489,6 +1539,15 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 errorMessageHandler.handleErrorMessage(e.getMessage());
             }
         }).start();
+    }
+
+    private static boolean followsBtczOfferRules(Offer offer) {
+        try {
+            BtczOfferService.checkOfferRules(offer);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private void validateSignedState(OpenOffer openOffer) {
@@ -2032,7 +2091,18 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // verify maker and taker fees
             boolean hasBuyerAsTakerWithoutDeposit = offer.hasBuyerAsTakerWithoutDeposit();
-            if (hasBuyerAsTakerWithoutDeposit) {
+            if (!isMoneroNetwork()) {
+
+                // BitcoinZ offers carry ExchangeZ's fixed fees and security deposits
+                try {
+                    BtczOfferService.checkOfferRules(offer);
+                } catch (IllegalArgumentException e) {
+                    errorMessage = e.getMessage() + " for offer " + request.offerId;
+                    log.warn(errorMessage);
+                    sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
+                    return;
+                }
+            } else if (hasBuyerAsTakerWithoutDeposit) {
 
                 // offers without buyer deposit must be private (passphrase protected)
                 if (!offer.isPrivateOffer()) {
@@ -2163,23 +2233,47 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 return;
             }
 
-            // verify maker's reserve tx (double spend, trade fee, trade amount, mining fee)
-            double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
-            BigInteger maxTradeFee = HavenoUtils.multiply(offer.getAmount(), makerFeePct);
-            BigInteger sendTradeAmount =  offer.getDirection() == OfferDirection.BUY ? BigInteger.ZERO : offer.getAmount();
-            BigInteger securityDeposit = offer.getDirection() == OfferDirection.BUY ? offer.getMaxBuyerSecurityDeposit() : offer.getMaxSellerSecurityDeposit();
-            BigInteger penaltyFee = HavenoUtils.multiply(securityDeposit, HavenoUtils.PENALTY_FEE_PCT);
-            MoneroTx verifiedTx = xmrWalletService.verifyReserveTx(
-                    offer.getId(),
-                    penaltyFee,
-                    maxTradeFee,
-                    sendTradeAmount,
-                    securityDeposit,
-                    request.getPayoutAddress(),
-                    request.getReserveTxHash(),
-                    request.getReserveTxHex(),
-                    request.getReserveTxKey(),
-                    request.getReserveTxKeyImages());
+            // verify maker's BitcoinZ reserve tx (unspent confirmed funds, penalty outputs, amount returned)
+            BigInteger penaltyFee;
+            BigInteger reserveTxFee;
+            if (!isMoneroNetwork()) {
+                BtczReserveTx verifiedTx;
+                try {
+                    verifiedTx = btczOfferService.verifyReserveTx(offer,
+                            thisArbitrator,
+                            request.getReserveTxHash(),
+                            request.getReserveTxHex(),
+                            request.getReserveTxKeyImages(),
+                            request.getPayoutAddress());
+                } catch (IllegalArgumentException e) {
+                    errorMessage = "Invalid reserve tx for offer " + request.offerId + ": " + e.getMessage();
+                    log.warn(errorMessage);
+                    sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
+                    return;
+                }
+                penaltyFee = BtczOfferService.getMakerPenalty(offer);
+                reserveTxFee = verifiedTx.getFee();
+            } else {
+
+                // verify maker's reserve tx (double spend, trade fee, trade amount, mining fee)
+                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
+                BigInteger maxTradeFee = HavenoUtils.multiply(offer.getAmount(), makerFeePct);
+                BigInteger sendTradeAmount =  offer.getDirection() == OfferDirection.BUY ? BigInteger.ZERO : offer.getAmount();
+                BigInteger securityDeposit = offer.getDirection() == OfferDirection.BUY ? offer.getMaxBuyerSecurityDeposit() : offer.getMaxSellerSecurityDeposit();
+                penaltyFee = HavenoUtils.multiply(securityDeposit, HavenoUtils.PENALTY_FEE_PCT);
+                MoneroTx verifiedTx = xmrWalletService.verifyReserveTx(
+                        offer.getId(),
+                        penaltyFee,
+                        maxTradeFee,
+                        sendTradeAmount,
+                        securityDeposit,
+                        request.getPayoutAddress(),
+                        request.getReserveTxHash(),
+                        request.getReserveTxHex(),
+                        request.getReserveTxKey(),
+                        request.getReserveTxKeyImages());
+                reserveTxFee = verifiedTx.getFee();
+            }
             if (signOfferRequestExecutor.isShutdown()) return;
 
             // arbitrator signs offer to certify they have valid reserve tx
@@ -2197,7 +2291,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     request.getReserveTxHash(),
                     request.getReserveTxHex(),
                     request.getReserveTxKeyImages(),
-                    verifiedTx.getFee().longValueExact(),
+                    reserveTxFee.longValueExact(),
                     signature); // TODO (woodser): no need for signature to be part of SignedOffer?
             UserThread.execute(() -> addSignedOffer(signedOffer));
             requestPersistence();
@@ -2494,7 +2588,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 boolean feesChanged = originalOfferPayload.getMakerFeePct() != HavenoUtils.getMakerFeePct(counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
                         originalOfferPayload.getTakerFeePct() != HavenoUtils.getTakerFeePct(counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
                         originalOfferPayload.getPenaltyFeePct() != HavenoUtils.PENALTY_FEE_PCT;
-                boolean securityDepositChanged = hasBuyerAsTakerWithoutDeposit ?
+                boolean securityDepositChanged = !isMoneroNetwork() ? !followsBtczOfferRules(originalOffer) : hasBuyerAsTakerWithoutDeposit ?
                         originalOfferPayload.getSellerSecurityDepositPct() != Restrictions.getMinSecurityDepositPct() :
                         (originalOfferPayload.getSellerSecurityDepositPct() < Restrictions.getMinSecurityDepositPct() ||
                                 originalOfferPayload.getSellerSecurityDepositPct() > Restrictions.getMaxSecurityDepositPct() ||
@@ -2727,7 +2821,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     }
 
     private boolean preventedFromPublishing(OpenOffer openOffer, boolean checkSignature) {
-        if (!Boolean.TRUE.equals(xmrConnectionService.isConnected())) return true;
+        if (!isNodeConnected()) return true;
         return openOffer.isDeactivated() ||
                 openOffer.isCanceled() ||
                 (checkSignature && openOffer.getOffer().getOfferPayload().getArbitratorSigner() == null) ||

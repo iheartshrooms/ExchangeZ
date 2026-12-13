@@ -19,6 +19,7 @@ package haveno.core.offer.placeoffer.tasks;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -27,10 +28,13 @@ import java.util.Set;
 
 import haveno.common.taskrunner.Task;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.placeoffer.PlaceOfferModel;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.protocol.TradeProtocol;
 import haveno.core.xmr.model.XmrAddressEntry;
@@ -57,6 +61,13 @@ public class MakerReserveOfferFunds extends Task<PlaceOfferModel> {
 
         try {
             runInterceptHook();
+
+            // BitcoinZ funds are reserved for a chosen arbitrator, which receives part of the penalty
+            if (BtczOfferService.isBitcoinZ()) {
+                reserveBtczFunds();
+                complete();
+                return;
+            }
 
             // skip if reserve tx already created
             if (openOffer.getReserveTxHash() != null && !openOffer.getReserveTxHash().isEmpty()) {
@@ -170,6 +181,52 @@ public class MakerReserveOfferFunds extends Task<PlaceOfferModel> {
                 + t.getMessage());
             failed(t);
         }
+    }
+
+    private void reserveBtczFunds() {
+        OpenOffer openOffer = model.getOpenOffer();
+        BtczOfferService btczOfferService = model.getOpenOfferManager().getBtczOfferService();
+        Collection<Arbitrator> arbitrators = model.getArbitratorManager().getObservableMap().values();
+
+        // keep funds already reserved for an arbitrator that is still registered
+        if (openOffer.getReserveTxHash() != null && btczOfferService.hasReservedFunds(openOffer.getId())) {
+            Arbitrator arbitrator = btczOfferService.findPaidArbitrator(openOffer.getReserveTxHex(), arbitrators);
+            if (arbitrator != null) {
+                log.info("BitcoinZ funds already reserved for offerId={}", openOffer.getShortId());
+                openOffer.getOffer().getOfferPayload().setArbitratorSigner(arbitrator.getNodeAddress());
+                return;
+            }
+        }
+
+        // reserve funds anew for a random arbitrator
+        Arbitrator arbitrator = btczOfferService.pickArbitrator(arbitrators, null);
+        if (arbitrator == null) throw new IllegalStateException("No arbitrator with a BitcoinZ address is available to sign offer " + openOffer.getId());
+        reserveBtczFunds(model, arbitrator);
+    }
+
+    /**
+     * Reserves the offer's BitcoinZ funds for the given arbitrator, releasing any reserved before.
+     */
+    public static void reserveBtczFunds(PlaceOfferModel model, Arbitrator arbitrator) {
+        OpenOffer openOffer = model.getOpenOffer();
+        BtczOfferService btczOfferService = model.getOpenOfferManager().getBtczOfferService();
+        btczOfferService.release(openOffer.getId());
+        setBtczReserveTx(openOffer, null);
+        if (!openOffer.isPending()) throw new RuntimeException("Offer " + openOffer.getId() + " is canceled");
+        BtczReserveTx reserveTx = btczOfferService.reserve(openOffer.getOffer(), arbitrator);
+        if (!openOffer.isPending()) {
+            btczOfferService.release(openOffer.getId());
+            throw new RuntimeException("Offer " + openOffer.getId() + " is canceled");
+        }
+        setBtczReserveTx(openOffer, reserveTx);
+        openOffer.getOffer().getOfferPayload().setArbitratorSigner(arbitrator.getNodeAddress());
+    }
+
+    private static void setBtczReserveTx(OpenOffer openOffer, BtczReserveTx reserveTx) {
+        openOffer.setReserveTxHash(reserveTx == null ? null : reserveTx.getTxid());
+        openOffer.setReserveTxHex(reserveTx == null ? null : reserveTx.getHex());
+        openOffer.setReserveTxKey(null);
+        openOffer.getOffer().getOfferPayload().setReserveTxKeyImages(reserveTx == null ? null : BtczOfferService.toKeyImages(reserveTx.getInputs()));
     }
 
     private void setReserveTx(MoneroTxWallet reserveTx) {

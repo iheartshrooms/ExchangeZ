@@ -18,6 +18,7 @@
 package haveno.core.offer;
 
 import haveno.common.ThreadUtils;
+import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.handlers.ErrorMessageHandler;
@@ -582,7 +583,7 @@ public class Offer implements NetworkPayload, PersistablePayload {
     }
 
     public boolean isInverted() {
-        return !offerPayload.getBaseCurrencyCode().equals("XMR");
+        return !offerPayload.getBaseCurrencyCode().equals(Config.baseCurrencyNetwork().getCurrencyCode());
     }
 
     public String getPaymentMethodId() {
