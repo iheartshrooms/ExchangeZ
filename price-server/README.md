@@ -11,6 +11,22 @@ A few PHP files that give the ExchangeZ app a live BTCZ price. They run on ordin
 
 The app asks for `<price server address>/getAllMarketPrices` and gets the prices in the format Haveno's app already reads. People can open `<price server address>/status.php` to see what is being published and why.
 
+Community tools (bots, web pages) can read `<price server address>/price.php`, which gives the BTCZ price in US dollars and every other currency, when it was updated and where it came from:
+
+```json
+{
+    "symbol": "BTCZ",
+    "usd": 3.1e-5,
+    "source": "average",
+    "updated": "2026-12-13T00:50:00Z",
+    "updatedUnix": 1797123000,
+    "attribution": "Price data from CoinGecko and CoinMarketCap",
+    "prices": { "USD": 3.1e-5, "EUR": 2.79e-5, "BTC": 3.4e-10 }
+}
+```
+
+`price.php?currency=EUR` gives one currency (`"currency": "EUR", "price": ...` instead of `prices`). When there is no current price it answers with an error (status 503). Asking it more often never makes the server ask CoinGecko or CoinMarketCap more often. Show the attribution wherever the price appears, and check the CoinGecko and CoinMarketCap terms before offering it as a public price feed.
+
 ## Setting it up
 
 1. **Get free API keys** (one set for each copy of the price server, so two copies don't use up one monthly limit):
