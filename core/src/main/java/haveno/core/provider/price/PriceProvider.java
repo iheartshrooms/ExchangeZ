@@ -20,6 +20,7 @@ package haveno.core.provider.price;
 import com.google.gson.Gson;
 import com.google.gson.internal.LinkedTreeMap;
 import haveno.common.app.Version;
+import haveno.common.config.Config;
 import haveno.common.util.MathUtils;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.provider.HttpClientProvider;
@@ -59,7 +60,8 @@ public class PriceProvider extends HttpClientProvider {
                 LinkedTreeMap<?, ?> treeMap = (LinkedTreeMap<?, ?>) obj;
                 String baseCurrencyCode = (String) treeMap.get("baseCurrencyCode");
                 String counterCurrencyCode = (String) treeMap.get("counterCurrencyCode");
-                boolean isInverted = !"XMR".equalsIgnoreCase(baseCurrencyCode);
+                // prices are of the network's coin; a price the other way round is inverted
+                boolean isInverted = !Config.baseCurrencyNetwork().getCurrencyCode().equalsIgnoreCase(baseCurrencyCode);
                 if (isInverted) {
                     String temp = baseCurrencyCode;
                     baseCurrencyCode = counterCurrencyCode;
@@ -67,7 +69,7 @@ public class PriceProvider extends HttpClientProvider {
                 }
                 counterCurrencyCode = CurrencyUtil.getCurrencyCodeBase(counterCurrencyCode);
                 double price = (Double) treeMap.get("price");
-                if (isInverted) price = BigDecimal.ONE.divide(BigDecimal.valueOf(price), 10, RoundingMode.HALF_UP).doubleValue(); // XMR is always base currency, so invert price if applicable
+                if (isInverted) price = BigDecimal.ONE.divide(BigDecimal.valueOf(price), 10, RoundingMode.HALF_UP).doubleValue(); // the network's coin is always the base currency, so invert price if applicable
                 long timestampMs = MathUtils.doubleToLong((Double) treeMap.get("timestampMs"));
                 marketPriceMap.put(counterCurrencyCode, new MarketPrice(counterCurrencyCode, price, timestampMs, true));
             } catch (Throwable t) {

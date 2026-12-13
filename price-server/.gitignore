@@ -1,0 +1,4 @@
+config.php
+data/*.json
+data/*.lock
+data/*.tmp
