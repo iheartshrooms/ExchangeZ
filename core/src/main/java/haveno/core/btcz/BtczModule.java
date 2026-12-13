@@ -95,6 +95,12 @@ public class BtczModule extends AppModule {
         return new BtczOfferService(walletService, reservedFundsService, config.btczFloatFundAddress);
     }
 
+    @Provides
+    @Singleton
+    BtczTradeService provideBtczTradeService(BtczWalletService walletService, BtczOfferService offerService) {
+        return new BtczTradeService(walletService, offerService);
+    }
+
     /**
      * Converts a btczNetwork option value to the chain name bitcoinzd reports in getblockchaininfo.
      */

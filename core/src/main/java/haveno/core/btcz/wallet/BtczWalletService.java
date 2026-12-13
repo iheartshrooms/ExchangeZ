@@ -23,6 +23,7 @@ import com.google.gson.JsonObject;
 import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.model.BtczChainInfo;
+import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.btcz.model.BtczMultisigAddress;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczPrevOutput;
@@ -808,44 +809,10 @@ public class BtczWalletService {
         }
         checkNoShieldedParts(tx, "Reserve tx");
 
-        // inputs: distinct, unspent, confirmed, transparent pay-to-public-key-hash, signed with SIGHASH_ALL
-        JsonArray vin = tx.getAsJsonArray("vin");
-        if (vin.size() == 0 || vin.size() > MAX_RESERVE_INPUTS) throw new IllegalArgumentException("Reserve tx has " + vin.size() + " inputs");
-        List<BtczOutpoint> inputs = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        BigInteger inputAmount = BigInteger.ZERO;
-        for (JsonElement element : vin) {
-            JsonObject in = element.getAsJsonObject();
-            if (!in.has("txid")) throw new IllegalArgumentException("Reserve tx has a coinbase input");
-            BtczOutpoint outpoint = new BtczOutpoint(in.get("txid").getAsString(), in.get("vout").getAsInt());
-            if (!seen.add(outpoint.getTxid().toLowerCase() + ":" + outpoint.getVout())) {
-                throw new IllegalArgumentException("Reserve tx spends " + outpoint + " twice");
-            }
-            JsonElement txOut = rpc.call("gettxout", outpoint.getTxid(), outpoint.getVout(), true);
-            if (txOut == null || txOut.isJsonNull()) throw new IllegalArgumentException("Reserve tx input " + outpoint + " is spent or does not exist");
-            JsonObject coin = txOut.getAsJsonObject();
-            if (getBoolean(coin, "coinbase")) throw new IllegalArgumentException("Reserve tx input " + outpoint + " is a mining reward");
-            long confirmations = coin.get("confirmations").getAsLong();
-            if (confirmations < minConfirmations) {
-                throw new IllegalArgumentException("Reserve tx input " + outpoint + " has " + confirmations + " confirmations, need " + minConfirmations);
-            }
-            if (!isPayToPublicKeyHash(coin.getAsJsonObject("scriptPubKey").get("hex").getAsString())) {
-                throw new IllegalArgumentException("Reserve tx input " + outpoint + " is not a pay-to-public-key-hash output");
-            }
-            String[] scriptSig = in.getAsJsonObject("scriptSig").get("asm").getAsString().trim().split(" ");
-            if (scriptSig.length != 2 || !scriptSig[0].endsWith("[ALL]")) {
-                throw new IllegalArgumentException("Reserve tx input " + outpoint + " is not signed with SIGHASH_ALL");
-            }
-            inputs.add(outpoint);
-            inputAmount = inputAmount.add(BtczAmounts.fromJson(coin.get("value")));
-        }
-
-        // signatures: the node checks every input's signature against the coins it spends,
-        // without adding any (an empty key list means it signs with no keys)
-        JsonObject check = rpc.call("signrawtransaction", txHex, new JsonArray(), new JsonArray()).getAsJsonObject();
-        if (!getBoolean(check, "complete") || !txHex.equalsIgnoreCase(check.get("hex").getAsString())) {
-            throw new IllegalArgumentException("Reserve tx signatures are not valid: " + check.get("errors"));
-        }
+        // inputs and signatures
+        SignedInputs signedInputs = checkSignedInputs(tx, txHex, "Reserve tx", minConfirmations);
+        List<BtczOutpoint> inputs = signedInputs.outpoints;
+        BigInteger inputAmount = signedInputs.amount;
 
         // outputs: exactly the penalty outputs plus one return output
         Map<String, BigInteger> actualOutputs = getSingleAddressOutputs(tx, "Reserve tx");
@@ -862,6 +829,213 @@ public class BtczWalletService {
 
         return new BtczReserveTx(tx.get("txid").getAsString(), txHex, Collections.unmodifiableList(inputs), inputAmount,
                 Collections.unmodifiableMap(new LinkedHashMap<>(expectedPenaltyOutputs)), returnAddress, returnAmount, fee);
+    }
+
+    // the inputs of a signed transaction from another party, with their total, as checked by checkSignedInputs()
+    private static class SignedInputs {
+        final List<BtczOutpoint> outpoints;
+        final BigInteger amount;
+
+        SignedInputs(List<BtczOutpoint> outpoints, BigInteger amount) {
+            this.outpoints = outpoints;
+            this.amount = amount;
+        }
+    }
+
+    /**
+     * Checks the inputs of a signed transaction from another party, using only this node's view
+     * of the chain: each is a distinct, unspent (even in the mempool), confirmed, transparent
+     * pay-to-public-key-hash output that is not a mining reward, signed with SIGHASH_ALL so nobody
+     * can change the outputs, and every signature is valid.
+     */
+    private SignedInputs checkSignedInputs(JsonObject tx, String txHex, String what, int minConfirmations) {
+        JsonArray vin = tx.getAsJsonArray("vin");
+        if (vin.size() == 0 || vin.size() > MAX_RESERVE_INPUTS) throw new IllegalArgumentException(what + " has " + vin.size() + " inputs");
+        List<BtczOutpoint> inputs = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        BigInteger inputAmount = BigInteger.ZERO;
+        for (JsonElement element : vin) {
+            JsonObject in = element.getAsJsonObject();
+            if (!in.has("txid")) throw new IllegalArgumentException(what + " has a coinbase input");
+            BtczOutpoint outpoint = new BtczOutpoint(in.get("txid").getAsString(), in.get("vout").getAsInt());
+            if (!seen.add(outpoint.getTxid().toLowerCase() + ":" + outpoint.getVout())) {
+                throw new IllegalArgumentException(what + " spends " + outpoint + " twice");
+            }
+            JsonElement txOut = rpc.call("gettxout", outpoint.getTxid(), outpoint.getVout(), true);
+            if (txOut == null || txOut.isJsonNull()) throw new IllegalArgumentException(what + " input " + outpoint + " is spent or does not exist");
+            JsonObject coin = txOut.getAsJsonObject();
+            if (getBoolean(coin, "coinbase")) throw new IllegalArgumentException(what + " input " + outpoint + " is a mining reward");
+            long confirmations = coin.get("confirmations").getAsLong();
+            if (confirmations < minConfirmations) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " has " + confirmations + " confirmations, need " + minConfirmations);
+            }
+            if (!isPayToPublicKeyHash(coin.getAsJsonObject("scriptPubKey").get("hex").getAsString())) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " is not a pay-to-public-key-hash output");
+            }
+            String[] scriptSig = in.getAsJsonObject("scriptSig").get("asm").getAsString().trim().split(" ");
+            if (scriptSig.length != 2 || !scriptSig[0].endsWith("[ALL]")) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " is not signed with SIGHASH_ALL");
+            }
+            inputs.add(outpoint);
+            inputAmount = inputAmount.add(BtczAmounts.fromJson(coin.get("value")));
+        }
+
+        // signatures: the node checks every input's signature against the coins it spends,
+        // without adding any (an empty key list means it signs with no keys)
+        JsonObject check = rpc.call("signrawtransaction", txHex, new JsonArray(), new JsonArray()).getAsJsonObject();
+        if (!getBoolean(check, "complete") || !txHex.equalsIgnoreCase(check.get("hex").getAsString())) {
+            throw new IllegalArgumentException(what + " signatures are not valid: " + check.get("errors"));
+        }
+        return new SignedInputs(Collections.unmodifiableList(inputs), inputAmount);
+    }
+
+    // ------------------------------- deposits into escrow -------------------------------
+
+    /**
+     * Builds and signs a trader's deposit into a trade's escrow, without broadcasting it: the
+     * arbitrator broadcasts both traders' deposits together.
+     *
+     * It spends exactly the outputs the trader reserved for the trade (see
+     * createReserveTransaction()), so the reserve transaction can no longer be mined once the
+     * deposit is, pays the escrow amount to the escrow address and the trade fee outputs, and
+     * returns the rest, less the standard fee, to the change address. Change too small to
+     * send (dust) is added to the network fee instead. The deposit has no time lock or expiry.
+     *
+     * @param reservedInputs the trader's reserved outputs, all of which are spent
+     * @param escrowAddress the trade's 2-of-3 escrow address
+     * @param escrowAmount the amount the trader locks in escrow, in atomic units
+     * @param feeOutputs addresses and amounts of the trade fee, in atomic units; none may be dust; may be empty
+     * @param changeAddress this wallet's own address that receives the rest
+     * @throws IllegalStateException if the reserved outputs do not hold enough
+     */
+    public BtczDepositTx createDepositTransaction(List<BtczOutpoint> reservedInputs,
+                                                  String escrowAddress,
+                                                  BigInteger escrowAmount,
+                                                  Map<String, BigInteger> feeOutputs,
+                                                  String changeAddress) {
+        if (reservedInputs == null || reservedInputs.isEmpty()) throw new IllegalArgumentException("No reserved outputs to deposit");
+        BigInteger feeTotal = checkDepositOutputs(escrowAddress, escrowAmount, feeOutputs, changeAddress);
+        if (!isMine(changeAddress)) throw new IllegalArgumentException("Change address is not in this wallet: " + changeAddress);
+
+        // the reserved outputs are locked, so their details come from the chain rather than listUnspent()
+        List<BtczPrevOutput> prevOutputs = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        BigInteger total = BigInteger.ZERO;
+        for (BtczOutpoint input : reservedInputs) {
+            checkTxid(input.getTxid());
+            if (!seen.add(input.getTxid().toLowerCase() + ":" + input.getVout())) throw new IllegalArgumentException("Reserved output listed twice: " + input);
+            JsonElement txOut = rpc.call("gettxout", input.getTxid(), input.getVout(), true);
+            if (txOut == null || txOut.isJsonNull()) throw new IllegalStateException("Reserved output " + input + " is spent or does not exist");
+            JsonObject coin = txOut.getAsJsonObject();
+            BigInteger amount = BtczAmounts.fromJson(coin.get("value"));
+            prevOutputs.add(new BtczPrevOutput(input.getTxid(), input.getVout(), coin.getAsJsonObject("scriptPubKey").get("hex").getAsString(), null, amount));
+            total = total.add(amount);
+        }
+
+        BigInteger fee = BtczFees.DEFAULT_FEE;
+        BigInteger change = total.subtract(escrowAmount).subtract(feeTotal).subtract(fee);
+        if (change.signum() < 0) {
+            throw new IllegalStateException("Reserved outputs hold " + BtczAmounts.format(total) + " BTCZ but the deposit needs "
+                    + BtczAmounts.format(escrowAmount.add(feeTotal).add(fee)));
+        }
+        Map<String, BigInteger> outputs = new LinkedHashMap<>();
+        outputs.put(escrowAddress, escrowAmount);
+        outputs.putAll(feeOutputs);
+        if (BtczFees.isDust(change)) {
+            fee = fee.add(change);
+            change = BigInteger.ZERO;
+        } else {
+            outputs.put(changeAddress, change);
+        }
+        BtczFees.checkFee(fee);
+
+        String unsigned = createRawTransaction(new ArrayList<>(reservedInputs), outputs, 0, 0L);
+        BtczSignResult signed = signRawTransaction(unsigned, prevOutputs);
+        if (!signed.isComplete()) throw new IllegalStateException("Could not sign the deposit transaction: " + signed.getErrors());
+        String txid = decodeRawTransaction(signed.getHex()).get("txid").getAsString();
+        log.info("Created BitcoinZ deposit tx {} paying {} BTCZ into escrow {}", txid, BtczAmounts.format(escrowAmount), escrowAddress);
+        return new BtczDepositTx(txid, signed.getHex(), List.copyOf(reservedInputs), total, escrowAddress, escrowAmount,
+                Collections.unmodifiableMap(new LinkedHashMap<>(feeOutputs)), change.signum() > 0 ? changeAddress : null, change, fee);
+    }
+
+    /**
+     * Checks a trader's deposit, as the arbitrator does before broadcasting it, using only this
+     * node's view of the chain:
+     * <ul>
+     *   <li>it spends exactly the outputs the trader reserved, each unspent, confirmed and signed
+     *       with SIGHASH_ALL (see verifyReserveTransaction())</li>
+     *   <li>it pays exactly the escrow amount to the escrow address and exactly the trade fee
+     *       outputs, plus at most one change output</li>
+     *   <li>its fee is within the network's limits, and it has no time lock, expiry or shielded parts</li>
+     * </ul>
+     *
+     * @throws IllegalArgumentException describing the first problem found
+     */
+    public BtczDepositTx verifyDepositTransaction(String txHex,
+                                                  Collection<BtczOutpoint> reservedInputs,
+                                                  String escrowAddress,
+                                                  BigInteger escrowAmount,
+                                                  Map<String, BigInteger> expectedFeeOutputs,
+                                                  int minConfirmations) {
+        BigInteger feeTotal = checkDepositOutputs(escrowAddress, escrowAmount, expectedFeeOutputs, null);
+        if (minConfirmations < 1) throw new IllegalArgumentException("Deposit inputs must have at least 1 confirmation");
+        if (reservedInputs == null || reservedInputs.isEmpty()) throw new IllegalArgumentException("No reserved outputs given");
+        JsonObject tx = decodeRawTransaction(txHex);
+        if (tx.get("locktime").getAsLong() != 0) throw new IllegalArgumentException("Deposit tx has a time lock");
+        if (tx.has("expiryheight") && tx.get("expiryheight").getAsLong() != 0) {
+            throw new IllegalArgumentException("Deposit tx expires at block " + tx.get("expiryheight").getAsLong());
+        }
+        checkNoShieldedParts(tx, "Deposit tx");
+
+        // inputs: exactly the reserved outputs
+        SignedInputs signedInputs = checkSignedInputs(tx, txHex, "Deposit tx", minConfirmations);
+        Set<String> expected = new HashSet<>();
+        for (BtczOutpoint input : reservedInputs) expected.add(input.getTxid().toLowerCase() + ":" + input.getVout());
+        Set<String> actual = new HashSet<>();
+        for (BtczOutpoint input : signedInputs.outpoints) actual.add(input.getTxid().toLowerCase() + ":" + input.getVout());
+        if (!actual.equals(expected)) throw new IllegalArgumentException("Deposit tx spends " + actual + " but the reserved outputs are " + expected);
+
+        // outputs: the escrow amount, the trade fee outputs and at most one change output
+        Map<String, BigInteger> outputs = getSingleAddressOutputs(tx, "Deposit tx");
+        BigInteger escrowPaid = outputs.remove(escrowAddress);
+        if (!escrowAmount.equals(escrowPaid)) throw new IllegalArgumentException("Deposit tx pays " + escrowPaid + " into escrow but expected " + escrowAmount);
+        for (Map.Entry<String, BigInteger> feeOutput : expectedFeeOutputs.entrySet()) {
+            BigInteger paid = outputs.remove(feeOutput.getKey());
+            if (!feeOutput.getValue().equals(paid)) {
+                throw new IllegalArgumentException("Deposit tx pays " + paid + " to " + feeOutput.getKey() + " but the trade fee output is " + feeOutput.getValue());
+            }
+        }
+        if (outputs.size() > 1) throw new IllegalArgumentException("Deposit tx has unexpected outputs " + outputs);
+        String changeAddress = outputs.isEmpty() ? null : outputs.keySet().iterator().next();
+        BigInteger change = outputs.isEmpty() ? BigInteger.ZERO : outputs.get(changeAddress);
+        BigInteger fee = signedInputs.amount.subtract(escrowAmount).subtract(feeTotal).subtract(change);
+        BtczFees.checkFee(fee);
+
+        return new BtczDepositTx(tx.get("txid").getAsString(), txHex, signedInputs.outpoints, signedInputs.amount, escrowAddress, escrowAmount,
+                Collections.unmodifiableMap(new LinkedHashMap<>(expectedFeeOutputs)), changeAddress, change, fee);
+    }
+
+    private static BigInteger checkDepositOutputs(String escrowAddress,
+                                                  BigInteger escrowAmount,
+                                                  Map<String, BigInteger> feeOutputs,
+                                                  @Nullable String changeAddress) {
+        if (escrowAddress == null || escrowAddress.isEmpty()) throw new IllegalArgumentException("No escrow address given");
+        BtczAmounts.checkValidAmount(escrowAmount);
+        if (BtczFees.isDust(escrowAmount)) throw new IllegalArgumentException("Escrow amount is below the dust threshold: " + escrowAmount);
+        if (feeOutputs == null) throw new IllegalArgumentException("No trade fee outputs given");
+        if (feeOutputs.containsKey(escrowAddress)) throw new IllegalArgumentException("The escrow address cannot receive the trade fee");
+        if (changeAddress != null && (changeAddress.equals(escrowAddress) || feeOutputs.containsKey(changeAddress))) {
+            throw new IllegalArgumentException("The change address must differ from the escrow and trade fee addresses");
+        }
+        BigInteger total = BigInteger.ZERO;
+        for (Map.Entry<String, BigInteger> output : feeOutputs.entrySet()) {
+            BtczAmounts.checkValidAmount(output.getValue());
+            if (BtczFees.isDust(output.getValue())) {
+                throw new IllegalArgumentException("Trade fee output to " + output.getKey() + " is below the dust threshold: " + output.getValue());
+            }
+            total = total.add(output.getValue());
+        }
+        return total;
     }
 
     /**
