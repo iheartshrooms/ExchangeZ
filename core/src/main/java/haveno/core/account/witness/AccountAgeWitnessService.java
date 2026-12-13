@@ -34,6 +34,7 @@ import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.account.sign.SignedWitness;
 import haveno.core.account.sign.SignedWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -514,6 +515,11 @@ public class AccountAgeWitnessService {
         if (paymentAccount == null)
             return 0;
 
+        // BitcoinZ trades use ExchangeZ's fixed dollar limits per payment method
+        if (BtczOfferService.isBitcoinZ()) {
+            return BtczOfferService.getMaxTradeAmount(paymentAccount.getPaymentMethod().getId(), buyerAsTakerWithoutDeposit).longValueExact();
+        }
+
         if (buyerAsTakerWithoutDeposit) {
             TradeLimits tradeLimits = new TradeLimits();
             return tradeLimits.getMaxTradeLimitBuyerAsTakerWithoutDeposit().longValueExact();
@@ -536,6 +542,7 @@ public class AccountAgeWitnessService {
     }
 
     public long getUnsignedTradeLimit(PaymentMethod paymentMethod, String currencyCode, OfferDirection direction) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMaxTradeAmount(paymentMethod.getId(), false).longValueExact();
         return getTradeLimit(paymentMethod.getMaxTradeLimit(currencyCode),
                 currencyCode,
                 null,

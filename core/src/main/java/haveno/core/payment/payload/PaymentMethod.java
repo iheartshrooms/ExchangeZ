@@ -36,6 +36,7 @@ package haveno.core.payment.payload;
 
 import haveno.common.config.Config;
 import haveno.common.proto.persistable.PersistablePayload;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
@@ -683,6 +684,9 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     }
 
     public BigInteger getMaxTradeLimit(String currencyCode) {
+        // BitcoinZ trades use ExchangeZ's fixed dollar limits per payment method
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMaxTradeAmount(id, false);
+
         // the limit of the custom payment method holds for every currency
         if (id.equals(CUSTOM_ID))
             return BigInteger.valueOf(maxTradeLimit);

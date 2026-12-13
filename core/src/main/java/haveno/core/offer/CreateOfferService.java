@@ -177,8 +177,11 @@ public class CreateOfferService {
         // verify offer amounts
         BigInteger maxTradeLimit = offerUtil.getMaxTradeLimitForRelease(paymentAccount, currencyCode, direction, buyerAsTakerWithoutDeposit);
         BigInteger minTradeLimit = Restrictions.getMinTradeAmount();
-        if (amount.compareTo(maxTradeLimit) > 0) throw new IllegalArgumentException("Amount must be below maximum amount of " + HavenoUtils.atomicUnitsToXmr(maxTradeLimit) + " XMR");
-        if (minAmount.compareTo(minTradeLimit) < 0) throw new IllegalArgumentException("Amount must be above minimum amount of " + HavenoUtils.atomicUnitsToXmr(minTradeLimit) + " XMR");
+        if (BtczOfferService.isBitcoinZ() && BtczOfferService.getCurrentUsdPrice() == null) {
+            throw new IllegalArgumentException("No recent BTCZ price is available, which BitcoinZ offers need for their dollar limits");
+        }
+        if (amount.compareTo(maxTradeLimit) > 0) throw new IllegalArgumentException("Amount must be below maximum amount of " + HavenoUtils.formatXmr(maxTradeLimit, true));
+        if (minAmount.compareTo(minTradeLimit) < 0) throw new IllegalArgumentException("Amount must be above minimum amount of " + HavenoUtils.formatXmr(minTradeLimit, true));
         if (amount.compareTo(minAmount) < 0) throw new IllegalArgumentException("Minimum amount is larger than amount");
 
         // adjust amount and min amount
@@ -213,6 +216,11 @@ public class CreateOfferService {
         long lowerClosePrice = 0;
         long upperClosePrice = 0;
         Map<String, String> extraDataMap = offerUtil.getExtraDataMap(paymentAccount, currencyCode, direction, requireSignedTaker);
+
+        // BitcoinZ offers save the BTCZ price their dollar limits use
+        if (BtczOfferService.isBitcoinZ()) {
+            extraDataMap.put(BtczOfferService.REFERENCE_PRICE_KEY, BtczOfferService.getCurrentUsdPrice().toPlainString());
+        }
 
         offerUtil.validateOfferData(
                 securityDepositPct,
@@ -266,6 +274,7 @@ public class CreateOfferService {
                 null,
                 null,
                 extraInfo);
+        if (BtczOfferService.isBitcoinZ()) BtczOfferService.checkOfferLimits(offerPayload);
         Offer offer = new Offer(offerPayload);
         offer.setPriceFeedService(priceFeedService);
         offer.setChallenge(challenge);

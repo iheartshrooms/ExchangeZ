@@ -29,6 +29,7 @@ import haveno.common.util.CollectionUtils;
 import haveno.common.util.Hex;
 import haveno.common.util.JsonExclude;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.xmr.wallet.Restrictions;
 import haveno.network.p2p.NodeAddress;
@@ -328,6 +329,7 @@ public final class OfferPayload implements ProtectedStoragePayload, ExpirablePay
     }
 
     public BigInteger getMaxMakerFee() {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMakerFee(this, BigInteger.valueOf(getAmount()));
         return HavenoUtils.multiply(BigInteger.valueOf(getAmount()), getMakerFeePct());
     }
 
@@ -340,6 +342,7 @@ public final class OfferPayload implements ProtectedStoragePayload, ExpirablePay
     }
 
     public BigInteger getBuyerSecurityDepositForTradeAmount(BigInteger tradeAmount) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getSecurityDeposit(this, tradeAmount, true);
         BigInteger securityDepositUnadjusted = HavenoUtils.multiply(tradeAmount, getBuyerSecurityDepositPct());
         if (isBuyerAsTakerWithoutDeposit()) {
             return securityDepositUnadjusted; // buyer as taker posts no deposit, so the minimum does not apply
@@ -349,6 +352,7 @@ public final class OfferPayload implements ProtectedStoragePayload, ExpirablePay
     }
 
     public BigInteger getSellerSecurityDepositForTradeAmount(BigInteger tradeAmount) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getSecurityDeposit(this, tradeAmount, false);
         BigInteger securityDepositUnadjusted = HavenoUtils.multiply(tradeAmount, getSellerSecurityDepositPct());
         return Restrictions.getMinSecurityDeposit().max(securityDepositUnadjusted);
     }
