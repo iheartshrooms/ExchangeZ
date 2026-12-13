@@ -37,6 +37,11 @@ public enum BaseCurrencyNetwork {
     @Getter
     private final String currencyName;
 
+    // the coin this network trades
+    public TradeCoin getCoin() {
+        return TradeCoin.XMR;
+    }
+
     BaseCurrencyNetwork(NetworkParameters parameters, String currencyCode, String network, String currencyName) {
         this.parameters = parameters;
         this.currencyCode = currencyCode;

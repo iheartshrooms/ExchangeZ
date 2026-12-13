@@ -89,12 +89,18 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
    - **4a. Reserve transactions** (done): wallet methods to build, check and watch the proof of funds. See "Proof of funds" below.
    - **4b. Reserved-funds bookkeeping** (done): `BtczReservedFundsService` reserves funds per offer id and saves them in the app's data folder (`BtczReservedFundsList`). While the node is usable it checks every 10 seconds (2 on regtest): it locks again any reserved output the node has forgotten (after a node restart), finishes unlocks that failed while the node was down, and reports offers whose reserved funds were spent, so step 4d can cancel them.
    - **4c. Fee and limit rules** (done): `BtczTradeRules` holds every number in the ExchangeZ fee document (fees, deposits, penalties, trade size limits, who receives what). See "Fees, amounts and prices" below. Switching the app's own amounts and prices to BitcoinZ happens in 4d, because it stops Monero offers from working.
-   - **4d. Offer creation and arbitrator signing:** use the reserve transaction in place of Monero's in placing, signing and checking offers.
+   - **4d. Offers in BitcoinZ**, in steps:
+     - **4d-1. Units per coin** (done): `TradeCoin` (common) gives each coin its decimals (Monero 12, BitcoinZ 8). `HavenoUtils` converts and formats amounts with the network's coin (`BaseCurrencyNetwork.getCoin()`) instead of fixed Monero values. Every network is still Monero, so nothing changes yet. Done per coin, not by replacing Monero's values, so the other coin in a swap or escrow can use its own units too (DESIGN.md, "Other coins in BTCZ trades").
+     - **4d-2. Prices per coin:** enough decimals for crypto prices of BitcoinZ.
+     - **4d-3. BitcoinZ networks:** BitcoinZ mainnet, testnet and regtest networks whose coin is BTCZ.
+     - **4d-4. Offer creation and arbitrator signing:** use the reserve transaction, `BtczTradeRules` and the reserved-funds service in place of Monero's in placing, signing and checking offers.
    - **4e. Create-offer screens**, then a BTCZ price source for market-price offers.
 5. **Trade protocol** (Approach step 2): deposits checked and broadcast together by the arbitrator, payouts through `createPayoutTransaction()` and `checkPayoutTransaction()`, disputes, the refund path, and rebroadcasting after reorgs.
-6. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
-7. **Startup and settings screens:** seed words become wallet backup, the wallet password, the node settings view.
-8. **Remove Monero:** the `monero-java` dependency and binary download, then rename `BaseCurrencyNetwork` (its `XMR_*` names also name the app's data folders, so this needs a migration) and user-facing names.
+6. **Built-in atomic swaps** (BTC, LTC): wallet connections for those chains (bitcoind-style, like BitcoinZ), hash-lock and time-lock scripts, BitcoinZ transaction signing in the app (ZIP 243, because `bitcoinzd` cannot sign a swap claim), and the swap trade flow with deadlines and refunds. The recommended way to trade BTCZ for other crypto (DESIGN.md, "Crypto-for-crypto trades inside ExchangeZ").
+7. **BTCZ ⇄ XMR:** escrow on both chains, reusing Haveno's Monero escrow beside the BitcoinZ escrow.
+8. **API:** the daemon's gRPC services (`GrpcWalletsService`, `GrpcXmrConnectionService`, `GrpcXmrNodeService`).
+9. **Startup and settings screens:** seed words become wallet backup, the wallet password, the node settings view.
+10. **Remove Monero as the main coin:** rename `BaseCurrencyNetwork` (its `XMR_*` names also name the app's data folders, so this needs a migration) and user-facing names. The Monero wallet code stays for step 7.
 
 ## Fees, amounts and prices
 

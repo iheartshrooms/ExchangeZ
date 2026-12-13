@@ -70,7 +70,7 @@ public class XmrValidator extends NumberValidator {
     protected ValidationResult validateIfNotFractionalXmrValue(String input) {
         try {
             BigDecimal bd = new BigDecimal(input);
-            final BigDecimal atomicUnits = bd.movePointRight(HavenoUtils.XMR_SMALLEST_UNIT_EXPONENT);
+            final BigDecimal atomicUnits = bd.movePointRight(HavenoUtils.getAtomicUnitExponent());
             if (atomicUnits.scale() > 0)
                 return new ValidationResult(false, Res.get("validation.xmr.fraction"));
             else

@@ -28,7 +28,7 @@ Every design choice is checked against these six principles:
 ### What the project will never do
 
 - Hold, control or have keys to user funds.
-- Charge trading fees that flow to the developers.
+- Let any one person, developer or not, decide alone how trade fees are spent.
 - Process fiat payments. Traders pay each other directly.
 - Run the only network, appoint arbitrators, or keep a kill switch or forced-update mechanism.
 - Market the software as a way to avoid laws or KYC.
@@ -39,7 +39,7 @@ The project runs in two phases, the simpler and safer one first.
 
 **Phase 1: crypto-for-crypto atomic swaps.** BTCZ trades against coins like BTC or LTC through an atomic swap, which either completes for both sides or not at all. No arbitrators, no fiat, nothing to dispute. The fastest route is to get BTCZ added to an existing atomic-swap wallet, such as the Komodo/Gleec wallet. BTCZ was previously listed on Komodo's older BarterDEX, so the groundwork may already exist.
 
-**Phase 2: BTCZ-for-cash trades on a Haveno fork.** This is the main build. Buyers and sellers agree on a trade, the seller's BTCZ goes into multisig escrow, the buyer pays the seller directly (bank transfer, cash by mail and so on), and the escrow releases once payment is confirmed.
+**Phase 2: BTCZ trades on a Haveno fork.** This is the main build. Buyers and sellers agree on a trade, the seller's BTCZ goes into multisig escrow, the buyer pays the seller directly (bank transfer, cash by mail, another crypto and so on), and the escrow releases once payment is confirmed. Built-in atomic swaps then let the app lock and check the other coin too, which becomes the recommended way to trade BTCZ for other crypto.
 
 ### Why Haveno and not Bisq
 
@@ -54,14 +54,14 @@ Haveno's escrow needs only multisig, which BTCZ already supports. Bisq's approac
 
 ### Crypto-for-crypto trades inside ExchangeZ
 
-Crypto pairs start with the escrow (crypto as a payment method) and an existing swap wallet; atomic swaps built into ExchangeZ are possible later as a separate project. The escrow never sees the other coin: it releases when two of the three key holders sign, so crypto trades through it still rely on the seller confirming and the arbitrator as backstop.
+Every ExchangeZ trade has BTCZ on one side. Other coins are added only to make BTCZ trades easier and safer: the goal is for the app to lock and check the other coin as well, so nothing has to happen on a third-party platform. Built-in atomic swaps are the recommended way to trade BTCZ for BTC, LTC and similar coins, and escrow on both chains is the way to trade BTCZ for Monero. Until those are built, crypto is a payment method in the normal escrow, where the escrow never sees the other coin and relies on the seller confirming, with the arbitrator as backstop.
 
 | Option | How it works | Trust needed | Work for ExchangeZ |
 | --- | --- | --- | --- |
 | Crypto as a payment method in the escrow | Seller's BTCZ is in 2-of-3 escrow; buyer sends BTC or LTC from their own wallet; seller confirms; disputes use the other chain's transaction ID as evidence | Seller confirms honestly; arbitrator in disputes | Small: Haveno already supports crypto payment methods |
 | BTCZ on an existing swap wallet (Phase 1) | Komodo/Gleec wallet runs the atomic swap | None: both chains enforce it | None in this codebase: needs the Komodo/Gleec team to list BTCZ |
-| Atomic swaps built into ExchangeZ | Coins on both chains locked by a hash lock (claimed by revealing a secret) and a time lock (refunded after a deadline) | None: both chains enforce it | Large: new trade flow, wallets for other chains, own signing code |
-| 2-of-3 escrow on both chains | Each trader locks their coin in a multisig escrow on their own chain | Arbitrator holds keys on both sides | Large, for no gain over atomic swaps; not recommended |
+| Atomic swaps built into ExchangeZ | Coins on both chains locked by a hash lock (claimed by revealing a secret) and a time lock (refunded after a deadline) | None: both chains enforce it | Large: new trade flow, wallets for other chains, own signing code. Recommended for BTC, LTC and similar coins |
+| 2-of-3 escrow on both chains | Each trader locks their coin in a multisig escrow on their own chain | Arbitrator holds keys on both sides | Medium: reuses Haveno's Monero escrow and the BTCZ escrow. The way to trade BTCZ for Monero, which cannot do hash-lock swaps |
 
 BTCZ has what built-in atomic swaps need: its script engine supports `OP_SHA256`, `OP_HASH160`, `OP_IF` and `OP_CHECKLOCKTIMEVERIFY` (`src/script/interpreter.cpp` in [btcz/bitcoinz](https://github.com/btcz/bitcoinz)). Refunds must use absolute block heights or times, since BTCZ has no `OP_CHECKSEQUENCEVERIFY`. BTC and LTC support the same scripts.
 
@@ -71,9 +71,17 @@ What built-in swaps would take:
 - **Own signing code:** `bitcoinzd` signs escrow payouts, but cannot sign a swap claim that reveals the secret. ExchangeZ would need Zcash-style transaction signing (ZIP 243) in Java, which is security-critical.
 - **A new trade flow:** swap steps, deadlines and refunds, separate from Haveno's escrow. The offer network and screens can be reused.
 - **Protection against walk-aways:** whoever starts a swap can wait and abandon it if the price moves, then take a refund. Short deadlines and deposits limit this.
-- **No Monero:** Monero cannot do hash-lock swaps; it needs a different method (adaptor signatures).
+- **Monero:** Monero cannot do hash-lock swaps. BTCZ ⇄ XMR uses escrow on both chains instead, reusing Haveno's Monero escrow code.
 
-Order of work: crypto payment methods come with the port; the Komodo/Gleec listing runs alongside; built-in swaps wait until cash trading works and has been audited.
+Order of work: crypto as a payment method comes with the escrow trade protocol, so crypto trades work as soon as escrow trading does. Built-in atomic swaps for BTC and LTC come straight after, ahead of the remaining cleanup work, because they reuse the offers, deposits and chain-watching built for escrow trades. BTCZ ⇄ XMR escrow on both chains follows. The Komodo/Gleec listing runs alongside throughout.
+
+### Other coins in BTCZ trades
+
+Other coins appear in ExchangeZ only as the other side of a BTCZ trade. Treating Monero as a second main coin, tradeable for cash like BTCZ, is a bonus only if it turns out to be easy.
+
+- **Each coin has its own units.** Amount decimals and price precision are set per coin (stage 4d), which the other coin in a swap or escrow also needs: BTC has 8 decimals, XMR 12.
+- **Monero code is kept.** BTCZ ⇄ XMR escrow on both chains reuses Haveno's Monero escrow, so the Monero code is set aside rather than deleted.
+- **More bitcoind-style coins are cheap.** BTC, LTC, DOGE and ZEC use the same kind of node connection as BTCZ, so once swaps work, adding one of them is mostly configuration and testing.
 
 ## Architecture
 
@@ -152,7 +160,7 @@ The developers publish code; independent operators run networks. This separation
 ### Rules for the developers
 
 - No developer holds escrow keys, acts as an arbitrator, or runs or administers a live network.
-- No fees or revenue from trades go to developers. Funding comes from donations or grants.
+- Trade fees that go to the community float fund are spent only by transfer to the BTCZ community funds or with a BTCZ community vote, and every payment is published. Whether the fund may pay for ExchangeZ development is still open (see Open questions).
 - No kill switch or forced updates.
 - Public messaging describes a privacy-respecting, non-custodial trading tool, never a way to evade laws.
 
@@ -179,7 +187,7 @@ flowchart LR
     p1["Phase 1, in parallel: atomic swaps<br/>Ask Komodo/Gleec to list BTCZ; little new code"]
 ```
 
-Phase 1 atomic swaps run alongside the first two steps and can give the community non-custodial trading early.
+Built-in atomic swaps for BTC and LTC are built straight after escrow trading works on testnet, and pass the same security audit before mainnet. BTCZ ⇄ XMR escrow on both chains follows. Phase 1 (a swap wallet that already exists listing BTCZ) runs alongside and can give the community non-custodial trading early.
 
 ## Roles needed
 
@@ -204,7 +212,7 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] Which payment methods are allowed at launch?
 - [ ] How many confirmations should escrow wait for, given BTCZ's block time?
 - [ ] Who will be the first independent network operator?
-- [ ] How is development funded without trade fees (donations, community grants)?
+- [ ] How is development funded: donations, community grants, or the community float fund by community vote?
 - [ ] Should every escrow include a time-locked refund, signed by both traders when the escrow is funded, so funds are never stuck if a trader disappears and the arbitrator's key is lost? BTCZ supports CHECKLOCKTIMEVERIFY. How long should the wait be?
 - [ ] How are deposits checked and broadcast so neither trader can fund late, short or out of order? Haveno has the arbitrator check both deposits and broadcast them together. What refund applies if a trader cancels their deposit after handing it over?
 - [ ] How are escrow keys, especially arbitrators', protected and backed up, given that BTCZ node wallet encryption is experimental and off by default?
@@ -214,3 +222,5 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] What evidence rules do arbitrators follow, including partial payments, payments from someone else's account and missing payment references?
 - [ ] How are users told that escrow amounts are public on-chain and that trades on a small chain may be linkable?
 - [ ] What protects the offer network from spam and attacks while it has few nodes?
+- [ ] Which coins come first in built-in swaps (BTC, LTC), and how long are the swap deadlines and refund times?
+- [ ] Can the community float fund, which is fed by trade fees and spent by community vote, pay for ExchangeZ development without weakening the developers' legal position? Ask a crypto lawyer before mainnet.

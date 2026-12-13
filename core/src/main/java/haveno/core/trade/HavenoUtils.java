@@ -22,6 +22,7 @@ import com.google.common.base.Charsets;
 
 import common.utils.GenUtils;
 import haveno.common.config.Config;
+import haveno.common.config.TradeCoin;
 import haveno.common.crypto.CryptoException;
 import haveno.common.crypto.Hash;
 import haveno.common.crypto.KeyRing;
@@ -170,10 +171,6 @@ public class HavenoUtils {
 
     // non-configurable
     public static final DecimalFormatSymbols DECIMAL_FORMAT_SYMBOLS = DecimalFormatSymbols.getInstance(Locale.US); // use the US locale as a base for all DecimalFormats (commas should be omitted from number strings)
-    public static int XMR_SMALLEST_UNIT_EXPONENT = 12;
-    private static final long CENTINEROS_AU_MULTIPLIER = 10000;
-    private static final BigInteger XMR_AU_MULTIPLIER = new BigInteger("1000000000000");
-    public static final DecimalFormat XMR_FORMATTER = new DecimalFormat("##############0.000000000000", DECIMAL_FORMAT_SYMBOLS);
     public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss");
     private static List<String> bip39Words = new ArrayList<String>();
 
@@ -263,12 +260,22 @@ public class HavenoUtils {
 
     // ----------------------- CONVERSION UTILS -------------------------------
 
+    // the coin traded on this network; amounts named "xmr" below are amounts of this coin
+    public static TradeCoin getBaseCoin() {
+        return Config.baseCurrencyNetwork().getCoin();
+    }
+
+    // decimals of the base coin's smallest unit
+    public static int getAtomicUnitExponent() {
+        return getBaseCoin().getDecimals();
+    }
+
     public static BigInteger coinToAtomicUnits(Coin coin) {
         return centinerosToAtomicUnits(coin.value);
     }
 
     public static BigInteger centinerosToAtomicUnits(long centineros) {
-        return BigInteger.valueOf(centineros).multiply(BigInteger.valueOf(CENTINEROS_AU_MULTIPLIER));
+        return BigInteger.valueOf(centineros).multiply(BigInteger.valueOf(getBaseCoin().getCentinerosMultiplier()));
     }
 
     public static double centinerosToXmr(long centineros) {
@@ -284,7 +291,7 @@ public class HavenoUtils {
     }
 
     public static long atomicUnitsToCentineros(BigInteger atomicUnits) {
-        return atomicUnits.divide(BigInteger.valueOf(CENTINEROS_AU_MULTIPLIER)).longValueExact();
+        return atomicUnits.divide(BigInteger.valueOf(getBaseCoin().getCentinerosMultiplier())).longValueExact();
     }
 
     public static Coin atomicUnitsToCoin(long atomicUnits) {
@@ -300,11 +307,11 @@ public class HavenoUtils {
     }
 
     public static double atomicUnitsToXmr(BigInteger atomicUnits) {
-        return MoneroUtils.atomicUnitsToXmr(atomicUnits);
+        return getBaseCoin().toCoins(atomicUnits);
     }
 
     public static BigInteger xmrToAtomicUnits(double xmr) {
-        return MoneroUtils.xmrToAtomicUnits(xmr);
+        return getBaseCoin().toAtomicUnits(xmr);
     }
 
     public static long xmrToCentineros(double xmr) {
@@ -351,7 +358,8 @@ public class HavenoUtils {
     }
 
     public static String formatXmr(long atomicUnits, boolean appendCode, int decimalPlaces) {
-        String formatted = XMR_FORMATTER.format(atomicUnitsToXmr(atomicUnits));
+        TradeCoin coin = getBaseCoin();
+        String formatted = getFormatter(coin).format(coin.toCoins(BigInteger.valueOf(atomicUnits)));
 
         // strip trailing 0s
         if (formatted.contains(".")) {
@@ -359,7 +367,12 @@ public class HavenoUtils {
                 formatted = formatted.substring(0, formatted.length() - 1);
             }
         }
-        return applyDecimals(formatted, Math.max(2, decimalPlaces)) + (appendCode ? " XMR" : "");
+        return applyDecimals(formatted, Math.max(2, decimalPlaces)) + (appendCode ? " " + coin.getCode() : "");
+    }
+
+    // formats whole coins with all of the coin's decimals
+    private static DecimalFormat getFormatter(TradeCoin coin) {
+        return new DecimalFormat("##############0." + "0".repeat(coin.getDecimals()), DECIMAL_FORMAT_SYMBOLS);
     }
 
     public static String formatPercent(double percent) {
@@ -379,7 +392,7 @@ public class HavenoUtils {
 
     public static BigInteger parseXmr(String input) {
         try {
-            return new BigDecimal(input).multiply(new BigDecimal(XMR_AU_MULTIPLIER)).toBigInteger();
+            return new BigDecimal(input).multiply(new BigDecimal(getBaseCoin().getAtomicUnitsPerCoin())).toBigInteger();
         } catch (NumberFormatException | NullPointerException | ArithmeticException e) { // ArithmeticException on exponents too large for BigInteger
             throw new NumberFormatException("Invalid XMR amount: " + input);
         }

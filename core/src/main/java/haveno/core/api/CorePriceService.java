@@ -119,7 +119,7 @@ class CorePriceService {
         for(Offer offer: buyOffers) {
             Price price = offer.getPrice();
             if (price != null) {
-                double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.XMR_SMALLEST_UNIT_EXPONENT);
+                double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.getAtomicUnitExponent());
                 accumulatedAmount += amount;
                 double priceAsDouble = (double) price.getValue() / LongMath.pow(10, price.smallestUnitExponent());
                 buyTM.put(priceAsDouble, accumulatedAmount);
@@ -132,7 +132,7 @@ class CorePriceService {
         for(Offer offer: sellOffers){
             Price price = offer.getPrice();
             if (price != null) {
-                double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.XMR_SMALLEST_UNIT_EXPONENT);
+                double amount = (double) offer.getAmount().longValueExact() / LongMath.pow(10, HavenoUtils.getAtomicUnitExponent());
                 accumulatedAmount += amount;
                 double priceAsDouble = (double) price.getValue() / LongMath.pow(10, price.smallestUnitExponent());
                 sellTM.put(priceAsDouble, accumulatedAmount);
