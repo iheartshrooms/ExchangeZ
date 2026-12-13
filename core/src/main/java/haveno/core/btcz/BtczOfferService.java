@@ -28,9 +28,13 @@ import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
+import haveno.core.offer.OfferPayload;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.trade.HavenoUtils;
 import haveno.network.p2p.NodeAddress;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -41,6 +45,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
@@ -50,7 +56,9 @@ import lombok.extern.slf4j.Slf4j;
  * and the arbitrator, and the arbitrator's check of that transaction before signing the offer.
  *
  * Limits set in US dollars (the $0.05 to $7 fee range, the $1 deposit minimum and the trade
- * size limits) need a price both maker and arbitrator agree on, so they are not checked here yet.
+ * size limits) use the BTCZ price in US dollars that the maker saved in the offer (its reference
+ * price), so maker, arbitrator and taker all work out the same amounts. The arbitrator only signs
+ * an offer whose reference price is within 10% of its own current price.
  */
 @Slf4j
 public class BtczOfferService {
@@ -60,6 +68,18 @@ public class BtczOfferService {
 
     // the arbitrator only signs an offer whose reserved funds are confirmed
     public static final int MIN_RESERVE_CONFIRMATIONS = 1;
+
+    // key in an offer's extra data holding the BTCZ price in US dollars its dollar limits use
+    public static final String REFERENCE_PRICE_KEY = "btczUsdPrice";
+
+    // how far an offer's reference price may be from the arbitrator's current price
+    public static final BigDecimal MAX_REFERENCE_PRICE_DEVIATION = new BigDecimal("0.10");
+
+    // oldest BTCZ price offers may use, as the price server keeps serving its last price for up to 24 hours
+    public static final long MAX_USD_PRICE_AGE_MS = 24 * 60 * 60 * 1000L;
+
+    // gives the latest BTCZ price in US dollars from the price servers, or null if none is recent
+    private static final AtomicReference<Supplier<BigDecimal>> USD_PRICE_SOURCE = new AtomicReference<>(() -> null);
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -136,6 +156,39 @@ public class BtczOfferService {
         checkPct("penalty", BtczTradeRules.PENALTY_PCT_OF_DEPOSIT.doubleValue(), offer.getPenaltyFeePct());
     }
 
+    /**
+     * Checks the dollar-based rules of an offer using its reference price: the offer's amount
+     * and minimum amount must be between $1 and the payment method's maximum.
+     *
+     * @throws IllegalArgumentException describing the first broken rule
+     */
+    public static void checkOfferLimits(OfferPayload offer) {
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) throw new IllegalArgumentException("Offer has no valid BTCZ reference price");
+        PaymentGroup group = BtczTradeRules.getPaymentGroup(offer.getPaymentMethodId());
+        boolean noDepositOffer = offer.isBuyerAsTakerWithoutDeposit();
+        boolean privateOffer = offer.isPrivateOffer();
+        BtczTradeRules.checkTrade(BigInteger.valueOf(offer.getAmount()), group, noDepositOffer, privateOffer, referencePrice);
+        BtczTradeRules.checkTrade(BigInteger.valueOf(offer.getMinAmount()), group, noDepositOffer, privateOffer, referencePrice);
+    }
+
+    /**
+     * Checks that an offer's reference price is within 10% of the current price from the price servers.
+     *
+     * @throws IllegalArgumentException if it is not, or if there is no current price to compare with
+     */
+    public static void checkReferencePriceIsCurrent(OfferPayload offer) {
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) throw new IllegalArgumentException("Offer has no valid BTCZ reference price");
+        BigDecimal currentPrice = getCurrentUsdPrice();
+        if (currentPrice == null) throw new IllegalArgumentException("No current BTCZ price to check the offer's reference price against");
+        BigDecimal deviation = referencePrice.subtract(currentPrice).abs().divide(currentPrice, 8, RoundingMode.HALF_UP);
+        if (deviation.compareTo(MAX_REFERENCE_PRICE_DEVIATION) > 0) {
+            throw new IllegalArgumentException("Offer's BTCZ reference price $" + referencePrice.toPlainString() + " differs from the current price $"
+                    + currentPrice.toPlainString() + " by more than " + MAX_REFERENCE_PRICE_DEVIATION.movePointRight(2).stripTrailingZeros().toPlainString() + "%");
+        }
+    }
+
     private static void checkPct(String name, double expected, double actual) {
         if (expected != actual) throw new IllegalArgumentException("Wrong " + name + " percent: expected " + expected + " but got " + actual);
     }
@@ -154,6 +207,93 @@ public class BtczOfferService {
      */
     public static BigInteger getMinReturnAmount(Offer offer) {
         return offer.getAmountNeeded().subtract(getMakerPenalty(offer));
+    }
+
+    // ------------------------------- dollar amounts -------------------------------
+
+    /**
+     * Sets where the current BTCZ price in US dollars comes from: a function giving the latest
+     * price from the price servers, or null if none is recent.
+     */
+    public static void setUsdPriceSource(Supplier<BigDecimal> usdPriceSource) {
+        USD_PRICE_SOURCE.set(usdPriceSource);
+    }
+
+    /**
+     * The latest BTCZ price in US dollars from the price servers, or null if none is recent.
+     */
+    @Nullable
+    public static BigDecimal getCurrentUsdPrice() {
+        BigDecimal price = USD_PRICE_SOURCE.get().get();
+        return price == null || price.signum() <= 0 ? null : price;
+    }
+
+    /**
+     * The BTCZ price in US dollars the maker saved in an offer, or null if missing or invalid.
+     */
+    @Nullable
+    public static BigDecimal getReferencePrice(OfferPayload offer) {
+        Map<String, String> extraData = offer.getExtraDataMap();
+        String value = extraData == null ? null : extraData.get(REFERENCE_PRICE_KEY);
+        if (value == null) return null;
+        try {
+            BigDecimal price = new BigDecimal(value);
+            return price.signum() > 0 ? price : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The maker's fee for a trade of an offer, within the $0.05 to $7 range for both fees together.
+     * Without a reference price only the fee rate applies.
+     */
+    public static BigInteger getMakerFee(OfferPayload offer, BigInteger tradeAmount) {
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) return HavenoUtils.multiply(tradeAmount, offer.getMakerFeePct());
+        return getTradeFees(offer, tradeAmount, referencePrice).getMakerFee();
+    }
+
+    public static BigInteger getTakerFee(OfferPayload offer, BigInteger tradeAmount) {
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) return HavenoUtils.multiply(tradeAmount, offer.getTakerFeePct());
+        return getTradeFees(offer, tradeAmount, referencePrice).getTakerFee();
+    }
+
+    private static BtczTradeRules.TradeFees getTradeFees(OfferPayload offer, BigInteger tradeAmount, BigDecimal referencePrice) {
+        return BtczTradeRules.getTradeFees(tradeAmount, BtczTradeRules.getPaymentGroup(offer.getPaymentMethodId()), offer.isBuyerAsTakerWithoutDeposit(), referencePrice);
+    }
+
+    /**
+     * A trader's security deposit for a trade of an offer: its share of the amount, at least $1.
+     * Without a reference price only the share applies.
+     */
+    public static BigInteger getSecurityDeposit(OfferPayload offer, BigInteger tradeAmount, boolean isBuyer) {
+        double pct = isBuyer ? offer.getBuyerSecurityDepositPct() : offer.getSellerSecurityDepositPct();
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) return HavenoUtils.multiply(tradeAmount, pct);
+        PaymentGroup group = BtczTradeRules.getPaymentGroup(offer.getPaymentMethodId());
+        return BtczTradeRules.getSecurityDeposit(tradeAmount, group, isBuyer, isBuyer && offer.isBuyerAsTakerWithoutDeposit(), referencePrice);
+    }
+
+    /**
+     * The largest trade allowed with a payment method at the current price, or zero without a current price.
+     */
+    public static BigInteger getMaxTradeAmount(String paymentMethodId, boolean noDepositOffer) {
+        BigDecimal currentPrice = getCurrentUsdPrice();
+        if (currentPrice == null) return BigInteger.ZERO;
+        PaymentGroup group = BtczTradeRules.getPaymentGroup(paymentMethodId);
+        if (noDepositOffer && !group.isCrypto()) return BigInteger.ZERO;
+        return BtczTradeRules.getMaxTradeAmount(group, noDepositOffer, currentPrice);
+    }
+
+    /**
+     * The smallest trade allowed ($1) at the current price, or null without a current price.
+     */
+    @Nullable
+    public static BigInteger getMinTradeAmount() {
+        BigDecimal currentPrice = getCurrentUsdPrice();
+        return currentPrice == null ? null : BtczTradeRules.getMinTradeAmount(currentPrice);
     }
 
     // ------------------------------- addresses -------------------------------

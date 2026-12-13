@@ -28,6 +28,7 @@ import haveno.common.proto.persistable.PersistablePayload;
 import haveno.common.util.JsonExclude;
 import haveno.common.util.MathUtils;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.exceptions.TradePriceOutOfToleranceException;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -351,10 +352,12 @@ public class Offer implements NetworkPayload, PersistablePayload {
     }
 
     public BigInteger getMakerFee(BigInteger tradeAmount) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMakerFee(offerPayload, tradeAmount);
         return HavenoUtils.multiply(tradeAmount, getMakerFeePct());
     }
 
     public BigInteger getTakerFee(BigInteger tradeAmount) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getTakerFee(offerPayload, tradeAmount);
         return HavenoUtils.multiply(tradeAmount, getTakerFeePct());
     }
 

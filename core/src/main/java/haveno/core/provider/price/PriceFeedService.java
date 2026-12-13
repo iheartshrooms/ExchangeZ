@@ -28,6 +28,7 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.handlers.FaultHandler;
 import haveno.common.util.MathUtils;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.monetary.Price;
@@ -46,6 +47,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
@@ -113,6 +115,9 @@ public class PriceFeedService {
 
         // Do not use Guice for PriceProvider as we might create multiple instances
         this.priceProvider = new PriceProvider(httpClient, providersRepository.getBaseUrl());
+
+        // BitcoinZ offers use the BTCZ price in US dollars for their dollar limits
+        if (BtczOfferService.isBitcoinZ()) BtczOfferService.setUsdPriceSource(this::getBtczUsdPrice);
     }
 
 
@@ -337,6 +342,15 @@ public class PriceFeedService {
         }
         httpClient.cancelPendingRequest();
         requestInProgress.set(false);
+    }
+
+    // the BTCZ price in US dollars from the price servers, if not older than BitcoinZ offers allow
+    @Nullable
+    private BigDecimal getBtczUsdPrice() {
+        MarketPrice marketPrice = cache.get("USD");
+        if (marketPrice == null || !marketPrice.isExternallyProvidedPrice() || !marketPrice.isPriceAvailable()) return null;
+        if (marketPrice.getTimestampMs() < Instant.now().toEpochMilli() - BtczOfferService.MAX_USD_PRICE_AGE_MS) return null;
+        return BigDecimal.valueOf(marketPrice.getPrice());
     }
 
     @Nullable

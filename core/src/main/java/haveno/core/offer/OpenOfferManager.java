@@ -2095,6 +2095,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 // BitcoinZ offers carry ExchangeZ's fixed fees and security deposits
                 try {
                     BtczOfferService.checkOfferRules(offer);
+                    BtczOfferService.checkOfferLimits(offer.getOfferPayload());
+                    BtczOfferService.checkReferencePriceIsCurrent(offer.getOfferPayload());
                 } catch (IllegalArgumentException e) {
                     errorMessage = e.getMessage() + " for offer " + request.offerId;
                     log.warn(errorMessage);

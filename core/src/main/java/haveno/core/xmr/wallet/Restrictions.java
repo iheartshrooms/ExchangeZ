@@ -18,6 +18,7 @@
 package haveno.core.xmr.wallet;
 
 import haveno.common.config.Config;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.HavenoUtils;
 import org.bitcoinj.core.Coin;
 
@@ -54,6 +55,7 @@ public class Restrictions {
     }
 
     public static BigInteger getMinTradeAmount() {
+        if (BtczOfferService.isBitcoinZ() && BtczOfferService.getMinTradeAmount() != null) return BtczOfferService.getMinTradeAmount(); // $1 at the current BTCZ price
         return MIN_TRADE_AMOUNT;
     }
 
