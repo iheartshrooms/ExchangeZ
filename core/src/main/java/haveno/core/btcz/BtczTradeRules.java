@@ -80,6 +80,10 @@ public final class BtczTradeRules {
     public static final BigDecimal MAX_TRADE_USD_BANK_AND_APPS = new BigDecimal("250");
     public static final BigDecimal MAX_TRADE_USD_NO_DEPOSIT = new BigDecimal("50"); // private crypto offers only
 
+    // share of the maximum allowed for buyers paying with chargeback risk (banks, apps) until
+    // their payment account has been signed for two months
+    public static final BigDecimal NEW_ACCOUNT_LIMIT_PCT = new BigDecimal("0.5");
+
     // community float fund, which receives 15% of trade fees and 97.5% of penalties
     public static final String FLOAT_FUND_ADDRESS_MAINNET = "t1HtWnuL5vgsapqDMsEbQ5wTbL4E8Cex2xD";
 

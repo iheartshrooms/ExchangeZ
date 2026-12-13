@@ -35,6 +35,7 @@ import haveno.common.util.Utilities;
 import haveno.core.account.sign.SignedWitness;
 import haveno.core.account.sign.SignedWitnessService;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -58,7 +59,9 @@ import haveno.network.p2p.BootstrapListener;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.storage.P2PDataStorage;
 import haveno.network.p2p.storage.persistence.AppendOnlyDataStoreService;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.security.PublicKey;
 import java.time.Clock;
 import java.util.Arrays;
@@ -444,6 +447,12 @@ public class AccountAgeWitnessService {
             return maxTradeLimit;
         }
 
+        // BitcoinZ buyers paying with chargeback risk get half the limit until their account is signed for two months
+        if (BtczOfferService.isBitcoinZ()) {
+            if (accountAgeCategory == AccountAge.TWO_MONTHS_OR_MORE) return maxTradeLimit;
+            return new BigDecimal(maxTradeLimit).multiply(BtczTradeRules.NEW_ACCOUNT_LIMIT_PCT).setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
+        }
+
         BigInteger limit = OfferRestrictions.TOLERATED_SMALL_TRADE_AMOUNT;
         var factor = signedBuyFactor(accountAgeCategory);
         if (factor > 0) {
@@ -515,12 +524,8 @@ public class AccountAgeWitnessService {
         if (paymentAccount == null)
             return 0;
 
-        // BitcoinZ trades use ExchangeZ's fixed dollar limits per payment method
-        if (BtczOfferService.isBitcoinZ()) {
-            return BtczOfferService.getMaxTradeAmount(paymentAccount.getPaymentMethod().getId(), buyerAsTakerWithoutDeposit).longValueExact();
-        }
-
         if (buyerAsTakerWithoutDeposit) {
+            if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMaxTradeAmount(paymentAccount.getPaymentMethod().getId(), true).longValueExact();
             TradeLimits tradeLimits = new TradeLimits();
             return tradeLimits.getMaxTradeLimitBuyerAsTakerWithoutDeposit().longValueExact();
         }
@@ -542,7 +547,6 @@ public class AccountAgeWitnessService {
     }
 
     public long getUnsignedTradeLimit(PaymentMethod paymentMethod, String currencyCode, OfferDirection direction) {
-        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMaxTradeAmount(paymentMethod.getId(), false).longValueExact();
         return getTradeLimit(paymentMethod.getMaxTradeLimit(currencyCode),
                 currencyCode,
                 null,
