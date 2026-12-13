@@ -19,6 +19,7 @@ package haveno.core.trade.protocol.tasks;
 
 import haveno.common.app.Version;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.Offer;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -56,7 +57,7 @@ public class TakerSendInitTradeRequestToMaker extends TradeTask {
             User user = processModel.getUser();
             P2PService p2PService = processModel.getP2PService();
             XmrWalletService walletService = model.getXmrWalletService();
-            String payoutAddress = walletService.getOrCreateAddressEntry(offer.getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString();
+            String payoutAddress = BtczOfferService.isBitcoinZ() ? getOrCreateBtczPayoutAddress() : walletService.getOrCreateAddressEntry(offer.getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString();
             String challenge = model.getChallenge();
 
             // taker signs offer using offer id as nonce to avoid challenge protocol

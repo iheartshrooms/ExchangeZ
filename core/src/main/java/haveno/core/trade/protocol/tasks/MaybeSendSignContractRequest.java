@@ -19,7 +19,10 @@ package haveno.core.trade.protocol.tasks;
 
 import haveno.common.app.Version;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.offer.OpenOffer;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.BuyerTrade;
 import haveno.core.trade.HavenoUtils;
@@ -68,7 +71,7 @@ public class MaybeSendSignContractRequest extends TradeTask {
             }
 
             // skip if deposit tx already created
-            if (trade.getSelf().getDepositTx() != null) {
+            if (BtczOfferService.isBitcoinZ() ? trade.getSelf().getDepositTxHash() != null : trade.getSelf().getDepositTx() != null) {
                 complete();
                 return;
             }
@@ -76,9 +79,13 @@ public class MaybeSendSignContractRequest extends TradeTask {
             // initialize progress steps
             trade.addInitProgressStep();
 
-            // create deposit tx and freeze inputs
+            // create deposit tx and freeze inputs, or on BitcoinZ sign a deposit spending the reserved outputs
             MoneroTxWallet depositTx = null;
-            synchronized (HavenoUtils.xmrWalletService.getWalletLock()) {
+            BtczDepositTx btczDepositTx = null;
+            if (BtczOfferService.isBitcoinZ()) {
+                if (!trade.isBuyerAsTakerWithoutDeposit()) btczDepositTx = createBtczDeposit();
+                trade.addInitProgressStep();
+            } else synchronized (HavenoUtils.xmrWalletService.getWalletLock()) {
 
                 // check for timeout
                 if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out while getting lock to create deposit tx, tradeId=" + trade.getShortId());
@@ -149,11 +156,18 @@ public class MaybeSendSignContractRequest extends TradeTask {
             }
 
             // update trade state
-            trade.getSelf().setPayoutAddressString(trade.getXmrWalletService().getOrCreateAddressEntry(trade.getOffer().getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString()); // TODO (woodser): allow custom payout address?
+            if (BtczOfferService.isBitcoinZ()) getOrCreateBtczPayoutAddress();
+            else trade.getSelf().setPayoutAddressString(trade.getXmrWalletService().getOrCreateAddressEntry(trade.getOffer().getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString()); // TODO (woodser): allow custom payout address?
             trade.getSelf().setPaymentAccountPayload(trade.getProcessModel().getPaymentAccountPayload(trade.getSelf().getPaymentAccountId()));
             trade.getSelf().setPaymentAccountPayloadHash(trade.getSelf().getPaymentAccountPayload().getHash());
             BigInteger securityDeposit = trade instanceof BuyerTrade ? trade.getBuyerSecurityDepositBeforeMiningFee() : trade.getSellerSecurityDepositBeforeMiningFee();
-            if (depositTx == null) {
+            if (btczDepositTx != null) {
+                trade.getSelf().setSecurityDeposit(securityDeposit); // the network fee is paid on top of the escrow
+                trade.getSelf().setDepositTxHash(btczDepositTx.getTxid());
+                trade.getSelf().setDepositTxFee(btczDepositTx.getFee());
+                trade.getSelf().setDepositTxHex(btczDepositTx.getHex());
+                trade.getSelf().setDepositTxKey(null);
+            } else if (depositTx == null) {
                 trade.getSelf().setSecurityDeposit(securityDeposit);
             } else {
                 trade.getSelf().setSecurityDeposit(securityDeposit.subtract(depositTx.getFee()));
@@ -166,8 +180,9 @@ public class MaybeSendSignContractRequest extends TradeTask {
 
             // maker signs deposit hash nonce to avoid challenge protocol
             byte[] sig = null;
+            String depositTxHash = trade.getSelf().getDepositTxHash();
             if (trade instanceof MakerTrade) {
-                sig = HavenoUtils.sign(processModel.getP2PService().getKeyRing(), depositTx.getHash());
+                sig = HavenoUtils.sign(processModel.getP2PService().getKeyRing(), depositTxHash);
             }
 
             // create request for peer and arbitrator to sign contract
@@ -179,7 +194,7 @@ public class MaybeSendSignContractRequest extends TradeTask {
                     trade.getProcessModel().getAccountId(),
                     trade.getSelf().getPaymentAccountPayload().getHash(),
                     trade.getSelf().getPayoutAddressString(),
-                    depositTx == null ? null : depositTx.getHash(),
+                    depositTxHash,
                     sig);
 
             // send request to trading peer
@@ -216,6 +231,14 @@ public class MaybeSendSignContractRequest extends TradeTask {
         } catch (Throwable t) {
           failed(t);
         }
+    }
+
+    private BtczDepositTx createBtczDeposit() {
+        if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out while creating deposit tx, tradeId=" + trade.getShortId());
+        trade.startProtocolTimeout();
+        Arbitrator arbitrator = processModel.getArbitratorRegistration(trade.getArbitrator().getNodeAddress());
+        return processModel.getBtczTradeService().createDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), trade instanceof BuyerTrade,
+                trade instanceof MakerTrade, BtczOfferService.toOutpoints(trade.getSelf().getReserveTxKeyImages()), processModel.getMultisigAddress(), arbitrator);
     }
 
     private void completeAux() {

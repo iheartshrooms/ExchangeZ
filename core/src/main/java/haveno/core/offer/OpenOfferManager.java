@@ -258,6 +258,11 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         this.btczConnectionService = btczConnectionService;
     }
 
+    // the BitcoinZ offer service, or null if this app does not run on BitcoinZ
+    public BtczOfferService getBtczOfferService() {
+        return btczOfferService;
+    }
+
     // whether this app's Monero or BitcoinZ node is connected
     private boolean isNodeConnected() {
         if (isMoneroNetwork()) return Boolean.TRUE.equals(xmrConnectionService.isConnected());
@@ -2373,17 +2378,17 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             return;
         }
 
-        // Don't allow trade start if Monero node is not fully synced
-        if (!xmrConnectionService.isSyncedWithinTolerance()) {
+        // Don't allow trade start if Monero or BitcoinZ node is not fully synced
+        if (isMoneroNetwork() ? !xmrConnectionService.isSyncedWithinTolerance() : !isNodeConnected()) {
             errorMessage = "We got a handleOfferAvailabilityRequest but our chain is not synced.";
             log.info(errorMessage);
             sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
             return;
         }
 
-        // Don't allow trade start if not connected to Monero node
-        if (!Boolean.TRUE.equals(xmrConnectionService.isConnected())) {
-            errorMessage = "We got a handleOfferAvailabilityRequest but we are not connected to a Monero node.";
+        // Don't allow trade start if not connected to Monero or BitcoinZ node
+        if (!isNodeConnected()) {
+            errorMessage = "We got a handleOfferAvailabilityRequest but we are not connected to a Monero or BitcoinZ node.";
             log.info(errorMessage);
             sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
             return;

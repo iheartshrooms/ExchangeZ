@@ -24,6 +24,7 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
 import haveno.core.offer.availability.tasks.ProcessOfferAvailabilityResponse;
@@ -134,6 +135,9 @@ public class OfferAvailabilityProtocol {
     }
 
     private String preparePayoutAddress() {
+
+        // a BitcoinZ taker picks its payout address when it reserves funds for the trade
+        if (BtczOfferService.isBitcoinZ()) return null;
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WALLET_PREPARATION_TIMEOUT);
         Exception lastError = null;
         while (!canceled && System.nanoTime() < deadline) {

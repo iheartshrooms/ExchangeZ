@@ -35,6 +35,17 @@ public abstract class TradeTask extends Task<Trade> {
         processModel = trade.getProcessModel();
     }
 
+    /**
+     * This trader's BitcoinZ payout address for the trade, created on first use. It also receives
+     * what the trader's reserve transaction returns.
+     */
+    protected String getOrCreateBtczPayoutAddress() {
+        if (trade.getSelf().getPayoutAddressString() == null) {
+            trade.getSelf().setPayoutAddressString(processModel.getBtczTradeService().getNewAddress());
+        }
+        return trade.getSelf().getPayoutAddressString();
+    }
+
     @Override
     protected void complete() {
         processModel.getTradeManager().requestPersistence();

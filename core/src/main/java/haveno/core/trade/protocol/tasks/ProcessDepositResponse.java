@@ -21,6 +21,7 @@ package haveno.core.trade.protocol.tasks;
 import java.math.BigInteger;
 
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.DepositResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -56,7 +57,11 @@ public class ProcessDepositResponse extends TradeTask {
 
           // publish deposit transaction for redundancy
           try {
-            model.getXmrWalletService().getMonerod().submitTxHex(trade.getSelf().getDepositTxHex());
+            if (BtczOfferService.isBitcoinZ()) {
+              if (trade.getSelf().getDepositTxHex() != null) processModel.getBtczTradeService().rebroadcastDeposit(trade.getSelf().getDepositTxHex());
+            } else {
+              model.getXmrWalletService().getMonerod().submitTxHex(trade.getSelf().getDepositTxHex());
+            }
           } catch (Exception e) {
             log.warn("Failed to redundantly publish deposit transaction for {} {}: {}", trade.getClass().getSimpleName(), trade.getShortId(), e.getMessage());
           }
@@ -65,12 +70,15 @@ public class ProcessDepositResponse extends TradeTask {
           trade.getBuyer().setSecurityDeposit(BigInteger.valueOf(message.getBuyerSecurityDeposit()));
           trade.getSeller().setSecurityDeposit(BigInteger.valueOf(message.getSellerSecurityDeposit()));
 
+          // the deposit spends the reserved outputs, so they no longer need locking
+          if (BtczOfferService.isBitcoinZ()) processModel.getBtczTradeService().releaseReservedFunds(trade.getId());
+
           // set success state
           trade.setStateIfValidTransitionTo(Trade.State.ARBITRATOR_PUBLISHED_DEPOSIT_TXS);
           processModel.getTradeManager().requestPersistence();
 
           // update balances
-          trade.getXmrWalletService().updateBalanceListeners();
+          if (!BtczOfferService.isBitcoinZ()) trade.getXmrWalletService().updateBalanceListeners();
           complete();
         } catch (Throwable t) {
           failed(t);

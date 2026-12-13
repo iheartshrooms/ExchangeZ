@@ -25,6 +25,7 @@ import haveno.common.crypto.Hash;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.crypto.ScryptUtil;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
@@ -68,7 +69,9 @@ public class ProcessSignContractRequest extends TradeTask {
 
           // validate peer's payout address
           String payoutAddress = request.getPayoutAddress();
-          if (payoutAddress == null || payoutAddress.isBlank() || !MoneroUtils.isValidAddress(payoutAddress, XmrWalletService.getMoneroNetworkType())) throw new IllegalArgumentException("Invalid payout address in sign contract request for trade " + trade.getId());
+          boolean isValidPayoutAddress = payoutAddress != null && !payoutAddress.isBlank() && (BtczOfferService.isBitcoinZ() ?
+              processModel.getBtczTradeService().isValidAddress(payoutAddress) : MoneroUtils.isValidAddress(payoutAddress, XmrWalletService.getMoneroNetworkType()));
+          if (!isValidPayoutAddress) throw new IllegalArgumentException("Invalid payout address in sign contract request for trade " + trade.getId());
 
           sender.setDepositTxHash(request.getDepositTxHash());
           sender.setAccountId(request.getAccountId());

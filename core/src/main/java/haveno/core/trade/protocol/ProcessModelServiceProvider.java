@@ -20,6 +20,7 @@ package haveno.core.trade.protocol;
 import com.google.inject.Inject;
 import haveno.common.crypto.KeyRing;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.filter.FilterManager;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
@@ -50,6 +51,7 @@ public class ProcessModelServiceProvider {
     private final MediatorManager mediatorManager;
     private final RefundAgentManager refundAgentManager;
     private final KeyRing keyRing;
+    private final BtczTradeService btczTradeService;
 
     @Inject
     public ProcessModelServiceProvider(OpenOfferManager openOfferManager,
@@ -65,7 +67,8 @@ public class ProcessModelServiceProvider {
                                        ArbitratorManager arbitratorManager,
                                        MediatorManager mediatorManager,
                                        RefundAgentManager refundAgentManager,
-                                       KeyRing keyRing) {
+                                       KeyRing keyRing,
+                                       BtczTradeService btczTradeService) {
         this.openOfferManager = openOfferManager;
         this.p2PService = p2PService;
         this.btcWalletService = btcWalletService;
@@ -80,5 +83,6 @@ public class ProcessModelServiceProvider {
         this.mediatorManager = mediatorManager;
         this.refundAgentManager = refundAgentManager;
         this.keyRing = keyRing;
+        this.btczTradeService = btczTradeService;
     }
 }
