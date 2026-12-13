@@ -20,6 +20,8 @@ package haveno.core.trade.protocol.tasks;
 import haveno.common.app.Version;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczMultisigAddress;
 import haveno.core.exceptions.TradePriceOutOfToleranceException;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.HavenoUtils;
@@ -38,6 +40,7 @@ import monero.wallet.model.MoneroMultisigInitResult;
 
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -97,7 +100,8 @@ public class ProcessInitMultisigRequest extends TradeTask {
           else if (request.getExchangedMultisigHex() != null && !sender.getExchangedMultisigHex().equals(request.getExchangedMultisigHex())) throw new RuntimeException("Message's exchanged multisig differs from previous messages: " + request.getExchangedMultisigHex() + " versus " + sender.getExchangedMultisigHex());
 
           boolean updateParticipants = false;
-          synchronized (trade.getWalletLock()) {
+          if (BtczOfferService.isBitcoinZ()) updateParticipants = processBtczEscrowKeys();
+          else synchronized (trade.getWalletLock()) {
             // prepare multisig if applicable
             if (trade.getSelf().getPreparedMultisigHex() == null) {
               log.info("Preparing multisig wallet for {} {}", trade.getClass().getSimpleName(), trade.getId());
@@ -218,6 +222,26 @@ public class ProcessInitMultisigRequest extends TradeTask {
       } catch (Throwable t) {
         failed(t);
       }
+    }
+
+    // BitcoinZ escrow is a 2-of-3 address of the three parties' public keys, shared as their "prepared multisig hex"
+    private boolean processBtczEscrowKeys() {
+      boolean updateParticipants = false;
+      if (trade.getSelf().getPreparedMultisigHex() == null) {
+        log.info("Sharing BitcoinZ escrow key for {} {}", trade.getClass().getSimpleName(), trade.getId());
+        trade.getSelf().setPreparedMultisigHex(processModel.getBtczTradeService().getNewEscrowKey());
+        trade.setStateIfValidTransitionTo(Trade.State.MULTISIG_PREPARED);
+        updateParticipants = true;
+      }
+      TradePeer[] peers = getMultisigPeers();
+      if (processModel.getMultisigAddress() == null && peers[0].getPreparedMultisigHex() != null && peers[1].getPreparedMultisigHex() != null) {
+        BtczMultisigAddress escrow = processModel.getBtczTradeService().addEscrow(List.of(trade.getSelf().getPreparedMultisigHex(),
+            peers[0].getPreparedMultisigHex(), peers[1].getPreparedMultisigHex()));
+        log.info("Set up BitcoinZ escrow {} for {} {}", escrow.getAddress(), trade.getClass().getSimpleName(), trade.getId());
+        processModel.setMultisigAddress(escrow.getAddress());
+        trade.setStateIfValidTransitionTo(Trade.State.MULTISIG_COMPLETED);
+      }
+      return updateParticipants;
     }
 
     private TradePeer[] getMultisigPeers() {

@@ -18,8 +18,11 @@
 package haveno.core.trade.protocol.tasks;
 
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.InitTradeRequest;
@@ -61,6 +64,12 @@ public class ArbitratorProcessReserveTx extends TradeTask {
 
             // process reserve tx unless from buyer as taker without deposit
             boolean isFromBuyerAsTakerWithoutDeposit = isFromBuyer && !isFromMaker && trade.hasBuyerAsTakerWithoutDeposit();
+            if (BtczOfferService.isBitcoinZ()) {
+                if (!isFromBuyerAsTakerWithoutDeposit) verifyBtczReserveTx(request, sender, isFromMaker, isFromBuyer);
+                processModel.getTradeManager().requestPersistence();
+                complete();
+                return;
+            }
             if (!isFromBuyerAsTakerWithoutDeposit) {
 
                 // process reserve tx with expected values
@@ -104,5 +113,26 @@ public class ArbitratorProcessReserveTx extends TradeTask {
         } catch (Throwable t) {
             failed(t);
         }
+    }
+
+    // the maker's reserve tx was checked for the offer, the taker's is checked for the trade amount
+    private void verifyBtczReserveTx(InitTradeRequest request, TradePeer sender, boolean isFromMaker, boolean isFromBuyer) {
+        Offer offer = trade.getOffer();
+        Arbitrator self = processModel.getUser().getRegisteredArbitrator();
+        BtczReserveTx reserveTx;
+        try {
+            if (isFromMaker) {
+                reserveTx = processModel.getOpenOfferManager().getBtczOfferService().verifyReserveTx(offer, self, request.getReserveTxHash(),
+                        request.getReserveTxHex(), offer.getOfferPayload().getReserveTxKeyImages(), request.getPayoutAddress());
+            } else {
+                reserveTx = processModel.getBtczTradeService().verifyTakerReserve(offer.getOfferPayload(), trade.getAmount(), isFromBuyer, self,
+                        request.getReserveTxHash(), request.getReserveTxHex(), request.getPayoutAddress());
+            }
+        } catch (RuntimeException e) {
+            throw new RuntimeException("Error processing reserve tx from " + (isFromMaker ? "maker " : "taker ") + processModel.getTempTradePeerNodeAddress() + ", offerId=" + offer.getId() + ": " + e.getMessage(), e);
+        }
+        sender.setReserveTxHash(reserveTx.getTxid());
+        sender.setReserveTxHex(reserveTx.getHex());
+        sender.setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs()));
     }
 }

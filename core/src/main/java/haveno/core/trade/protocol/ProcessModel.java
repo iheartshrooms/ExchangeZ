@@ -41,6 +41,7 @@ import haveno.common.proto.ProtoUtil;
 import haveno.common.proto.persistable.PersistablePayload;
 import haveno.common.taskrunner.Model;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.filter.FilterManager;
 import haveno.core.network.MessageState;
 import haveno.core.offer.Offer;
@@ -49,6 +50,7 @@ import haveno.core.offer.OpenOfferManager;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.proto.CoreProtoResolver;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.core.support.dispute.mediation.mediator.MediatorManager;
 import haveno.core.support.dispute.refund.refundagent.RefundAgentManager;
@@ -364,6 +366,21 @@ public class ProcessModel implements Model, PersistablePayload {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Delegates
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    public BtczTradeService getBtczTradeService() {
+        return provider.getBtczTradeService();
+    }
+
+    /**
+     * The registration of a trade's arbitrator, holding its BitcoinZ address: this node's own
+     * registration if it is that arbitrator.
+     */
+    public Arbitrator getArbitratorRegistration(NodeAddress arbitratorAddress) {
+        Arbitrator registered = getUser().getRegisteredArbitrator();
+        if (registered != null && registered.getNodeAddress().equals(arbitratorAddress)) return registered;
+        return getArbitratorManager().getDisputeAgentByNodeAddress(arbitratorAddress)
+                .orElseThrow(() -> new IllegalStateException("No registration found for arbitrator " + arbitratorAddress));
+    }
 
     public XmrWalletService getXmrWalletService() {
         return provider.getXmrWalletService();

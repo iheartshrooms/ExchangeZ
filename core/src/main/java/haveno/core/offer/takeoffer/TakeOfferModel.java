@@ -22,6 +22,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.inject.Inject;
 import haveno.common.taskrunner.Model;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
 import haveno.core.offer.Offer;
@@ -92,7 +93,7 @@ public class TakeOfferModel implements Model {
         this.clearModel();
         this.offer = offer;
         this.paymentAccount = paymentAccount;
-        this.addressEntry = xmrWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING);
+        this.addressEntry = BtczOfferService.isBitcoinZ() ? null : xmrWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING); // BitcoinZ trades are funded from the node's wallet
         validateModelInputs();
 
         this.useSavingsWallet = useSavingsWallet;
@@ -139,6 +140,9 @@ public class TakeOfferModel implements Model {
     }
 
     private void updateBalance() {
+
+        // the BitcoinZ wallet is checked when the taker reserves its funds
+        if (BtczOfferService.isBitcoinZ()) return;
         totalAvailableBalance = xmrWalletService.getAvailableBalance();
         if (totalToPay != null) availableBalance = totalToPay.min(totalAvailableBalance);
         missingCoin = offerUtil.getBalanceShortage(totalToPay, availableBalance);
@@ -164,7 +168,7 @@ public class TakeOfferModel implements Model {
         checkArgument(offer.getAmount().longValueExact() > 0, "offer amount must not be zero");
         checkNotNull(offer.getPrice(), "offer price must not be null");
         checkNotNull(paymentAccount, "payment account must not be null");
-        checkNotNull(addressEntry, "address entry must not be null");
+        if (!BtczOfferService.isBitcoinZ()) checkNotNull(addressEntry, "address entry must not be null");
     }
 
     private void clearModel() {

@@ -397,6 +397,15 @@ public class BtczOfferService {
     }
 
     /**
+     * Reserves funds under an id, for example a taker's funds for a trade: a signed reserve
+     * transaction, kept unsent, that pays the given penalty outputs and returns at least
+     * minReturnAmount to the return address.
+     */
+    public BtczReserveTx reserveFunds(String id, BigInteger minReturnAmount, Map<String, BigInteger> penaltyOutputs, String returnAddress) {
+        return reservedFundsService.reserve(id, minReturnAmount, penaltyOutputs, returnAddress);
+    }
+
+    /**
      * Releases the funds reserved for an offer, if any, so the wallet can spend them again.
      */
     public void release(String offerId) {
@@ -534,6 +543,15 @@ public class BtczOfferService {
         Set<String> spent = new HashSet<>();
         for (BtczOutpoint outpoint : walletService.getSpentOutputs(outpoints.keySet())) spent.add(outpoints.get(outpoint));
         return spent;
+    }
+
+    /**
+     * The outputs that reserved-output "key images" ("txid:vout") refer to.
+     */
+    public static List<BtczOutpoint> toOutpoints(Collection<String> keyImages) {
+        List<BtczOutpoint> outpoints = new ArrayList<>();
+        for (String keyImage : keyImages) outpoints.add(toOutpoint(keyImage));
+        return outpoints;
     }
 
     private static BtczOutpoint toOutpoint(String keyImage) {

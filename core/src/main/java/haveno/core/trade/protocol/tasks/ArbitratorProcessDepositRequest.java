@@ -22,7 +22,10 @@ import common.utils.JsonUtils;
 import haveno.common.app.Version;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.offer.Offer;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.DepositRequest;
@@ -126,7 +129,9 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
 
         // verify deposit tx
         boolean isFromBuyerAsTakerWithoutDeposit = isFromBuyer && isFromTaker && trade.hasBuyerAsTakerWithoutDeposit();
-        if (!isFromBuyerAsTakerWithoutDeposit) {
+        if (BtczOfferService.isBitcoinZ()) {
+            if (!isFromBuyerAsTakerWithoutDeposit) verifyBtczDeposit(request, sender, isFromBuyer, !isFromTaker, depositAddress);
+        } else if (!isFromBuyerAsTakerWithoutDeposit) {
             try {
                 MoneroTx verifiedTx = trade.getXmrWalletService().verifyDepositTx(
                         offer.getId(),
@@ -162,6 +167,11 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
         processModel.getTradeManager().requestPersistence();
 
         // relay deposit txs when both requests received
+        if (BtczOfferService.isBitcoinZ()) {
+            if (hasBothContractSignatures()) broadcastBtczDeposits();
+            else logWaiting();
+            return;
+        }
         MoneroDaemon monerod = trade.getXmrWalletService().getMonerod();
         if (hasBothContractSignatures()) {
 
@@ -213,9 +223,50 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
                 throw e;
             }
         } else {
-            if (processModel.getMaker().getDepositTxHex() == null) log.info("Arbitrator waiting for deposit request from maker for trade " + trade.getId());
-            if (processModel.getTaker().getDepositTxHex() == null && !trade.hasBuyerAsTakerWithoutDeposit()) log.info("Arbitrator waiting for deposit request from taker for trade " + trade.getId());
+            logWaiting();
         }
+    }
+
+    private void logWaiting() {
+        if (processModel.getMaker().getDepositTxHex() == null) log.info("Arbitrator waiting for deposit request from maker for trade " + trade.getId());
+        if (processModel.getTaker().getDepositTxHex() == null && !trade.hasBuyerAsTakerWithoutDeposit()) log.info("Arbitrator waiting for deposit request from taker for trade " + trade.getId());
+    }
+
+    // the deposit must spend exactly the outputs the trader reserved and pay exactly their escrow and trade fee
+    private void verifyBtczDeposit(DepositRequest request, TradePeer sender, boolean isFromBuyer, boolean isFromMaker, String escrowAddress) {
+        BtczDepositTx deposit;
+        try {
+            Arbitrator self = processModel.getUser().getRegisteredArbitrator();
+            deposit = processModel.getBtczTradeService().verifyDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), isFromBuyer, isFromMaker,
+                    BtczOfferService.toOutpoints(sender.getReserveTxKeyImages()), escrowAddress, self, request.getDepositTxHex());
+            if (!deposit.getTxid().equals(sender.getDepositTxHash())) throw new IllegalArgumentException("Deposit tx id " + deposit.getTxid() + " does not match the signed contract's " + sender.getDepositTxHash());
+        } catch (Exception e) {
+            throw new RuntimeException("Error processing deposit tx from " + (isFromMaker ? "maker " : "taker ") + sender.getNodeAddress() + ", offerId=" + trade.getOffer().getId() + ": " + e.getMessage(), e);
+        }
+        sender.setDepositTxFee(deposit.getFee());
+        sender.setDepositTxHex(request.getDepositTxHex());
+        sender.setDepositTxKey(null);
+    }
+
+    private void broadcastBtczDeposits() {
+        if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out before relaying deposit txs for " + trade.getClass().getSimpleName() + " " + trade.getShortId());
+        trade.addInitProgressStep();
+        List<String> hexes = new ArrayList<>();
+        hexes.add(processModel.getMaker().getDepositTxHex());
+        if (!trade.hasBuyerAsTakerWithoutDeposit()) hexes.add(processModel.getTaker().getDepositTxHex());
+        processModel.setDepositTxsRelayUncertain(true);
+        for (int i = 0; i < hexes.size(); i++) {
+            try {
+                processModel.getBtczTradeService().rebroadcastDeposit(hexes.get(i));
+            } catch (Exception e) {
+
+                // nothing reached the network if the first deposit failed
+                if (i == 0) processModel.setDepositTxsRelayUncertain(false);
+                throw new RuntimeException("Error broadcasting " + (i == 0 ? "maker" : "taker") + " deposit tx for trade " + trade.getId() + ": " + e.getMessage(), e);
+            }
+        }
+        log.info("Arbitrator published deposit txs for trade " + trade.getId());
+        trade.setStateIfValidTransitionTo(Trade.State.ARBITRATOR_PUBLISHED_DEPOSIT_TXS);
     }
 
     private boolean hasBothContractSignatures() {

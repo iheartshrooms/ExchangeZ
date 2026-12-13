@@ -47,6 +47,7 @@ import haveno.common.proto.ProtoUtil;
 import haveno.common.taskrunner.Model;
 import haveno.common.util.Utilities;
 import haveno.core.api.XmrConnectionListener;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
@@ -847,6 +848,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             return;
         }
 
+        // BitcoinZ trades keep their escrow in the node's wallet, so there is no trade wallet to open
+        if (BtczOfferService.isBitcoinZ()) {
+            isInitialized = true;
+            isFullyInitialized = true;
+            return;
+        }
+
         // open wallet or done if wallet does not exist
         if (!walletExists()) {
             MoneroTx payoutTx = getPayoutTx();
@@ -1346,13 +1354,19 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 this instanceof TakerTrade ? getTaker().getPaymentAccountPayload().getHash() : getTaker().getPaymentAccountPayloadHash(),
                 getMaker().getPubKeyRing(),
                 getTaker().getPubKeyRing(),
-                this instanceof MakerTrade ? xmrWalletService.getAddressEntry(getId(), XmrAddressEntry.Context.TRADE_PAYOUT).get().getAddressString() : getMaker().getPayoutAddressString(), // maker payout address
-                this instanceof TakerTrade ? xmrWalletService.getAddressEntry(getId(), XmrAddressEntry.Context.TRADE_PAYOUT).get().getAddressString() : getTaker().getPayoutAddressString(), // taker payout address
+                this instanceof MakerTrade ? getOwnPayoutAddress() : getMaker().getPayoutAddressString(), // maker payout address
+                this instanceof TakerTrade ? getOwnPayoutAddress() : getTaker().getPayoutAddressString(), // taker payout address
                 getMaker().getDepositTxHash(),
                 getTaker().getDepositTxHash()
         );
         if (contract.getBuyerPayoutAddressString().equals(contract.getSellerPayoutAddressString())) throw new IllegalArgumentException("Buyer and seller payout addresses must not be equal");
         return contract;
+    }
+
+    // a BitcoinZ trader's payout address is a node wallet address, kept with the trade
+    private String getOwnPayoutAddress() {
+        if (BtczOfferService.isBitcoinZ()) return checkNotNull(getSelf().getPayoutAddressString(), "BitcoinZ payout address not set");
+        return xmrWalletService.getAddressEntry(getId(), XmrAddressEntry.Context.TRADE_PAYOUT).get().getAddressString();
     }
 
     public void updateWallet() {
@@ -2481,7 +2495,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             // unreserve taker's key images
             if (this instanceof TakerTrade) {
                 ThreadUtils.submitToPool(() -> {
-                    xmrWalletService.thawOutputs(getSelf().getReserveTxKeyImages());
+                    if (BtczOfferService.isBitcoinZ()) processModel.getBtczTradeService().releaseReservedFunds(getId());
+                    else xmrWalletService.thawOutputs(getSelf().getReserveTxKeyImages());
                 });
             }
 
@@ -3279,6 +3294,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     public BigInteger getFrozenAmount() {
         BigInteger sum = BigInteger.ZERO;
+        if (BtczOfferService.isBitcoinZ()) return sum; // BitcoinZ reserves are locked in the node's wallet, not frozen in the Monero wallet
         if (getSelf().getReserveTxKeyImages() != null) {
             for (String keyImage : getSelf().getReserveTxKeyImages()) {
                 List<MoneroOutputWallet> outputs = xmrWalletService.getOutputs(new MoneroOutputQuery().setIsFrozen(true).setIsSpent(false).setKeyImage(new MoneroKeyImage(keyImage)));

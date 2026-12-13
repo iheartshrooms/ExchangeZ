@@ -18,7 +18,10 @@
 package haveno.core.trade.protocol.tasks;
 
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.offer.OfferDirection;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.TakerTrade;
 import haveno.core.trade.Trade;
@@ -45,6 +48,15 @@ public class TakerReserveTradeFunds extends TradeTask {
             // taker trade expected
             if (!(trade instanceof TakerTrade)) {
                 throw new RuntimeException("Expected taker trade but was " + trade.getClass().getSimpleName() + " " + trade.getShortId() + ". That should never happen.");
+            }
+
+            // BitcoinZ reserve tx pays its penalty to the float fund and the offer's arbitrator
+            if (BtczOfferService.isBitcoinZ()) {
+                if (!trade.isBuyerAsTakerWithoutDeposit()) reserveBtczFunds();
+                processModel.getTradeManager().requestPersistence();
+                trade.addInitProgressStep();
+                complete();
+                return;
             }
 
             // create reserve tx unless deposit not required from buyer as taker
@@ -121,6 +133,16 @@ public class TakerReserveTradeFunds extends TradeTask {
                 + t.getMessage());
             failed(t);
         }
+    }
+
+    private void reserveBtczFunds() {
+        Arbitrator arbitrator = processModel.getArbitratorRegistration(trade.getOffer().getOfferPayload().getArbitratorSigner());
+        BtczReserveTx reserveTx = processModel.getBtczTradeService().reserveTakerFunds(trade.getId(), trade.getOffer().getOfferPayload(),
+                trade.getAmount(), trade.isBuyer(), arbitrator, getOrCreateBtczPayoutAddress());
+        trade.getSelf().setReserveTxHash(reserveTx.getTxid());
+        trade.getSelf().setReserveTxHex(reserveTx.getHex());
+        trade.getSelf().setReserveTxKey(null);
+        trade.getSelf().setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs()));
     }
 
     private boolean isTimedOut() {

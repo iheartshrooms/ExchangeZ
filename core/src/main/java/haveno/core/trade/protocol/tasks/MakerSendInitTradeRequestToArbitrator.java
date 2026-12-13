@@ -21,6 +21,7 @@ import haveno.common.app.Version;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.availability.DisputeAgentSelection;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.Trade;
@@ -46,8 +47,10 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
         try {
             runInterceptHook();
 
-            // get random arbitrator
-            Arbitrator arbitrator = DisputeAgentSelection.getRandomArbitrator(processModel.getArbitratorManager());
+            // get random arbitrator, or on BitcoinZ the one that signed the offer, which the reserve txs pay
+            Arbitrator arbitrator = BtczOfferService.isBitcoinZ() ?
+                    processModel.getUser().getAcceptedArbitratorByAddress(trade.getOffer().getOfferPayload().getArbitratorSigner()) :
+                    DisputeAgentSelection.getRandomArbitrator(processModel.getArbitratorManager());
             if (arbitrator == null) {
                 failed("Could not get random arbitrator to send " + InitTradeRequest.class.getSimpleName() + " for offer " + trade.getId());
                 return;
@@ -98,6 +101,12 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
     private void tryAlternativeArbitrator(NodeAddress excludedArbitrator, Set<NodeAddress> excludedArbitrators, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         excludedArbitrators.add(excludedArbitrator);
 
+        // BitcoinZ reserve txs pay the offer's arbitrator, so no other arbitrator can start the trade
+        if (BtczOfferService.isBitcoinZ()) {
+            errorMessageHandler.handleErrorMessage("Cannot take offer because its arbitrator " + excludedArbitrator + " is unavailable");
+            return;
+        }
+
         // check if trade still exists
         if (!processModel.getTradeManager().hasOpenTrade(trade)) {
             errorMessageHandler.handleErrorMessage("Trade protocol no longer exists, tradeId=" + trade.getId());
@@ -111,6 +120,14 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
         }
         log.info("Using alternative arbitrator {}", altArbitrator.getNodeAddress());
         sendInitTradeRequests(altArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
+    }
+
+    // the maker's reserve tx was made for the offer and returns its funds to an address in the offer's reserve tx
+    private String getBtczReturnAddress() {
+        if (trade.getSelf().getPayoutAddressString() == null) {
+            trade.getSelf().setPayoutAddressString(processModel.getOpenOfferManager().getBtczOfferService().getReturnAddress(trade.getSelf().getReserveTxHex()));
+        }
+        return trade.getSelf().getPayoutAddressString();
     }
 
     private void sendInitTradeRequest(NodeAddress arbitratorNodeAddress, SendDirectMessageListener listener) {
@@ -151,7 +168,7 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
                 trade.getSelf().getReserveTxHash(),
                 trade.getSelf().getReserveTxHex(),
                 trade.getSelf().getReserveTxKey(),
-                model.getXmrWalletService().getOrCreateAddressEntry(trade.getOffer().getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString(),
+                BtczOfferService.isBitcoinZ() ? getBtczReturnAddress() : model.getXmrWalletService().getOrCreateAddressEntry(trade.getOffer().getId(), XmrAddressEntry.Context.TRADE_PAYOUT).getAddressString(),
                 trade.getChallenge());
 
         // send request to arbitrator

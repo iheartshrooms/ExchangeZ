@@ -21,6 +21,7 @@ import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.btcz.model.BtczMultisigAddress;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczPrevOutput;
+import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.btcz.model.BtczUnspentOutput;
 import haveno.core.btcz.wallet.BtczWalletService;
@@ -111,7 +112,90 @@ public class BtczTradeService {
         return outputs;
     }
 
+    // ------------------------------- taker's reserve -------------------------------
+
+    /**
+     * The penalty paid from a trader's security deposit if they back out before the trade starts.
+     */
+    public static BigInteger getTradePenalty(OfferPayload offer, BigInteger tradeAmount, boolean isBuyer) {
+        return BtczTradeRules.getPenalty(BtczOfferService.getSecurityDeposit(offer, tradeAmount, isBuyer));
+    }
+
+    /**
+     * The least a taker's reserve transaction must return to them: their escrow amount and
+     * trade fee, less the penalty the reserve transaction pays out instead.
+     */
+    public static BigInteger getTakerMinReturnAmount(OfferPayload offer, BigInteger tradeAmount, boolean isBuyer) {
+        return getEscrowAmount(offer, tradeAmount, isBuyer).add(getTradeFee(offer, tradeAmount, false)).subtract(getTradePenalty(offer, tradeAmount, isBuyer));
+    }
+
+    /**
+     * Reserves a taker's funds for a trade, with the penalty going to the float fund and the
+     * offer's arbitrator, and the rest returning to the given address of this wallet.
+     */
+    public BtczReserveTx reserveTakerFunds(String tradeId, OfferPayload offer, BigInteger tradeAmount, boolean isBuyer, Arbitrator arbitrator, String returnAddress) {
+        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, isBuyer, arbitrator);
+
+        // a reservation left by an earlier attempt to take this offer is stale, since that attempt has ended
+        offerService.release(tradeId);
+        return offerService.reserveFunds(tradeId, getTakerMinReturnAmount(offer, tradeAmount, isBuyer), penaltyOutputs, returnAddress);
+    }
+
+    /**
+     * Frees the outputs a trader reserved for the trade, once its deposit spends them or the trade
+     * fails before the deposit is published.
+     */
+    public void releaseReservedFunds(String tradeId) {
+        offerService.release(tradeId);
+    }
+
+    /**
+     * Checks a taker's reserve transaction, as the arbitrator does before starting the trade.
+     *
+     * @param arbitrator this node's arbitrator registration
+     * @throws IllegalArgumentException describing the first problem found
+     */
+    public BtczReserveTx verifyTakerReserve(OfferPayload offer,
+                                            BigInteger tradeAmount,
+                                            boolean isBuyer,
+                                            Arbitrator arbitrator,
+                                            String reserveTxHash,
+                                            String reserveTxHex,
+                                            String returnAddress) {
+        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, isBuyer, arbitrator);
+        BtczReserveTx reserveTx = walletService.verifyReserveTransaction(reserveTxHex, penaltyOutputs, returnAddress,
+                getTakerMinReturnAmount(offer, tradeAmount, isBuyer), BtczOfferService.MIN_RESERVE_CONFIRMATIONS);
+        if (!reserveTx.getTxid().equalsIgnoreCase(reserveTxHash)) {
+            throw new IllegalArgumentException("Reserve tx id " + reserveTx.getTxid() + " does not match the claimed id " + reserveTxHash);
+        }
+        return reserveTx;
+    }
+
+    private Map<String, BigInteger> getPenaltyOutputs(OfferPayload offer, BigInteger tradeAmount, boolean isBuyer, Arbitrator arbitrator) {
+        String arbitratorAddress = BtczOfferService.getArbitratorPayoutAddress(arbitrator);
+        if (arbitratorAddress == null) throw new IllegalArgumentException("Arbitrator " + arbitrator.getNodeAddress() + " has no BitcoinZ address");
+        return offerService.getPenaltyOutputs(getTradePenalty(offer, tradeAmount, isBuyer), arbitratorAddress);
+    }
+
     // ------------------------------- escrow -------------------------------
+
+    /**
+     * A new public key of this wallet, this party's key in a trade's escrow.
+     */
+    public String getNewEscrowKey() {
+        return walletService.getNewPublicKey();
+    }
+
+    /**
+     * A new address of this wallet, for a trade's payout and the change of its deposit.
+     */
+    public String getNewAddress() {
+        return walletService.getNewAddress();
+    }
+
+    public boolean isValidAddress(String address) {
+        return walletService.isValidAddress(address);
+    }
 
     /**
      * Sets up a trade's 2-of-3 escrow from the public keys of buyer, seller and arbitrator, in
@@ -173,6 +257,13 @@ public class BtczTradeService {
             txids.add(deposit.getTxid());
         }
         return txids;
+    }
+
+    /**
+     * Broadcasts this trader's own deposit again, in case the arbitrator's broadcast did not reach the network.
+     */
+    public void rebroadcastDeposit(String depositTxHex) {
+        walletService.sendRawTransaction(depositTxHex);
     }
 
     // ------------------------------- payout -------------------------------

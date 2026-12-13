@@ -20,6 +20,7 @@ package haveno.core.trade.protocol.tasks;
 
 import haveno.common.app.Version;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.InitMultisigRequest;
@@ -121,15 +122,22 @@ public class ArbitratorSendInitTradeOrMultisigRequests extends TradeTask {
         if (processModel.getMaker().getReserveTxHash() == null) throw new RuntimeException("Arbitrator does not have maker's reserve tx after initializing trade");
         if (processModel.getTaker().getReserveTxHash() == null && !trade.hasBuyerAsTakerWithoutDeposit()) throw new RuntimeException("Arbitrator does not have taker's reserve tx after initializing trade");
 
-        // create and prepare multisig wallet under the wallet lock so a password change cannot reopen it in between
+        // create and prepare multisig wallet under the wallet lock so a password change cannot reopen it in between,
+        // or on BitcoinZ share this arbitrator's public key for the 2-of-3 escrow
         String preparedHex;
-        synchronized (trade.getWalletLock()) {
-            preparedHex = trade.createWallet().prepareMultisig();
+        if (BtczOfferService.isBitcoinZ()) {
+            preparedHex = processModel.getBtczTradeService().getNewEscrowKey();
             trade.getSelf().setPreparedMultisigHex(preparedHex);
+        } else {
+            synchronized (trade.getWalletLock()) {
+                preparedHex = trade.createWallet().prepareMultisig();
+                trade.getSelf().setPreparedMultisigHex(preparedHex);
+            }
         }
 
-        // set trade fee address
-        String address = HavenoUtils.ARBITRATOR_ASSIGNS_TRADE_FEE_ADDRESS ? trade.getXmrWalletService().getBaseAddressEntry().getAddressString() : HavenoUtils.getGlobalTradeFeeAddress();
+        // set trade fee address (on BitcoinZ the arbitrator's address, which receives 85% of the trade fees)
+        String address = BtczOfferService.isBitcoinZ() ? BtczOfferService.getArbitratorPayoutAddress(processModel.getUser().getRegisteredArbitrator()) :
+                HavenoUtils.ARBITRATOR_ASSIGNS_TRADE_FEE_ADDRESS ? trade.getXmrWalletService().getBaseAddressEntry().getAddressString() : HavenoUtils.getGlobalTradeFeeAddress();
         if (trade.getProcessModel().getTradeFeeAddress() == null) {
             trade.getProcessModel().setTradeFeeAddress(address);
         }
