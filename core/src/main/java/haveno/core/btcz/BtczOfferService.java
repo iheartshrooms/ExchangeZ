@@ -350,7 +350,18 @@ public class BtczOfferService {
      * too small to send (dust) is added to the other share instead.
      */
     public Map<String, BigInteger> getPenaltyOutputs(BigInteger penalty, String arbitratorAddress) {
-        Shares shares = BtczTradeRules.splitPenalty(penalty);
+        return toOutputs(BtczTradeRules.splitPenalty(penalty), arbitratorAddress);
+    }
+
+    /**
+     * Where a trade fee goes: 85% to the arbitrator and the rest to the float fund. A share
+     * too small to send (dust) is added to the other share instead.
+     */
+    public Map<String, BigInteger> getTradeFeeOutputs(BigInteger tradeFee, String arbitratorAddress) {
+        return toOutputs(BtczTradeRules.splitTradeFee(tradeFee), arbitratorAddress);
+    }
+
+    private Map<String, BigInteger> toOutputs(Shares shares, String arbitratorAddress) {
         BigInteger arbitratorShare = shares.getArbitrator();
         BigInteger floatFundShare = shares.getFloatFund();
         if (BtczFees.isDust(arbitratorShare)) {
