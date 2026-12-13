@@ -60,6 +60,10 @@ public class BtczConnectionService {
     /**
      * Returns true if an RPC password is set, i.e. the user has set up a BitcoinZ node.
      */
+    public Duration getPollInterval() {
+        return pollInterval;
+    }
+
     public boolean isConfigured() {
         return !rpcConfig.getPassword().isEmpty();
     }

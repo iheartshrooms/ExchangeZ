@@ -46,7 +46,6 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrKeyImageListener;
-import haveno.core.btcz.BtczOfferService;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Res;
 import haveno.core.provider.price.PriceFeedService;
@@ -378,9 +377,7 @@ public class OfferBookService {
     }
 
     private void announceOfferAdded(Offer offer) {
-
-        // BitcoinZ offers list reserved outputs rather than Monero key images
-        if (!BtczOfferService.isBitcoinZ()) xmrConnectionService.getKeyImagePoller().addKeyImages(offer.getOfferPayload().getReserveTxKeyImages(), OfferBookService.class.getSimpleName());
+        xmrConnectionService.getKeyImagePoller().addKeyImages(offer.getOfferPayload().getReserveTxKeyImages(), OfferBookService.class.getSimpleName());
         updateReservedFundsSpentStatus(offer);
         synchronized (offerBookChangedListeners) {
             offerBookChangedListeners.forEach(listener -> listener.onAdded(offer));

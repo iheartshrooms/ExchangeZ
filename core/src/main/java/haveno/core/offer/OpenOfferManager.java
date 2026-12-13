@@ -264,7 +264,6 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         return btczConnectionService.getStatus().getState() == BtczNodeStatus.State.SYNCED;
     }
 
-    // BitcoinZ offers list their reserved outputs as "key images", which the Monero poller cannot check
     private boolean isMoneroNetwork() {
         return !BtczOfferService.isBitcoinZ();
     }
@@ -475,7 +474,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         maybeUpdatePersistedOffers();
 
         // listen for spent key images to close open and signed offers
-        if (isMoneroNetwork()) xmrConnectionService.getKeyImagePoller().addListener(new XmrKeyImageListener() {
+        xmrConnectionService.getKeyImagePoller().addListener(new XmrKeyImageListener() {
             @Override
             public void onSpentStatusChanged(Map<String, MoneroKeyImageSpentStatus> spentStatuses) {
                 for (Entry<String, MoneroKeyImageSpentStatus> entry : spentStatuses.entrySet()) {
@@ -535,18 +534,18 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                             log.warn("Error processing offers on new BitcoinZ block {}: {}", newHeight, errorMessage);
                         });
                     });
-                    return;
-                }
-                xmrWalletService.addWalletListener(new MoneroWalletListener() {
-                    @Override
-                    public void onNewBlock(long height) {
+                } else {
+                    xmrWalletService.addWalletListener(new MoneroWalletListener() {
+                        @Override
+                        public void onNewBlock(long height) {
 
-                        // process each offer on new block a few times, then retry periodically
-                        processOffers(true, (transaction) -> {}, (errorMessage) -> {
-                            log.warn("Error processing offers on new block {}: {}", height, errorMessage);
-                        });
-                    }
-                });
+                            // process each offer on new block a few times, then retry periodically
+                            processOffers(true, (transaction) -> {}, (errorMessage) -> {
+                                log.warn("Error processing offers on new block {}: {}", height, errorMessage);
+                            });
+                        }
+                    });
+                }
 
                 // poll spent status of open offer key images
                 synchronized (openOffers.getList()) {
@@ -1339,7 +1338,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // add new signed offer
             signedOffers.add(signedOffer);
-            if (isMoneroNetwork()) xmrConnectionService.getKeyImagePoller().addKeyImages(signedOffer.getReserveTxKeyImages(), SIGNED_OFFER_KEY_IMAGE_GROUP_ID);
+            xmrConnectionService.getKeyImagePoller().addKeyImages(signedOffer.getReserveTxKeyImages(), SIGNED_OFFER_KEY_IMAGE_GROUP_ID);
         }
     }
 
