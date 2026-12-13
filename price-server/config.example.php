@@ -15,14 +15,14 @@ return [
     // inside both free plans. Use 600 if two copies share one key.
     'update_interval_seconds' => 300,
 
-    // The two sites' US dollar prices are averaged only when they are at most this far apart (0.30 = 30%).
-    // BTCZ trades thinly and the two sites use different sources, so they often differ by 10-25%.
-    // When they disagree by more, no new price is published.
-    'max_disagreement' => 0.30,
+    // The two sites' US dollar prices are averaged only when they are at most this far apart (1.0 = 100%, so
+    // one may be up to twice the other). BTCZ trades thinly and the two sites use different sources, so they
+    // often differ a lot. When they disagree by more, no new price is published.
+    'max_disagreement' => 1.0,
 
     // A price older than this is no longer published, so the app pauses market-price offers
-    // instead of using a stale price. 3600 = 1 hour.
-    'max_price_age_seconds' => 3600,
+    // instead of using a stale price. 86400 = 24 hours.
+    'max_price_age_seconds' => 86400,
 
     // Where the price sites are. Only change these for testing.
     'coingecko_url' => 'https://api.coingecko.com/api/v3/coins/bitcoinz?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false',
