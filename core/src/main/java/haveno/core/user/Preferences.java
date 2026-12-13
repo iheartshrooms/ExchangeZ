@@ -84,9 +84,9 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
     private static final ArrayList<BlockChainExplorer> XMR_MAIN_NET_EXPLORERS = new ArrayList<>(Arrays.asList(
             new BlockChainExplorer("xmrchain.net", "https://xmrchain.net/tx/")
     ));
-    // TODO: a BitcoinZ block explorer; until one is chosen, transaction links open nothing
+    // BitcoinZ mainnet explorer; it has no testnet or regtest transactions
     private static final ArrayList<BlockChainExplorer> BTCZ_EXPLORERS = new ArrayList<>(Arrays.asList(
-            new BlockChainExplorer("BitcoinZ explorer (not set yet)", "")
+            new BlockChainExplorer("explorer.getbtcz.com", "https://explorer.getbtcz.com/#/tx/")
     ));
     private static final ArrayList<BlockChainExplorer> XMR_STAGE_NET_EXPLORERS = new ArrayList<>(Arrays.asList(
             new BlockChainExplorer("stagenet.xmrchain.net", "https://stagenet.xmrchain.net/tx/")
