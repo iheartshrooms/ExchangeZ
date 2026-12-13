@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 
 import haveno.core.trade.HavenoUtils;
 
@@ -43,6 +44,7 @@ import haveno.core.trade.HavenoUtils;
 public class XmrKeyImagePoller {
 
     private MoneroDaemonRpc monerod;
+    private Function<List<String>, List<MoneroKeyImageSpentStatus>> spentStatusFetcher; // replaces monerod, e.g. to watch BitcoinZ outputs
     private long refreshPeriodMs;
     private Object lock = new Object();
     private Map<String, Set<String>> keyImageGroups = new HashMap<String, Set<String>>();
@@ -114,6 +116,16 @@ public class XmrKeyImagePoller {
      */
     public MoneroDaemonRpc getMonerod() {
         return monerod;
+    }
+
+    /**
+     * Fetch spent statuses with the given function instead of monerod. BitcoinZ networks use
+     * it to watch the outputs offers reserve, which they list in place of key images.
+     *
+     * @param spentStatusFetcher - returns the spent status of each key image, in the same order
+     */
+    public void setSpentStatusFetcher(Function<List<String>, List<MoneroKeyImageSpentStatus>> spentStatusFetcher) {
+        this.spentStatusFetcher = spentStatusFetcher;
     }
 
     /**
@@ -254,7 +266,7 @@ public class XmrKeyImagePoller {
         }
 
         // skip if monerod is null
-        if (monerod == null) {
+        if (monerod == null && spentStatusFetcher == null) {
             log.warn("Cannot poll key images because monerod is null");
             return;
         }
@@ -265,12 +277,13 @@ public class XmrKeyImagePoller {
         try {
 
             // update connection timeout
-            if (monerod.getRpcConnection() != null) {
+            if (spentStatusFetcher == null && monerod.getRpcConnection() != null) {
                 monerod.getRpcConnection().setTimeout(XmrConnectionService.getTimeoutMs(monerod.getRpcConnection()));
             }
 
             // query key images
             if (keyImages.isEmpty()) spentStatuses = new ArrayList<MoneroKeyImageSpentStatus>();
+            else if (spentStatusFetcher != null) spentStatuses = spentStatusFetcher.apply(keyImages);
             else {
                 ReentrantLock daemonLock = HavenoUtils.acquireDaemonLock();
                 try {

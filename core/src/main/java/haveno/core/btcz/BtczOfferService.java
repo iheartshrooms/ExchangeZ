@@ -359,6 +359,24 @@ public class BtczOfferService {
         return keyImages;
     }
 
+    /**
+     * Which of the given reserved outputs ("txid:vout", see toKeyImages()) are spent, counting
+     * spends waiting in the mempool, or do not exist.
+     */
+    public Set<String> getSpentKeyImages(Collection<String> keyImages) {
+        Map<BtczOutpoint, String> outpoints = new LinkedHashMap<>();
+        for (String keyImage : keyImages) outpoints.put(toOutpoint(keyImage), keyImage);
+        Set<String> spent = new HashSet<>();
+        for (BtczOutpoint outpoint : walletService.getSpentOutputs(outpoints.keySet())) spent.add(outpoints.get(outpoint));
+        return spent;
+    }
+
+    private static BtczOutpoint toOutpoint(String keyImage) {
+        int colon = keyImage.lastIndexOf(':');
+        if (colon <= 0) throw new IllegalArgumentException("Not a reserved output: " + keyImage);
+        return new BtczOutpoint(keyImage.substring(0, colon), Integer.parseInt(keyImage.substring(colon + 1)));
+    }
+
     private static Set<String> toKeyImageSet(Collection<String> keyImages) {
         Set<String> set = new HashSet<>();
         for (String keyImage : keyImages) set.add(keyImage.toLowerCase());

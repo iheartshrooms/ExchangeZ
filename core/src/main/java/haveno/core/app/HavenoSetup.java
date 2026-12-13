@@ -58,9 +58,12 @@ import haveno.core.api.CoreContext;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrConnectionService.XmrConnectionFallbackType;
+import haveno.core.api.XmrKeyImagePoller;
 import haveno.core.api.XmrLocalNode;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczReservedFundsService;
+import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.locale.Res;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.payment.AmazonGiftCardAccount;
@@ -95,6 +98,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Scanner;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -110,6 +114,7 @@ import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import monero.daemon.model.MoneroKeyImageSpentStatus;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.monadic.MonadicBinding;
 
@@ -127,6 +132,7 @@ public class HavenoSetup {
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
     private final BtczReservedFundsService btczReservedFundsService;
+    private final BtczOfferService btczOfferService;
     @Getter
     private final XmrWalletService xmrWalletService;
     private final P2PService p2PService;
@@ -232,6 +238,7 @@ public class HavenoSetup {
                        XmrWalletService xmrWalletService,
                        BtczConnectionService btczConnectionService,
                        BtczReservedFundsService btczReservedFundsService,
+                       BtczOfferService btczOfferService,
                        P2PService p2PService,
                        PrivateNotificationManager privateNotificationManager,
                        SignedWitnessStorageService signedWitnessStorageService,
@@ -259,6 +266,7 @@ public class HavenoSetup {
         this.xmrWalletService = xmrWalletService;
         this.btczConnectionService = btczConnectionService;
         this.btczReservedFundsService = btczReservedFundsService;
+        this.btczOfferService = btczOfferService;
         this.p2PService = p2PService;
         this.privateNotificationManager = privateNotificationManager;
         this.signedWitnessStorageService = signedWitnessStorageService;
@@ -342,7 +350,24 @@ public class HavenoSetup {
         maybeInstallDependencies();
         btczConnectionService.start();
         btczReservedFundsService.start();
+        if (BtczOfferService.isBitcoinZ()) watchBtczReservedOutputs();
         startP2pNetworkAndWallet(this::step4);
+    }
+
+    // offers on BitcoinZ networks list their reserved outputs where Monero offers list key images,
+    // so the key image poller checks them with the BitcoinZ node to drop offers whose funds are spent
+    private void watchBtczReservedOutputs() {
+        XmrKeyImagePoller poller = xmrConnectionService.getKeyImagePoller();
+        poller.setSpentStatusFetcher(keyImages -> {
+            if (btczConnectionService.getStatus().getState() != BtczNodeStatus.State.SYNCED) {
+                throw new IllegalStateException("BitcoinZ node is not synced");
+            }
+            Set<String> spent = btczOfferService.getSpentKeyImages(keyImages);
+            List<MoneroKeyImageSpentStatus> statuses = new ArrayList<>();
+            for (String keyImage : keyImages) statuses.add(spent.contains(keyImage) ? MoneroKeyImageSpentStatus.CONFIRMED : MoneroKeyImageSpentStatus.NOT_SPENT);
+            return statuses;
+        });
+        poller.setRefreshPeriodMs(btczConnectionService.getPollInterval().toMillis());
     }
 
     private void step4() {
