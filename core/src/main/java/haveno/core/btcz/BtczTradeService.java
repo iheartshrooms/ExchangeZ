@@ -17,6 +17,8 @@
 
 package haveno.core.btcz;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.btcz.model.BtczMultisigAddress;
 import haveno.core.btcz.model.BtczOutpoint;
@@ -24,6 +26,7 @@ import haveno.core.btcz.model.BtczPrevOutput;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.btcz.model.BtczUnspentOutput;
+import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.offer.OfferPayload;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
@@ -33,6 +36,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -300,6 +304,135 @@ public class BtczTradeService {
         List<BtczPrevOutput> prevOutputs = toPrevOutputs(escrowOutputs);
         walletService.checkPayoutTransaction(payoutTxHex, prevOutputs, expectedOutputs, networkFee);
         return walletService.signRawTransaction(payoutTxHex, prevOutputs);
+    }
+
+    // ------------------------------- trade progress -------------------------------
+
+    /**
+     * The confirmations of a deposit or payout, as this node sees it: 0 if waiting in the
+     * mempool, -1 if the node does not know it (not yet received, or dropped by a reorg).
+     */
+    public long getConfirmations(String txid) {
+        return walletService.getConfirmations(txid);
+    }
+
+    /**
+     * Broadcasts a signed deposit or payout again, e.g. after a reorg dropped it. A transaction
+     * already in the chain counts as broadcast.
+     *
+     * @return the transaction id
+     */
+    public String broadcast(String txHex) {
+        String txid = getTxid(txHex);
+        try {
+            walletService.sendRawTransaction(txHex);
+        } catch (BtczRpcException e) {
+            if (!Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_VERIFY_ALREADY_IN_CHAIN)) throw e;
+        }
+        return txid;
+    }
+
+    /**
+     * The id of a raw transaction.
+     */
+    public String getTxid(String txHex) {
+        return walletService.decodeRawTransaction(txHex).get("txid").getAsString();
+    }
+
+    /**
+     * The fewest confirmations among a trade's deposits, or -1 if the node does not know one of them.
+     */
+    public long getDepositConfirmations(Collection<String> depositTxids) {
+        long confirmations = Long.MAX_VALUE;
+        for (String txid : depositTxids) confirmations = Math.min(confirmations, walletService.getConfirmations(txid));
+        return confirmations;
+    }
+
+    /**
+     * The time of the block in which all of a trade's deposits reached the given number of
+     * confirmations, or null if they have not reached it yet.
+     */
+    public Long getDepositsConfirmedTime(Collection<String> depositTxids, int confirmations) {
+        long fewest = getDepositConfirmations(depositTxids);
+        if (fewest < confirmations) return null;
+        long height = walletService.getHeight() - fewest + confirmations;
+        return walletService.getBlockTime(height);
+    }
+
+    /**
+     * Throws if this app cannot reach its BitcoinZ node.
+     */
+    public void checkNode() {
+        walletService.getHeight();
+    }
+
+    // ------------------------------- payout from the deposits -------------------------------
+
+    /**
+     * The escrow outputs of a trade's deposits, read from this node's own wallet, which watches
+     * the escrow address. Unlike getEscrowOutputs(), they are still found once the payout spends them.
+     *
+     * @param minConfirmations the confirmations each deposit needs
+     * @throws IllegalStateException if a deposit is unknown, has too few confirmations or pays nothing to the escrow
+     */
+    public List<BtczPrevOutput> getDepositEscrowOutputs(Collection<String> depositTxids, String escrowAddress, int minConfirmations) {
+        List<BtczPrevOutput> outputs = new ArrayList<>();
+        for (String txid : depositTxids) {
+            long confirmations = walletService.getConfirmations(txid);
+            if (confirmations < minConfirmations) {
+                throw new IllegalStateException("Deposit " + txid + " has " + confirmations + " confirmations but needs " + minConfirmations);
+            }
+            JsonObject tx = walletService.decodeRawTransaction(walletService.getTransactionHex(txid));
+            int found = 0;
+            for (JsonElement element : tx.getAsJsonArray("vout")) {
+                JsonObject out = element.getAsJsonObject();
+                JsonObject script = out.getAsJsonObject("scriptPubKey");
+                if (!script.has("addresses") || script.getAsJsonArray("addresses").size() != 1) continue;
+                if (!escrowAddress.equals(script.getAsJsonArray("addresses").get(0).getAsString())) continue;
+                outputs.add(new BtczPrevOutput(txid, out.get("n").getAsInt(), script.get("hex").getAsString(), null, BtczAmounts.fromJson(out.get("value"))));
+                found++;
+            }
+            if (found == 0) throw new IllegalStateException("Deposit " + txid + " pays nothing to escrow " + escrowAddress);
+        }
+        return outputs;
+    }
+
+    /**
+     * Builds a payout spending the trade's deposits and signs it with this wallet's escrow key,
+     * as the buyer does when marking the payment sent. It needs one more signature.
+     */
+    public BtczSignResult createAndSignPayout(Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> outputs, BigInteger networkFee) {
+        List<BtczPrevOutput> escrowOutputs = getDepositEscrowOutputs(depositTxids, escrowAddress, 1);
+        BtczFees.checkFee(networkFee);
+        List<BtczOutpoint> inputs = new ArrayList<>();
+        for (BtczPrevOutput output : escrowOutputs) inputs.add(new BtczOutpoint(output.getTxid(), output.getVout()));
+        String unsigned = walletService.createRawTransaction(inputs, outputs, 0, 0L);
+        walletService.checkPayoutTransaction(unsigned, escrowOutputs, outputs, networkFee);
+        BtczSignResult signed = walletService.signRawTransaction(unsigned, escrowOutputs);
+        if (signed.getHex().equals(unsigned)) throw new IllegalStateException("Could not sign the payout: " + signed.getErrors());
+        return signed;
+    }
+
+    /**
+     * Checks a payout another party signed against this node's own view of the deposits, and
+     * adds this wallet's signature, as the seller does when confirming the payment received.
+     *
+     * @throws IllegalArgumentException if the payout differs from the expected one
+     */
+    public BtczSignResult checkAndSignPayout(String payoutTxHex, Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> expectedOutputs, BigInteger networkFee) {
+        List<BtczPrevOutput> escrowOutputs = getDepositEscrowOutputs(depositTxids, escrowAddress, 1);
+        walletService.checkPayoutTransaction(payoutTxHex, escrowOutputs, expectedOutputs, networkFee);
+        return walletService.signRawTransaction(payoutTxHex, escrowOutputs);
+    }
+
+    /**
+     * Checks a payout without signing it, as the buyer and arbitrator do with the seller's
+     * fully signed payout. The network checks the signatures when it is broadcast.
+     *
+     * @throws IllegalArgumentException if the payout differs from the expected one
+     */
+    public void checkPayout(String payoutTxHex, Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> expectedOutputs, BigInteger networkFee) {
+        walletService.checkPayoutTransaction(payoutTxHex, getDepositEscrowOutputs(depositTxids, escrowAddress, 1), expectedOutputs, networkFee);
     }
 
     private static List<BtczPrevOutput> toPrevOutputs(List<BtczUnspentOutput> outputs) {

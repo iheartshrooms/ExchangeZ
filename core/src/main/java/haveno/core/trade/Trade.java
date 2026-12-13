@@ -47,7 +47,10 @@ import haveno.common.proto.ProtoUtil;
 import haveno.common.taskrunner.Model;
 import haveno.common.util.Utilities;
 import haveno.core.api.XmrConnectionListener;
+import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
+import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
@@ -142,6 +145,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -169,6 +173,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private static final boolean TRUST_DAEMON = true; // rescanning spent outputs requires a trusted daemon and only discloses the trade's deposit key images
     private static final long DELETE_AFTER_MS = TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS * 1000L;
     private static final int NUM_CONFIRMATIONS_FOR_SCHEDULED_IMPORT = 5;
+    public static final int BTCZ_DEPOSIT_CONFIRMATIONS = 5; // on BitcoinZ the buyer is told to pay once both deposits have this many confirmations
+    private static final long BTCZ_POLL_PERIOD_MS = 15000;
     public static final int NUM_BLOCKS_DEPOSITS_FINALIZED = 30; // ~1 hour before deposits are considered finalized
     public static final int NUM_BLOCKS_PAYOUT_FINALIZED = Config.baseCurrencyNetwork().isLocal() ? 60 : 720; // ~1 day before payout is considered finalized, after which the multisig wallet is retained but no longer opened or synced
     public static final int NUM_BLOCKS_PAYOUT_DELETED = Config.baseCurrencyNetwork().isLocal() ? 420 : 5040; // ~7 days before the retained multisig wallet is deleted (must be finalized first)
@@ -544,6 +550,9 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private long payoutTxFee;
     private Long payoutHeight;
     private IdleBlockPoller idleBlockPoller;
+    private transient TaskLooper btczPollLooper;
+    private final transient Object btczPollLock = new Object();
+    private transient Long btczDepositConfirmations; // fewest confirmations of the deposits, null while unknown
     @Getter
     private volatile boolean isCompleted;
     @Getter
@@ -852,6 +861,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         if (BtczOfferService.isBitcoinZ()) {
             isInitialized = true;
             isFullyInitialized = true;
+            startBtczPolling();
             return;
         }
 
@@ -1095,6 +1105,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void verifyDaemonConnection() {
+        if (BtczOfferService.isBitcoinZ()) {
+            processModel.getBtczTradeService().checkNode();
+            return;
+        }
         if (!Boolean.TRUE.equals(xmrConnectionService.isConnected())) throw new RuntimeException("Connection service is not connected to a Monero node");
     }
 
@@ -1253,6 +1267,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void deleteWallet() {
+        if (BtczOfferService.isBitcoinZ()) return; // BitcoinZ trades have no trade wallet
         synchronized (walletLock) {
             if (walletExists()) {
 
@@ -1370,6 +1385,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void updateWallet() {
+        if (BtczOfferService.isBitcoinZ()) {
+            pollBtczChain();
+            return;
+        }
         updateWalletAux(true, true, true);
     }
 
@@ -1385,6 +1404,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void exportMultisigHex() {
+        if (BtczOfferService.isBitcoinZ()) return; // the BitcoinZ escrow has no multisig state to share
         synchronized (walletLock) {
             log.info("Exporting multisig info for {} {}", getClass().getSimpleName(), getShortId());
             if (getWallet() == null) throw new IllegalStateException("Cannot export multisig hex for trade wallet because it doesn't exist for " + getClass().getSimpleName() + " " + getId());
@@ -1394,6 +1414,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void scheduleImportMultisigHex() {
+        if (BtczOfferService.isBitcoinZ()) return;
         processModel.setImportMultisigHexScheduled(true);
         requestPersistence();
     }
@@ -1630,6 +1651,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
      * @param publish publishes the signed payout tx if true
      */
     public void processPayoutTx(String payoutTxHex, boolean sign, boolean publish) {
+        if (BtczOfferService.isBitcoinZ()) {
+            processBtczPayoutTx(payoutTxHex, sign, publish);
+            return;
+        }
         processPayoutTx(payoutTxHex, sign, publish, false);
     }
 
@@ -2078,6 +2103,17 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public Long getNumDepositConfirmations() {
+        if (BtczOfferService.isBitcoinZ()) {
+            if (btczDepositConfirmations == null && isDepositsPublished()) {
+                try {
+                    long confirmations = processModel.getBtczTradeService().getDepositConfirmations(getBtczDepositTxids());
+                    if (confirmations >= 0) btczDepositConfirmations = confirmations;
+                } catch (Exception e) {
+                    log.warn("Could not get BitcoinZ deposit confirmations for {} {}: {}", getClass().getSimpleName(), getShortId(), e.getMessage());
+                }
+            }
+            return btczDepositConfirmations;
+        }
         MoneroTxWallet makerDepositTx = getMakerDepositTx();
         MoneroTxWallet takerDepositTx = getTakerDepositTx();
         if (makerDepositTx == null || (takerDepositTx == null && !hasBuyerAsTakerWithoutDeposit())) return null;
@@ -2960,6 +2996,18 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             if (!isDepositsFinalized()) return; // deposits not finalized yet
         }
 
+        // on BitcoinZ the period starts at the block in which the deposits are finalized
+        if (BtczOfferService.isBitcoinZ()) {
+            Long finalizedTime = processModel.getBtczTradeService().getDepositsConfirmedTime(getBtczDepositTxids(), NUM_BLOCKS_DEPOSITS_FINALIZED);
+            if (finalizedTime == null) return;
+            synchronized (startTimeLock) {
+                if (startTime > 0) return;
+                long now = System.currentTimeMillis();
+                startTime = finalizedTime > now ? now : Math.max(finalizedTime, getTakeOfferDate().getTime());
+            }
+            return;
+        }
+
         // get last finalized height of deposit txs (do not keep lock to prevent deadlock)
         Long finalizedHeight = null;
         synchronized (walletLock) {
@@ -3556,6 +3604,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     private void startPolling(boolean skipFirstPoll) {
+        if (BtczOfferService.isBitcoinZ()) {
+            startBtczPolling();
+            return;
+        }
         synchronized (pollLock) {
             if (isShutDownStarted || isPolling()) return;
             updatePollPeriod();
@@ -3573,6 +3625,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     private void stopPolling() {
+        stopBtczPolling();
         synchronized (pollLock) {
             if (isPolling()) {
                 pollLooper.stop();
@@ -4645,6 +4698,144 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     private Trade getTrade() {
         return this;
+    }
+
+    // ------------------------------- BitcoinZ -------------------------------
+
+    private void startBtczPolling() {
+        synchronized (btczPollLock) {
+            if (isShutDownStarted || btczPollLooper != null || !isDepositRequested() || isPayoutFinalized()) return;
+            log.info("Starting to watch BitcoinZ deposits and payout for {} {}", getClass().getSimpleName(), getId());
+            btczPollLooper = new TaskLooper(() -> {
+                try {
+                    pollBtczChain();
+                } catch (Exception e) {
+                    if (!isShutDownStarted) log.warn("Error checking BitcoinZ deposits and payout for {} {}: {}", getClass().getSimpleName(), getShortId(), e.getMessage());
+                }
+            });
+            btczPollLooper.start(BTCZ_POLL_PERIOD_MS);
+        }
+    }
+
+    private void stopBtczPolling() {
+        synchronized (btczPollLock) {
+            if (btczPollLooper == null) return;
+            btczPollLooper.stop();
+            btczPollLooper = null;
+        }
+    }
+
+    /**
+     * Updates the trade from this node's view of the deposits and payout: deposits are confirmed
+     * at 1 confirmation and unlocked, so the buyer can pay, at BTCZ_DEPOSIT_CONFIRMATIONS.
+     * Transactions this trader knows the hex of are broadcast again if the node lost them.
+     */
+    public void pollBtczChain() {
+        if (isShutDownStarted) return;
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+
+        // deposits, until finalized
+        if (isDepositsPublished() && (btczDepositConfirmations == null || btczDepositConfirmations < NUM_BLOCKS_DEPOSITS_FINALIZED)) {
+            List<TradePeer> depositors = getBtczDepositors();
+            long confirmations = Long.MAX_VALUE;
+            for (TradePeer depositor : depositors) {
+                if (depositor.getDepositTxHash() == null) return;
+                long txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
+                if (txConfirmations < 0 && depositor.getDepositTxHex() != null) {
+                    log.warn("BitcoinZ node does not know deposit {} for {} {}, broadcasting it again", depositor.getDepositTxHash(), getClass().getSimpleName(), getShortId());
+                    tradeService.broadcast(depositor.getDepositTxHex());
+                    txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
+                }
+                confirmations = Math.min(confirmations, txConfirmations);
+            }
+            btczDepositConfirmations = confirmations < 0 ? null : confirmations;
+            if (confirmations >= 0) setStateDepositsSeen();
+            if (confirmations >= 1) setStateDepositsConfirmed();
+            if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setStateDepositsUnlocked();
+            if (confirmations >= NUM_BLOCKS_DEPOSITS_FINALIZED) setStateDepositsFinalized();
+            maybeUpdateTradePeriod();
+        }
+
+        // payout
+        if (payoutTxId != null) {
+            long confirmations = tradeService.getConfirmations(payoutTxId);
+            if (confirmations < 0 && payoutTxHex != null) {
+                log.warn("BitcoinZ node does not know payout {} for {} {}, broadcasting it again", payoutTxId, getClass().getSimpleName(), getShortId());
+                tradeService.broadcast(payoutTxHex);
+                confirmations = tradeService.getConfirmations(payoutTxId);
+            }
+            if (confirmations >= 0) setPayoutStatePublished();
+            if (confirmations >= 1) setPayoutStateConfirmed();
+            if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setPayoutStateUnlocked();
+            if (confirmations >= NUM_BLOCKS_PAYOUT_FINALIZED) {
+                setPayoutStateFinalized();
+                stopBtczPolling();
+            }
+        }
+        requestPersistence();
+    }
+
+    // the traders whose deposits fund the escrow, maker first
+    private List<TradePeer> getBtczDepositors() {
+        List<TradePeer> depositors = new ArrayList<>();
+        depositors.add(getMaker());
+        if (!hasBuyerAsTakerWithoutDeposit()) depositors.add(getTaker());
+        return depositors;
+    }
+
+    private List<String> getBtczDepositTxids() {
+        List<String> txids = new ArrayList<>();
+        for (TradePeer depositor : getBtczDepositors()) txids.add(checkNotNull(depositor.getDepositTxHash(), "Deposit tx id is unknown"));
+        return txids;
+    }
+
+    // the payout the contract calls for: the buyer gets the amount and their deposit, the seller their deposit
+    private Map<String, BigInteger> getBtczPayoutOutputs() {
+        Contract contract = checkNotNull(getContract(), "Contract is null");
+        return BtczTradeService.getPayoutOutputs(getOffer().getOfferPayload(), getAmount(),
+                contract.getBuyerPayoutAddressString(), contract.getSellerPayoutAddressString(), BtczFees.DEFAULT_FEE);
+    }
+
+    /**
+     * Builds the payout from the escrow and signs it with this trader's key, as the buyer does
+     * when marking the payment sent.
+     *
+     * @return the payout, signed once
+     */
+    public String createBtczPayoutTx() {
+        BtczSignResult signed = processModel.getBtczTradeService().createAndSignPayout(getBtczDepositTxids(),
+                processModel.getMultisigAddress(), getBtczPayoutOutputs(), BtczFees.DEFAULT_FEE);
+        log.info("Created BitcoinZ payout signed once for {} {}", getClass().getSimpleName(), getShortId());
+        return signed.getHex();
+    }
+
+    // checks a payout against the contract, adds this trader's signature if asked, and broadcasts it if asked
+    private void processBtczPayoutTx(String txHex, boolean sign, boolean publish) {
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        String escrowAddress = processModel.getMultisigAddress();
+        Map<String, BigInteger> outputs = getBtczPayoutOutputs();
+        String signedHex = txHex;
+        if (sign) {
+            BtczSignResult signed = tradeService.checkAndSignPayout(txHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            if (!signed.isComplete()) throw new IllegalArgumentException("Payout is not fully signed after adding this trader's signature: " + signed.getErrors());
+            signedHex = signed.getHex();
+        } else {
+            tradeService.checkPayout(txHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+        }
+        String txid = tradeService.getTxid(signedHex);
+        payoutTxHex = signedHex;
+        payoutTxId = txid;
+        BigInteger sellerFeeShare = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
+        getBuyer().setPayoutTxFee(BtczFees.DEFAULT_FEE.subtract(sellerFeeShare));
+        getSeller().setPayoutTxFee(sellerFeeShare);
+        getBuyer().setPayoutAmount(outputs.get(getContract().getBuyerPayoutAddressString()));
+        getSeller().setPayoutAmount(outputs.get(getContract().getSellerPayoutAddressString()));
+        if (publish) {
+            tradeService.broadcast(signedHex);
+            log.info("Published BitcoinZ payout {} for {} {}", txid, getClass().getSimpleName(), getShortId());
+            setPayoutStatePublished();
+        }
+        requestPersistence();
     }
 
     /**
