@@ -23,9 +23,7 @@ import haveno.common.crypto.KeyRing;
 import haveno.common.util.MathUtils;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.notifications.MobileMessage;
 import haveno.core.notifications.MobileMessageType;
 import haveno.core.notifications.MobileNotificationService;
@@ -131,9 +129,7 @@ public class MarketAlerts {
                         int triggerValue = marketAlertFilter.getTriggerValue();
                         boolean isTriggerForBuyOffer = marketAlertFilter.isBuyOffer();
                         double marketPriceAsDouble1 = marketPrice.getPrice();
-                        int precision = CurrencyUtil.isTraditionalCurrency(currencyCode) ?
-                                TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                                CryptoMoney.SMALLEST_UNIT_EXPONENT;
+                        int precision = Price.getPriceExponent();
                         double marketPriceAsDouble = MathUtils.scaleUpByPowerOf10(marketPriceAsDouble1, precision);
                         double offerPriceValue = offerPrice.getValue();
                         double ratio = offerPriceValue / marketPriceAsDouble;

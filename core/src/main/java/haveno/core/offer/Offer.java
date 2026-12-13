@@ -30,9 +30,7 @@ import haveno.common.util.Utilities;
 import haveno.core.exceptions.TradePriceOutOfToleranceException;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.monetary.Volume;
 import haveno.core.offer.availability.OfferAvailabilityModel;
 import haveno.core.offer.availability.OfferAvailabilityProtocol;
@@ -204,9 +202,7 @@ public class Offer implements NetworkPayload, PersistablePayload {
             double marketPriceAsDouble = marketPrice.getPrice();
             double targetPriceAsDouble = marketPriceAsDouble * factor;
             try {
-                int precision = CurrencyUtil.isTraditionalCurrency(counterCurrencyCode) ?
-                        TraditionalMoney.SMALLEST_UNIT_EXPONENT :
-                        CryptoMoney.SMALLEST_UNIT_EXPONENT;
+                int precision = Price.getPriceExponent();
                 double scaled = MathUtils.scaleUpByPowerOf10(targetPriceAsDouble, precision);
                 final long roundedToLong = MathUtils.roundDoubleToLong(scaled);
                 if (roundedToLong <= 0) return null;

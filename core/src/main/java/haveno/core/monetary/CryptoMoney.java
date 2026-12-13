@@ -50,18 +50,32 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
     public final long value;
     public final String currencyCode;
 
+    // decimals of this value's smallest unit: SMALLEST_UNIT_EXPONENT, or more for prices of a coin
+    // worth very little (see TradeCoin.getPriceDecimals())
+    private final int exponent;
+
     private CryptoMoney(final String currencyCode, final long value) {
+        this(currencyCode, value, SMALLEST_UNIT_EXPONENT);
+    }
+
+    private CryptoMoney(final String currencyCode, final long value, final int exponent) {
+        checkArgument(exponent >= 0 && exponent <= 18, "Unsupported exponent: %s", exponent);
         this.value = value;
         this.currencyCode = currencyCode;
+        this.exponent = exponent;
     }
 
     public static CryptoMoney valueOf(final String currencyCode, final long value) {
         return new CryptoMoney(currencyCode, value);
     }
 
+    public static CryptoMoney valueOf(final String currencyCode, final long value, final int exponent) {
+        return new CryptoMoney(currencyCode, value, exponent);
+    }
+
     @Override
     public int smallestUnitExponent() {
-        return SMALLEST_UNIT_EXPONENT;
+        return exponent;
     }
 
     /**
@@ -86,11 +100,15 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
      * @throws IllegalArgumentException if you try to specify fractional satoshis, or a value out of range.
      */
     public static CryptoMoney parseCrypto(final String currencyCode, String input) {
+        return parseCrypto(currencyCode, input, SMALLEST_UNIT_EXPONENT);
+    }
+
+    public static CryptoMoney parseCrypto(final String currencyCode, String input, final int exponent) {
         String cleaned = ParsingUtils.convertCharsForNumber(input);
         try {
-            long val = new BigDecimal(cleaned).movePointRight(SMALLEST_UNIT_EXPONENT)
+            long val = new BigDecimal(cleaned).movePointRight(exponent)
                     .toBigIntegerExact().longValue();
-            return CryptoMoney.valueOf(currencyCode, val);
+            return CryptoMoney.valueOf(currencyCode, val, exponent);
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException(e);
         }
@@ -98,28 +116,31 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
 
     public CryptoMoney add(final CryptoMoney value) {
         checkArgument(value.currencyCode.equals(currencyCode));
-        return new CryptoMoney(currencyCode, LongMath.checkedAdd(this.value, value.value));
+        checkArgument(value.exponent == exponent);
+        return new CryptoMoney(currencyCode, LongMath.checkedAdd(this.value, value.value), exponent);
     }
 
     public CryptoMoney subtract(final CryptoMoney value) {
         checkArgument(value.currencyCode.equals(currencyCode));
-        return new CryptoMoney(currencyCode, LongMath.checkedSubtract(this.value, value.value));
+        checkArgument(value.exponent == exponent);
+        return new CryptoMoney(currencyCode, LongMath.checkedSubtract(this.value, value.value), exponent);
     }
 
     public CryptoMoney multiply(final long factor) {
-        return new CryptoMoney(currencyCode, LongMath.checkedMultiply(this.value, factor));
+        return new CryptoMoney(currencyCode, LongMath.checkedMultiply(this.value, factor), exponent);
     }
 
     public CryptoMoney divide(final long divisor) {
-        return new CryptoMoney(currencyCode, this.value / divisor);
+        return new CryptoMoney(currencyCode, this.value / divisor, exponent);
     }
 
     public CryptoMoney[] divideAndRemainder(final long divisor) {
-        return new CryptoMoney[]{new CryptoMoney(currencyCode, this.value / divisor), new CryptoMoney(currencyCode, this.value % divisor)};
+        return new CryptoMoney[]{new CryptoMoney(currencyCode, this.value / divisor, exponent), new CryptoMoney(currencyCode, this.value % divisor, exponent)};
     }
 
     public long divide(final CryptoMoney divisor) {
         checkArgument(divisor.currencyCode.equals(currencyCode));
+        checkArgument(divisor.exponent == exponent);
         return this.value / divisor.value;
     }
 
@@ -168,7 +189,7 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
     }
 
     public CryptoMoney negate() {
-        return new CryptoMoney(currencyCode, -this.value);
+        return new CryptoMoney(currencyCode, -this.value, exponent);
     }
 
     public String toFriendlyString() {
@@ -182,7 +203,7 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
      * </p>
      */
     public String toPlainString() {
-        return PLAIN_FORMAT.format(this).toString();
+        return (exponent == SMALLEST_UNIT_EXPONENT ? PLAIN_FORMAT : PLAIN_FORMAT.repeatOptionalDecimals(1, exponent)).format(this).toString();
     }
 
     @Override
@@ -197,18 +218,19 @@ public final class CryptoMoney implements Monetary, Comparable<CryptoMoney> {
         if (o == null || o.getClass() != getClass())
             return false;
         final CryptoMoney other = (CryptoMoney) o;
-        return this.value == other.value && this.currencyCode.equals(other.currencyCode);
+        return this.value == other.value && this.currencyCode.equals(other.currencyCode) && this.exponent == other.exponent;
     }
 
     @Override
     public int hashCode() {
-        return (int) this.value + 37 * this.currencyCode.hashCode();
+        return (int) this.value + 37 * this.currencyCode.hashCode() + 31 * exponent;
     }
 
     @Override
     public int compareTo(@NotNull final CryptoMoney other) {
         if (!this.currencyCode.equals(other.currencyCode))
             return this.currencyCode.compareTo(other.currencyCode);
+        checkArgument(other.exponent == exponent);
         if (this.value != other.value)
             return this.value > other.value ? 1 : -1;
         return 0;

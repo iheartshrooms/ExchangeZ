@@ -51,18 +51,32 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
     public final long value;
     public final String currencyCode;
 
+    // decimals of this value's smallest unit: SMALLEST_UNIT_EXPONENT, or more for prices of a coin
+    // worth very little (see TradeCoin.getPriceDecimals())
+    private final int exponent;
+
     private TraditionalMoney(final String currencyCode, final long value) {
+        this(currencyCode, value, SMALLEST_UNIT_EXPONENT);
+    }
+
+    private TraditionalMoney(final String currencyCode, final long value, final int exponent) {
+        checkArgument(exponent >= 0 && exponent <= 18, "Unsupported exponent: %s", exponent);
         this.value = value;
         this.currencyCode = currencyCode;
+        this.exponent = exponent;
     }
 
     public static TraditionalMoney valueOf(final String currencyCode, final long value) {
         return new TraditionalMoney(currencyCode, value);
     }
 
+    public static TraditionalMoney valueOf(final String currencyCode, final long value, final int exponent) {
+        return new TraditionalMoney(currencyCode, value, exponent);
+    }
+
     @Override
     public int smallestUnitExponent() {
-        return SMALLEST_UNIT_EXPONENT;
+        return exponent;
     }
 
     /**
@@ -86,9 +100,13 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
      *             if you try to specify more than 8 digits after the comma, or a value out of range.
      */
     public static TraditionalMoney parseTraditionalMoney(final String currencyCode, final String str) {
+        return parseTraditionalMoney(currencyCode, str, SMALLEST_UNIT_EXPONENT);
+    }
+
+    public static TraditionalMoney parseTraditionalMoney(final String currencyCode, final String str, final int exponent) {
         try {
-            long val = new BigDecimal(str).movePointRight(SMALLEST_UNIT_EXPONENT).longValueExact();
-            return TraditionalMoney.valueOf(currencyCode, val);
+            long val = new BigDecimal(str).movePointRight(exponent).longValueExact();
+            return TraditionalMoney.valueOf(currencyCode, val, exponent);
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException(e);
         }
@@ -113,28 +131,31 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
 
     public TraditionalMoney add(final TraditionalMoney value) {
         checkArgument(value.currencyCode.equals(currencyCode));
-        return new TraditionalMoney(currencyCode, LongMath.checkedAdd(this.value, value.value));
+        checkArgument(value.exponent == exponent);
+        return new TraditionalMoney(currencyCode, LongMath.checkedAdd(this.value, value.value), exponent);
     }
 
     public TraditionalMoney subtract(final TraditionalMoney value) {
         checkArgument(value.currencyCode.equals(currencyCode));
-        return new TraditionalMoney(currencyCode, LongMath.checkedSubtract(this.value, value.value));
+        checkArgument(value.exponent == exponent);
+        return new TraditionalMoney(currencyCode, LongMath.checkedSubtract(this.value, value.value), exponent);
     }
 
     public TraditionalMoney multiply(final long factor) {
-        return new TraditionalMoney(currencyCode, LongMath.checkedMultiply(this.value, factor));
+        return new TraditionalMoney(currencyCode, LongMath.checkedMultiply(this.value, factor), exponent);
     }
 
     public TraditionalMoney divide(final long divisor) {
-        return new TraditionalMoney(currencyCode, this.value / divisor);
+        return new TraditionalMoney(currencyCode, this.value / divisor, exponent);
     }
 
     public TraditionalMoney[] divideAndRemainder(final long divisor) {
-        return new TraditionalMoney[] { new TraditionalMoney(currencyCode, this.value / divisor), new TraditionalMoney(currencyCode, this.value % divisor) };
+        return new TraditionalMoney[] { new TraditionalMoney(currencyCode, this.value / divisor, exponent), new TraditionalMoney(currencyCode, this.value % divisor, exponent) };
     }
 
     public long divide(final TraditionalMoney divisor) {
         checkArgument(divisor.currencyCode.equals(currencyCode));
+        checkArgument(divisor.exponent == exponent);
         return this.value / divisor.value;
     }
 
@@ -183,7 +204,7 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
     }
 
     public TraditionalMoney negate() {
-        return new TraditionalMoney(currencyCode, -this.value);
+        return new TraditionalMoney(currencyCode, -this.value, exponent);
     }
 
     /**
@@ -213,7 +234,7 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
      * </p>
      */
     public String toPlainString() {
-        return PLAIN_FORMAT.format(this).toString();
+        return (exponent == SMALLEST_UNIT_EXPONENT ? PLAIN_FORMAT : PLAIN_FORMAT.repeatOptionalDecimals(1, exponent)).format(this).toString();
     }
 
     @Override
@@ -226,18 +247,19 @@ public final class TraditionalMoney implements Monetary, Comparable<TraditionalM
         if (o == this) return true;
         if (o == null || o.getClass() != getClass()) return false;
         final TraditionalMoney other = (TraditionalMoney) o;
-        return this.value == other.value && this.currencyCode.equals(other.currencyCode);
+        return this.value == other.value && this.currencyCode.equals(other.currencyCode) && this.exponent == other.exponent;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(value, currencyCode);
+        return Objects.hashCode(value, currencyCode, exponent);
     }
 
     @Override
     public int compareTo(final TraditionalMoney other) {
         if (!this.currencyCode.equals(other.currencyCode))
             return this.currencyCode.compareTo(other.currencyCode);
+        checkArgument(other.exponent == exponent);
         return Longs.compare(this.value, other.value);
     }
 }
