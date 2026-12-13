@@ -360,6 +360,28 @@ public class ConfigTests {
     }
 
     @Test
+    public void whenTheBaseCurrencyNetworkIsBitcoinZ_thenItUsesItsOwnBitcoinZChain() {
+        Config mainnet = configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_MAINNET"));
+        assertEquals("mainnet", mainnet.btczNetwork);
+        assertEquals(1979, mainnet.btczNodePort);
+        assertEquals(TradeCoin.BTCZ, mainnet.baseCurrencyNetwork.getCoin());
+        assertFalse(mainnet.baseCurrencyNetwork.isMonero());
+        assertTrue(mainnet.baseCurrencyNetwork.isMainnet());
+
+        Config testnet = configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_TESTNET"));
+        assertEquals("testnet", testnet.btczNetwork);
+        assertTrue(testnet.baseCurrencyNetwork.isStagenet());
+
+        Config local = configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_LOCAL"));
+        assertEquals("regtest", local.btczNetwork);
+        assertTrue(local.baseCurrencyNetwork.isLocal());
+
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_TESTNET"), opt(BTCZ_NETWORK, "regtest")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_LOCAL"), opt(BTCZ_NETWORK, "testnet")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(BASE_CURRENCY_NETWORK, "BTCZ_MAINNET"), opt(BTCZ_NETWORK, "regtest")));
+    }
+
+    @Test
     public void whenBtczNetworkOrPortIsInvalid_thenConfigExceptionIsThrown() {
         assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NETWORK, "main")));
         assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PORT, 65536)));

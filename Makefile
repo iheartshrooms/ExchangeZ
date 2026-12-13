@@ -321,6 +321,31 @@ user1-desktop-local:
 		--walletRpcBindPort=38091 \
 		--logLevel=info \
 
+# BitcoinZ local test network: needs a bitcoinzd regtest node with RPC on port 11979 (user u, password p).
+# Override the node with BTCZ_NODE_ARGS, e.g. BTCZ_NODE_ARGS="--btczNodePort=12002".
+BTCZ_NODE_ARGS ?= --btczNodeUsername=u --btczNodePassword=p
+
+seednode-btcz-local:
+	./haveno-seednode$(APP_EXT) \
+		--baseCurrencyNetwork=BTCZ_LOCAL \
+		--useLocalhostForP2P=true \
+		--useDevPrivilegeKeys=true \
+		--nodePort=2002 \
+		--appName=haveno-BTCZ_LOCAL_Seed_2002 \
+		$(BTCZ_NODE_ARGS) \
+
+user1-desktop-btcz-local:
+	./haveno-desktop$(APP_EXT) \
+		--baseCurrencyNetwork=BTCZ_LOCAL \
+		--useLocalhostForP2P=true \
+		--useDevPrivilegeKeys=true \
+		--nodePort=5555 \
+		--appName=haveno-BTCZ_LOCAL_user1 \
+		--apiPassword=apitest \
+		--apiPort=9999 \
+		--logLevel=info \
+		$(BTCZ_NODE_ARGS) \
+
 user2-desktop-local:
 	./haveno-desktop$(APP_EXT) \
 		--baseCurrencyNetwork=XMR_LOCAL \

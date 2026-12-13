@@ -17,7 +17,6 @@
 
 package haveno.desktop.app;
 
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.core.locale.Res;
 import haveno.core.user.Preferences;
@@ -242,7 +241,7 @@ public class StartupShell extends StackPane {
 
     // decode the theme's splash logo at device-pixel size for crisp HiDPI rendering; keeps the CSS id as fallback
     private void applySplashLogo() {
-        boolean mainnet = Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_MAINNET;
+        boolean mainnet = Config.baseCurrencyNetwork().isMainnet();
         logo.setId(mainnet ? "image-logo-splash" : "image-logo-splash-testnet");
         String splashBase = mainnet ? "/images/logo_splash" : "/images/logo_splash_testnet";
         GUIUtil.setBrandingLogo(logo, preferences, splashBase + "_light_mode.png", splashBase + "_dark_mode.png", LOGO_FIT_WIDTH, 0);

@@ -1182,6 +1182,12 @@ public final class XmrConnectionService {
 
     private void initialize() {
 
+        // Monero is not used on BitcoinZ networks
+        if (!Config.baseCurrencyNetwork().isMonero()) {
+            log.info("Not connecting to Monero on {}", Config.baseCurrencyNetwork());
+            return;
+        }
+
         // initialize key image poller
         getKeyImagePoller();
         new Thread(() -> {

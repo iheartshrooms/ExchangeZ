@@ -43,7 +43,6 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.app.Version;
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.common.file.FileUtil;
 import haveno.common.util.InvalidVersionException;
@@ -324,9 +323,7 @@ public class HavenoSetup {
 
     public void start() {
         // If user tried to downgrade we require a shutdown
-        if ((Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_MAINNET
-                || Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_STAGENET)
-                && hasDowngraded(downGradePreventionHandler)) {
+        if (!Config.baseCurrencyNetwork().isLocal() && hasDowngraded(downGradePreventionHandler)) {
             return;
         }
 
@@ -482,6 +479,10 @@ public class HavenoSetup {
                 showPopupIfInvalidXmrConfigHandler,
                 () -> {},
                 () -> {});
+
+        // on a BitcoinZ network the Monero wallet stays closed; the BitcoinZ node is used directly
+        // (BtczConnectionService shows whether it can be reached), so startup does not wait for a wallet
+        if (!Config.baseCurrencyNetwork().isMonero()) walletInitialized.set(true);
     }
 
     private void initDomainServices() {

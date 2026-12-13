@@ -18,7 +18,6 @@
 package haveno.desktop.main.overlays.windows;
 
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.core.locale.Res;
 import haveno.desktop.components.ChatIcon;
@@ -47,7 +46,7 @@ public class WelcomeWindow extends HeroInfoWindow<WelcomeWindow> {
 
     @Override
     protected void addMessage() {
-        boolean isTestInstance = Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_STAGENET;
+        boolean isTestInstance = Config.baseCurrencyNetwork().isStagenet();
         String prefix = isTestInstance ? "welcomeWindow.stagenet" : "welcomeWindow.mainnet";
 
         List<Node> children = new ArrayList<>();

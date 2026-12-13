@@ -43,7 +43,7 @@ public final class RecoverPassword {
         boolean exportKeys = args.length > 0 && "--export-retained-keys".equals(args[0]);
         if ((exportKeys && args.length != 3) || (!exportKeys && (args.length < 1 || args.length > 2 || "--help".equals(args[0])))) {
             System.out.println("Close Haveno and back up its data, then run: " + RECOVERY_COMMAND);
-            System.out.println("The directory is xmr_mainnet, xmr_local or xmr_stagenet. The optional executable selects wallet RPC instead of the native library.");
+            System.out.println("The directory is xmr_mainnet, xmr_local, xmr_stagenet, btcz_mainnet, btcz_testnet or btcz_local. The optional executable selects wallet RPC instead of the native library.");
             System.out.println("To export protected account-key copies: java -cp daemon/build/libs/daemon-all.jar haveno.core.util.RecoverPassword --export-retained-keys <network-data-directory> <new-output-directory>");
             return;
         }
@@ -113,7 +113,10 @@ public final class RecoverPassword {
             case "xmr_local": network = MoneroNetworkType.MAINNET; break; // regtest uses mainnet address encoding
             case "xmr_testnet": network = MoneroNetworkType.TESTNET; break;
             case "xmr_stagenet": network = MoneroNetworkType.STAGENET; break;
-            default: throw new IllegalArgumentException("Expected an xmr_mainnet, xmr_local or xmr_stagenet data directory");
+            case "btcz_mainnet":
+            case "btcz_testnet":
+            case "btcz_local": network = MoneroNetworkType.MAINNET; break; // no Monero wallet files on BitcoinZ networks
+            default: throw new IllegalArgumentException("Expected an xmr_mainnet, xmr_local, xmr_stagenet, btcz_mainnet, btcz_testnet or btcz_local data directory");
         }
         Path walletDir = networkDir.resolve("wallet");
         if (!Files.isDirectory(networkDir.resolve("keys")) || !Files.isDirectory(walletDir)) {

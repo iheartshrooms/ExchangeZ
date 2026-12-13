@@ -107,6 +107,10 @@ public class XmrNodes {
                     // new XmrNode(MoneroNodesOption.PUBLIC, null, "plowsof3t5hogddwabaeiyrno25efmzfxyro2vligremt7sxpsclfaid.onion", null, 18089, 3, "@plowsof"), // onions tend to have poorer performance
                     // new XmrNode(MoneroNodesOption.PUBLIC, null, "cakexmrl7bonq7ovjka5kuwuyd3f7qnkz6z6s6dmsy3uckwra7bvggyd.onion", null, 18081, 3, "@cakewallet")
                 );
+            case BTCZ_MAINNET:
+            case BTCZ_TESTNET:
+            case BTCZ_LOCAL:
+                return new ArrayList<>(); // Monero is not used on BitcoinZ networks
             default:
                 throw new IllegalStateException("Unexpected base currency network: " + Config.baseCurrencyNetwork());
         }

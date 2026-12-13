@@ -24,7 +24,6 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.app.Version;
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.common.file.CorruptedStorageFileHandler;
 import haveno.common.util.Tuple2;
@@ -304,8 +303,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     }
 
     void maybeShowWelcomeWindow() {
-        if (Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_STAGENET || Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_MAINNET) {
-            String key = Config.baseCurrencyNetwork() == BaseCurrencyNetwork.XMR_STAGENET ? "welcome.stagenet" : "welcome.mainnet";
+        if (Config.baseCurrencyNetwork().isStagenet() || Config.baseCurrencyNetwork().isMainnet()) {
+            String key = Config.baseCurrencyNetwork().isStagenet() ? "welcome.stagenet" : "welcome.mainnet";
             if (DontShowAgainLookup.showAgain(key)) {
                 new WelcomeWindow()
                         .dontShowAgainId(key)

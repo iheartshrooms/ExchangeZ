@@ -24,7 +24,6 @@ import haveno.common.UserThread;
 import haveno.common.app.AppModule;
 import haveno.common.app.Capabilities;
 import haveno.common.app.Capability;
-import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.core.app.TorSetup;
 import haveno.core.app.misc.ExecutableForAppWithP2p;
@@ -165,9 +164,9 @@ public class SeedNodeMain extends ExecutableForAppWithP2p {
     }
 
     private void setupConnectionLossCheck() {
-        // For dev testing (usually on XMR_LOCAL) we don't want to get the seed shut
+        // For dev testing (usually on a local network) we don't want to get the seed shut
         // down as it is normal that the seed is the only actively running node.
-        if (Config.baseCurrencyNetwork() != BaseCurrencyNetwork.XMR_MAINNET) {
+        if (!Config.baseCurrencyNetwork().isMainnet()) {
             return;
         }
 

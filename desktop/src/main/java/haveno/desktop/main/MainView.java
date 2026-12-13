@@ -23,6 +23,7 @@ import com.jfoenix.controls.JFXComboBox;
 import haveno.common.HavenoException;
 import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.api.model.XmrBalanceInfo;
@@ -798,6 +799,9 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         model.getBtczNodeStatus().addListener((ov, oldValue, newValue) -> showBtczStatus.accept(newValue));
 
         HBox footerInfoBox = new HBox(16, xmrInfoLabel, btczInfoLabel);
+        // the Monero status means nothing on a BitcoinZ network, where Monero does not run
+        xmrInfoLabel.setVisible(Config.baseCurrencyNetwork().isMonero());
+        xmrInfoLabel.setManaged(Config.baseCurrencyNetwork().isMonero());
         footerInfoBox.setAlignment(Pos.CENTER_LEFT);
         setLeftAnchor(footerInfoBox, 10d);
         setBottomAnchor(footerInfoBox, 7d);
