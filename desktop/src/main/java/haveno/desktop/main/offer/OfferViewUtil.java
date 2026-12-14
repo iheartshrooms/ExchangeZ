@@ -19,6 +19,8 @@ package haveno.desktop.main.offer;
 
 import com.google.common.base.Joiner;
 import haveno.common.UserThread;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.locale.BankUtil;
 import haveno.core.locale.CountryUtil;
 import haveno.core.locale.CryptoCurrency;
@@ -211,6 +213,29 @@ public class OfferViewUtil {
     @NotNull
     public static Stream<TraditionalCurrency> getOtherCurrencies() {
         return CurrencyUtil.getTraditionalNonFiatCurrencies().stream();
+    }
+
+    /**
+     * Broadcasts a trader's reserve tx as a penalty, through the BitcoinZ node on BitcoinZ networks.
+     */
+    public static void submitTransactionHex(XmrWalletService xmrWalletService,
+                                             BtczTradeService btczTradeService,
+                                             TableView tableView,
+                                             String reserveTxHex) {
+        if (!BtczOfferService.isBitcoinZ()) {
+            submitTransactionHex(xmrWalletService, tableView, reserveTxHex);
+            return;
+        }
+        try {
+            String txid = btczTradeService.broadcast(reserveTxHex);
+            log.info("Broadcast BitcoinZ reserve tx {} as a penalty", txid);
+            tableView.refresh();
+            new Popup().information(Res.get("support.result.success")).show();
+        } catch (Exception e) {
+            log.warn("Could not broadcast BitcoinZ reserve tx as a penalty: {}", e.getMessage());
+            tableView.refresh();
+            new Popup().attention(e.getMessage()).show();
+        }
     }
 
     public static void submitTransactionHex(XmrWalletService xmrWalletService,

@@ -130,6 +130,7 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
         // verify deposit tx
         boolean isFromBuyerAsTakerWithoutDeposit = isFromBuyer && isFromTaker && trade.hasBuyerAsTakerWithoutDeposit();
         if (BtczOfferService.isBitcoinZ()) {
+            sender.setSecurityDeposit(BtczOfferService.getSecurityDeposit(offer.getOfferPayload(), trade.getAmount(), isFromBuyer)); // ExchangeZ's fixed deposit, which the escrow holds
             if (!isFromBuyerAsTakerWithoutDeposit) verifyBtczDeposit(request, sender, isFromBuyer, !isFromTaker, depositAddress);
         } else if (!isFromBuyerAsTakerWithoutDeposit) {
             try {

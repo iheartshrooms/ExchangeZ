@@ -26,6 +26,7 @@ import haveno.core.btcz.model.BtczPrevOutput;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.btcz.model.BtczUnspentOutput;
+import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.offer.OfferPayload;
@@ -33,10 +34,13 @@ import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -59,6 +63,9 @@ public class BtczTradeService {
 
     // the arbitrator only accepts deposits from confirmed reserved outputs
     public static final int MIN_DEPOSIT_INPUT_CONFIRMATIONS = 1;
+
+    // how many recent wallet transactions findEscrowSpend() looks through
+    private static final int ESCROW_SPEND_SEARCH_DEPTH = 500;
 
     private final BtczWalletService walletService;
     private final BtczOfferService offerService;
@@ -360,6 +367,13 @@ public class BtczTradeService {
     }
 
     /**
+     * The height of this node's chain.
+     */
+    public long getHeight() {
+        return walletService.getHeight();
+    }
+
+    /**
      * Throws if this app cannot reach its BitcoinZ node.
      */
     public void checkNode() {
@@ -395,6 +409,29 @@ public class BtczTradeService {
             if (found == 0) throw new IllegalStateException("Deposit " + txid + " pays nothing to escrow " + escrowAddress);
         }
         return outputs;
+    }
+
+    /**
+     * A transaction in this node's wallet that spends the escrow, e.g. a payout the other trader
+     * already broadcast. Two traders adding their signature to the same arbitrator-signed payout
+     * make two versions with different ids, so the second must adopt the first instead of
+     * broadcasting its own.
+     *
+     * @return the spending transaction's hex, if the wallet has one
+     */
+    public Optional<String> findEscrowSpend(Collection<String> depositTxids, String escrowAddress) {
+        Set<String> escrowOutpoints = new HashSet<>();
+        for (BtczPrevOutput output : getDepositEscrowOutputs(depositTxids, escrowAddress, 0)) escrowOutpoints.add(output.getTxid() + ":" + output.getVout());
+        Set<String> checked = new HashSet<>(depositTxids);
+        for (BtczWalletTx walletTx : walletService.listTransactions(ESCROW_SPEND_SEARCH_DEPTH, 0)) {
+            if (!checked.add(walletTx.getTxid())) continue;
+            String hex = walletService.getTransactionHex(walletTx.getTxid());
+            for (JsonElement element : walletService.decodeRawTransaction(hex).getAsJsonArray("vin")) {
+                JsonObject in = element.getAsJsonObject();
+                if (in.has("txid") && escrowOutpoints.contains(in.get("txid").getAsString() + ":" + in.get("vout").getAsInt())) return Optional.of(hex);
+            }
+        }
+        return Optional.empty();
     }
 
     /**

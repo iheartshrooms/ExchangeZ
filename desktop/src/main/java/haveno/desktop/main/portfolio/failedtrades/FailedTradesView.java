@@ -22,9 +22,13 @@ import java.util.function.Function;
 import com.jfoenix.controls.JFXButton;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczFees;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.locale.Res;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
+import haveno.core.trade.protocol.TradePeer;
 import haveno.core.user.User;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.common.view.ActivatableViewAndModel;
@@ -91,6 +95,7 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
     private EventHandler<KeyEvent> keyEventEventHandler;
     private Scene scene;
     private XmrWalletService xmrWalletService;
+    private final BtczTradeService btczTradeService;
     private User user;
     private ContextMenu contextMenu;
 
@@ -98,10 +103,12 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
     public FailedTradesView(FailedTradesViewModel model,
                             TradeDetailsWindow tradeDetailsWindow,
                             XmrWalletService xmrWalletService,
+                            BtczTradeService btczTradeService,
                             User user) {
         super(model);
         this.tradeDetailsWindow = tradeDetailsWindow;
         this.xmrWalletService = xmrWalletService;
+        this.btczTradeService = btczTradeService;
         this.user = user;
     }
 
@@ -208,7 +215,7 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
                 handleContextMenu("portfolio.failed.penalty.msg",
                         Res.get(selectedFailedTrade.getMaker() == selectedFailedTrade.getBuyer() ? "shared.buyer" : "shared.seller"),
                         Res.get("shared.maker"),
-                        selectedFailedTrade.getMaker().getSecurityDeposit(),
+                        getPenalty(selectedFailedTrade, selectedFailedTrade.getMaker()),
                         selectedFailedTrade.getMaker().getReserveTxHash(),
                         selectedFailedTrade.getMaker().getReserveTxHex());
             });
@@ -218,7 +225,7 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
                 handleContextMenu("portfolio.failed.penalty.msg",
                         Res.get(selectedFailedTrade.getTaker() == selectedFailedTrade.getBuyer() ? "shared.buyer" : "shared.seller"),
                         Res.get("shared.taker"),
-                        selectedFailedTrade.getTaker().getSecurityDeposit(),
+                        getPenalty(selectedFailedTrade, selectedFailedTrade.getTaker()),
                         selectedFailedTrade.getTaker().getReserveTxHash(),
                         selectedFailedTrade.getTaker().getReserveTxHex());
             });
@@ -270,6 +277,13 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
         });
     }
 
+    // the penalty the trader's reserve tx pays: on BitcoinZ 25% of their deposit (the maker's for the whole offer)
+    private static BigInteger getPenalty(Trade trade, TradePeer trader) {
+        if (!BtczOfferService.isBitcoinZ()) return trader.getSecurityDeposit();
+        if (trader == trade.getMaker()) return BtczOfferService.getMakerPenalty(trade.getOffer());
+        return BtczTradeService.getTradePenalty(trade.getOffer().getOfferPayload(), trade.getAmount(), trader == trade.getBuyer());
+    }
+
     private void handleContextMenu(String msgKey, String buyerOrSeller, String makerOrTaker, BigInteger fee, String reserveTxHash, String reserveTxHex) {
         final Trade failedTrade = tableView.getSelectionModel().getSelectedItem().getTrade();
         log.debug("Found {} matching trade.", (failedTrade != null ? failedTrade.getId() : null));
@@ -278,10 +292,10 @@ public class FailedTradesView extends ActivatableViewAndModel<VBox, FailedTrades
                     buyerOrSeller,
                     makerOrTaker,
                     HavenoUtils.formatXmr(fee, true),
-                    "todo", // TODO: set reserve tx miner fee when verified
+                    BtczOfferService.isBitcoinZ() ? HavenoUtils.formatXmr(BtczFees.DEFAULT_FEE, true) : "todo", // TODO: set reserve tx miner fee when verified
                     reserveTxHash
                     )
-            ).onAction(() -> OfferViewUtil.submitTransactionHex(xmrWalletService, tableView, reserveTxHex)).show();
+            ).onAction(() -> OfferViewUtil.submitTransactionHex(xmrWalletService, btczTradeService, tableView, reserveTxHex)).show();
         } else {
             new Popup().error(Res.get("portfolio.failed.error.msg")).show();
         }

@@ -77,8 +77,8 @@ public final class DisputeOpenedMessage extends DisputeMessage {
                 .setUid(uid)
                 .setDispute(dispute.toProtoMessage())
                 .setSenderNodeAddress(senderNodeAddress.toProtoMessage())
-                .setType(SupportType.toProtoMessage(supportType))
-                .setOpenerUpdatedMultisigHex(openerUpdatedMultisigHex);
+                .setType(SupportType.toProtoMessage(supportType));
+        Optional.ofNullable(openerUpdatedMultisigHex).ifPresent(e -> builder.setOpenerUpdatedMultisigHex(openerUpdatedMultisigHex)); // null for BitcoinZ trades
         Optional.ofNullable(paymentSentMessage).ifPresent(e -> builder.setPaymentSentMessage(paymentSentMessage.toProtoNetworkEnvelope().getPaymentSentMessage()));
         return getNetworkEnvelopeBuilder().setDisputeOpenedMessage(builder).build();
     }

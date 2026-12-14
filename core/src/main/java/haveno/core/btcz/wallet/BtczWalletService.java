@@ -743,6 +743,13 @@ public class BtczWalletService {
         BigInteger total = BigInteger.ZERO;
         for (BtczUnspentOutput output : candidates) {
             if (total.compareTo(needed) >= 0 || selected.size() >= MAX_RESERVE_INPUTS) break;
+
+            // while a new block is being added, the wallet can briefly list an output a transaction in
+            // that block spends, so check each one against the node's chain and mempool as well
+            if (!getSpentOutputs(List.of(output.toOutpoint())).isEmpty()) {
+                log.info("Skipping BitcoinZ output {}:{} the wallet lists but the node already sees spent", output.getTxid(), output.getVout());
+                continue;
+            }
             selected.add(output);
             total = total.add(output.getAmount());
         }
