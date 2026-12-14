@@ -90,7 +90,7 @@ public class PaymentInstructionsWindow extends ReviewInfoWindow<PaymentInstructi
         Node rightValue;
         if (sending) {
             Label deadline = HeroWindowComponents.label(periodStarted ? HeroWindowComponents.dateTime(trade.getMaxTradePeriodDate()) :
-                    Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED), "review-pill");
+                    Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.getNumBlocksDepositsFinalized()), "review-pill");
             deadline.setGraphic(HeroWindowComponents.icon(MaterialDesignIcon.CALENDAR_CLOCK, "14", "glyph-icon"));
             rightValue = deadline;
         } else {

@@ -213,6 +213,15 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
     private static final long BTCZ_POLL_PERIOD_MS = 15000;
     public static final int NUM_BLOCKS_DEPOSITS_FINALIZED = 30; // ~1 hour before deposits are considered finalized
+
+    /**
+     * Confirmations after which the deposits count as final and the trade period starts: on
+     * BitcoinZ the same as the recommended wait (decided for ExchangeZ), on Monero
+     * NUM_BLOCKS_DEPOSITS_FINALIZED.
+     */
+    public static int getNumBlocksDepositsFinalized() {
+        return BtczOfferService.isBitcoinZ() ? BTCZ_RECOMMENDED_DEPOSIT_CONFIRMATIONS : NUM_BLOCKS_DEPOSITS_FINALIZED;
+    }
     public static final int NUM_BLOCKS_PAYOUT_FINALIZED = Config.baseCurrencyNetwork().isLocal() ? 60 : 720; // ~1 day before payout is considered finalized, after which the multisig wallet is retained but no longer opened or synced
     public static final int NUM_BLOCKS_PAYOUT_DELETED = Config.baseCurrencyNetwork().isLocal() ? 420 : 5040; // ~7 days before the retained multisig wallet is deleted (must be finalized first)
     private static final BigInteger MAX_PAYOUT_TX_CHANGE = BigInteger.valueOf(100000); // max atomic units left in multisig after payout
@@ -2180,7 +2189,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private Long getDepositsFinalizedHeight() {
         Long depositsConfirmedHeight = getDepositsConfirmedHeight();
         if (depositsConfirmedHeight == null) return null;
-        return depositsConfirmedHeight + NUM_BLOCKS_DEPOSITS_FINALIZED - 1;
+        return depositsConfirmedHeight + getNumBlocksDepositsFinalized() - 1;
     }
 
     public void addAndPersistChatMessage(ChatMessage chatMessage) {
@@ -2688,8 +2697,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         // automatically advance unlocked state to finalized if sufficient confirmations
         if (state == State.DEPOSIT_TXS_UNLOCKED_IN_BLOCKCHAIN) {
             Long numDepositsConfirmations = getNumDepositConfirmations();
-            if (numDepositsConfirmations != null && numDepositsConfirmations >= NUM_BLOCKS_DEPOSITS_FINALIZED) {
-                log.info("Auto-advancing state to {} for {} {} because deposits are unlocked and have at least {} confirmations", State.DEPOSIT_TXS_FINALIZED_IN_BLOCKCHAIN, this.getClass().getSimpleName(), getShortId(), NUM_BLOCKS_DEPOSITS_FINALIZED);
+            if (numDepositsConfirmations != null && numDepositsConfirmations >= getNumBlocksDepositsFinalized()) {
+                log.info("Auto-advancing state to {} for {} {} because deposits are unlocked and have at least {} confirmations", State.DEPOSIT_TXS_FINALIZED_IN_BLOCKCHAIN, this.getClass().getSimpleName(), getShortId(), getNumBlocksDepositsFinalized());
                 setStateDepositsFinalized();
             }
         }
@@ -3050,7 +3059,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // on BitcoinZ the period starts at the block in which the deposits are finalized
         if (BtczOfferService.isBitcoinZ()) {
-            Long finalizedTime = processModel.getBtczTradeService().getDepositsConfirmedTime(getBtczDepositTxids(), NUM_BLOCKS_DEPOSITS_FINALIZED);
+            Long finalizedTime = processModel.getBtczTradeService().getDepositsConfirmedTime(getBtczDepositTxids(), getNumBlocksDepositsFinalized());
             if (finalizedTime == null) return;
             synchronized (startTimeLock) {
                 if (startTime > 0) return;
@@ -3200,7 +3209,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 }
                 return true;
             } else {
-                return numDepositsConfirmations >= NUM_BLOCKS_DEPOSITS_FINALIZED;
+                return numDepositsConfirmations >= getNumBlocksDepositsFinalized();
             }
         }
     }
@@ -4798,7 +4807,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
 
         // deposits, until finalized
-        if (isDepositsPublished() && (btczDepositConfirmations == null || btczDepositConfirmations < NUM_BLOCKS_DEPOSITS_FINALIZED)) {
+        if (isDepositsPublished() && (btczDepositConfirmations == null || btczDepositConfirmations < getNumBlocksDepositsFinalized())) {
             List<TradePeer> depositors = getBtczDepositors();
             long confirmations = Long.MAX_VALUE;
             for (TradePeer depositor : depositors) {
@@ -4821,7 +4830,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             if (confirmations >= 0) setStateDepositsSeen();
             if (confirmations >= 1) setStateDepositsConfirmed();
             if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setStateDepositsUnlocked();
-            if (confirmations >= NUM_BLOCKS_DEPOSITS_FINALIZED) setStateDepositsFinalized();
+            if (confirmations >= getNumBlocksDepositsFinalized()) setStateDepositsFinalized();
             maybeUpdateTradePeriod();
 
             // the peers need this trader's deposits confirmed message, which carries its payment account key
@@ -5162,7 +5171,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
                     // update if idling wallet is expected to change state
                     long currentHeight = xmrConnectionService.getTargetHeight() - 1;
-                    boolean depositsFinalizeExpected = !isDepositsFinalized() && (currentHeight - getDepositsConfirmedHeight() >= NUM_BLOCKS_DEPOSITS_FINALIZED);
+                    boolean depositsFinalizeExpected = !isDepositsFinalized() && (currentHeight - getDepositsConfirmedHeight() >= getNumBlocksDepositsFinalized());
                     boolean payoutConfirmExpected = payoutHeight != null && !isPayoutConfirmed() && currentHeight >= payoutHeight;
                     boolean payoutUnlockExpected = payoutHeight != null && !isPayoutUnlocked() && currentHeight >= payoutHeight + XmrWalletService.NUM_BLOCKS_UNLOCK;
                     boolean payoutFinalizeExpected = payoutHeight != null && !isPayoutFinalized() && currentHeight >= payoutHeight + NUM_BLOCKS_PAYOUT_FINALIZED;
