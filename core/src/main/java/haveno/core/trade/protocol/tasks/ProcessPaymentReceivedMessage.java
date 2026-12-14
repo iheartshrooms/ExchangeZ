@@ -36,6 +36,7 @@ package haveno.core.trade.protocol.tasks;
 
 import haveno.common.taskrunner.TaskRunner;
 import haveno.core.account.sign.SignedWitness;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.support.dispute.Dispute;
 import haveno.core.trade.BuyerTrade;
 import haveno.core.trade.HavenoUtils;
@@ -165,7 +166,7 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
                             log.info("{} {} publishing signed payout tx from seller", trade.getClass().getSimpleName(), trade.getId());
                             trade.processPayoutTx(message.getSignedPayoutTxHex(), false, true); // re-verifies the seller's signed tx against the contract and re-broadcasts it, never creates a conflicting payout
                         } catch (Exception e) {
-                            if (message.getPayoutTxId() == null || !trade.isBuyer()) throw e;
+                            if (message.getPayoutTxId() == null || !trade.isBuyer() || BtczOfferService.isBitcoinZ()) throw e;
                             log.warn("Failed to process seller's signed payout tx for {} {}, observing payout tx {} by id. error={}", trade.getClass().getSimpleName(), trade.getId(), message.getPayoutTxId(), e.getMessage());
                             trade.processBuyerPayout(message.getPayoutTxId()); // buyer can validate payout tx by id with main wallet (in case of multisig issues)
                         }

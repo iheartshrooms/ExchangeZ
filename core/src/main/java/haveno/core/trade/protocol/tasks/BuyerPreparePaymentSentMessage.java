@@ -36,6 +36,7 @@ package haveno.core.trade.protocol.tasks;
 
 import com.google.common.base.Preconditions;
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.xmr.exceptions.WalletUnavailableException;
@@ -72,6 +73,16 @@ public class BuyerPreparePaymentSentMessage extends TradeTask {
             // skip if payout tx already created
             if (trade.getSelf().getUnsignedPayoutTxHex() != null) {
                 log.warn("Skipping preparation of payment sent message because payout tx is already created for {} {}", trade.getClass().getSimpleName(), trade.getShortId());
+                complete();
+                return;
+            }
+
+            // on BitcoinZ the buyer builds the payout from the escrow and signs it first
+            if (BtczOfferService.isBitcoinZ()) {
+                Preconditions.checkNotNull(trade.getSeller().getPaymentAccountPayload(), "Seller's payment account payload is null");
+                if (!trade.isDepositsUnlocked()) throw new IllegalStateException("Cannot mark payment sent before the deposits have " + Trade.BTCZ_DEPOSIT_CONFIRMATIONS + " confirmations for " + trade.getClass().getSimpleName() + " " + trade.getShortId());
+                trade.getSelf().setUnsignedPayoutTxHex(trade.createBtczPayoutTx());
+                trade.requestPersistence();
                 complete();
                 return;
             }

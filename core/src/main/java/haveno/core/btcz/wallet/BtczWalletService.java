@@ -135,6 +135,14 @@ public class BtczWalletService {
         return rpc.call("getblockcount").getAsLong();
     }
 
+    /**
+     * The time of the block at a height of the node's current chain, in milliseconds since 1970.
+     */
+    public long getBlockTime(long height) {
+        String hash = rpc.call("getblockhash", height).getAsString();
+        return rpc.call("getblockheader", hash).getAsJsonObject().get("time").getAsLong() * 1000;
+    }
+
     // ------------------------------- balances and addresses -------------------------------
 
     /**

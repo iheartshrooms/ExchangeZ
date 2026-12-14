@@ -18,6 +18,7 @@
 package haveno.core.trade.protocol.tasks;
 
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.support.dispute.Dispute;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -118,6 +119,10 @@ public class SellerPreparePaymentReceivedMessage extends TradeTask {
         log.info("Seller creating unsigned payout tx for trade {}", trade.getId());
         try {
             trade.getProcessModel().setPaymentSentPayoutTxStale(true);
+            if (BtczOfferService.isBitcoinZ()) {
+                trade.getSelf().setUnsignedPayoutTxHex(trade.createBtczPayoutTx()); // signed once, by the seller
+                return;
+            }
             MoneroTxWallet payoutTx = trade.createPayoutTx();
             trade.setPayoutTx(payoutTx);
             trade.getSelf().setUnsignedPayoutTxHex(payoutTx.getTxSet().getMultisigTxHex());
