@@ -18,6 +18,7 @@
 package haveno.desktop.main.portfolio.pendingtrades.steps.seller;
 
 import haveno.core.locale.Res;
+import haveno.core.trade.Trade;
 import haveno.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeStepView;
 
@@ -53,7 +54,7 @@ public class SellerStep1View extends TradeStepView {
 
     @Override
     protected String getInfoText() {
-        return Res.get("portfolio.pending.step1.info.buyer", getNumMinutesToUnlock());
+        return Res.get("portfolio.pending.step1.info.buyer", Trade.getNumDepositConfirmationsToPay());
     }
 
     @Override

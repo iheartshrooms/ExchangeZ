@@ -84,6 +84,7 @@ public class PendingTradesListItem implements FilterableListItem {
         tradeStatus = Bindings.createObjectBinding(
                 () -> calculateTradeStatus(showPaymentDetailsEarly.getOrDefault(trade.getId(), false)),
                 trade.stateProperty(), trade.payoutStateProperty(), trade.disputeStateProperty(), trade.tradePeriodStateProperty(),
+                trade.getDepositTxsUpdateCounter(), // the recommended wait on BitcoinZ ends at a confirmation count
                 showPaymentDetailsEarly);
 
         // the cancel states change off the user thread
@@ -173,7 +174,7 @@ public class PendingTradesListItem implements FilterableListItem {
             if (trade.isCancelActionable()) return trade.isCancelAgreed() ? TradeStatus.CANCEL_AGREED : TradeStatus.CANCEL_REQUESTED;
             if (trade.isSeller()) return TradeStatus.WAITING_BUYER;
             boolean recommendedWait = HavenoUtils.RECOMMEND_CONFIRMATIONS_BEFORE_SENDING_PAYMENT &&
-                    !trade.isDepositsFinalized() && !showPaymentDetailsEarly;
+                    !trade.isRecommendedWaitOver() && !showPaymentDetailsEarly;
             return recommendedWait ? TradeStatus.RECOMMENDED_WAIT : TradeStatus.SEND_PAYMENT;
         }
         return trade.isDepositsPublished() ? TradeStatus.CONFIRMING_DEPOSITS : TradeStatus.UPDATING;

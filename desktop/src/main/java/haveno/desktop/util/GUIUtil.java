@@ -955,6 +955,7 @@ public class GUIUtil {
     }
 
     public static boolean isReadyForTxBroadcastOrShowPopup(XmrWalletService xmrWalletService) {
+        if (BtczOfferService.isBitcoinZ()) return true; // BitcoinZ steps check their node when they use it
         XmrConnectionService xmrConnectionService = xmrWalletService.getXmrConnectionService();
         if (!xmrConnectionService.hasSufficientPeersForBroadcast()) {
             new Popup().information(Res.get("popup.warning.notSufficientConnectionsToXmrNetwork", xmrConnectionService.getMinBroadcastConnections())).show();

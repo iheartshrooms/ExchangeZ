@@ -19,7 +19,6 @@ package haveno.desktop.main.portfolio.pendingtrades.steps;
 
 import haveno.core.locale.Res;
 import haveno.core.trade.Trade;
-import haveno.core.xmr.wallet.XmrWalletService;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -60,7 +59,7 @@ public class TradeConfirmationPane extends VBox {
     }
 
     public void update(Long confirmations, boolean unlocked, boolean complete) {
-        int required = unlocked ? Trade.NUM_BLOCKS_DEPOSITS_FINALIZED : XmrWalletService.NUM_BLOCKS_UNLOCK;
+        int required = unlocked ? Trade.getRecommendedDepositConfirmations() : Trade.getNumDepositConfirmationsToPay();
         caption.setText(Res.get(unlocked && !complete ? "portfolio.pending.tradeView.additionalConfirmations" : "portfolio.pending.tradeView.depositConfirmations"));
         count.setText(confirmations == null ? "—" : Long.toString(confirmations));
         target.setText(complete ? "" : "/ " + required);
@@ -68,7 +67,7 @@ public class TradeConfirmationPane extends VBox {
         progress.setManaged(!complete);
         progress.setProgress(confirmations == null ? 0 : Math.min(1, (double) confirmations / required));
         estimate.setText(complete ? "" : confirmations == null ? Res.get("portfolio.pending.tradeView.awaitingDeposit") : confirmations >= required ? "" :
-                Res.get("portfolio.pending.tradeView.confirmationEstimate", (required - confirmations) * 2));
+                Res.get("portfolio.pending.tradeView.confirmationEstimate", Trade.getMinutesForBlocks(required - confirmations)));
         progress.setAccessibleText(confirmations == null ? Res.get("portfolio.pending.tradeView.awaitingDeposit") :
                 Res.get("portfolio.pending.tradeView.confirmationCount", confirmations, required));
     }
