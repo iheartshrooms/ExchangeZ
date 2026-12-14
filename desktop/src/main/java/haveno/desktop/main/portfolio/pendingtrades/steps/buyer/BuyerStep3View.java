@@ -74,6 +74,13 @@ public class BuyerStep3View extends TradeStepView {
         if (account != null)
             gridPane.add(createAccountSummary(Res.getWithCol("portfolio.pending.tradeView.paymentDetails"),
                     account.getPaymentDetailsForTradePopup(getCurrencyCode(trade))), 0, ++gridRow, 2, 1);
+
+        // the transaction ID the buyer added as proof of a crypto payment
+        if (model.isBlockChainMethod()) {
+            String txId = trade.getCounterCurrencyTxId();
+            gridPane.add(createAccountSummary(Res.getWithCol("portfolio.pending.step3_buyer.paymentProof"),
+                    txId != null && !txId.isEmpty() ? txId : Res.get("portfolio.pending.step3_buyer.paymentProof.none")), 0, ++gridRow, 2, 1);
+        }
     }
 
     @Override

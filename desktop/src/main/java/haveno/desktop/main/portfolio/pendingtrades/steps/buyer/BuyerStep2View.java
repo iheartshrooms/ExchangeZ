@@ -38,6 +38,7 @@ import haveno.desktop.main.portfolio.PortfolioView;
 import haveno.desktop.main.portfolio.pendingtrades.PendingTradesView;
 import haveno.desktop.main.overlays.windows.PaymentInstructionsWindow;
 import haveno.desktop.main.overlays.windows.PaymentConfirmationWindow;
+import haveno.desktop.main.overlays.windows.PaymentProofWindow;
 import haveno.desktop.components.BusyAnimation;
 import haveno.desktop.components.paymentmethods.AchTransferForm;
 import haveno.desktop.components.paymentmethods.AdvancedCashForm;
@@ -738,6 +739,19 @@ public class BuyerStep2View extends TradeStepView {
         }
 
         if (!model.dataModel.isReadyForTxBroadcast()) {
+            return;
+        }
+
+        // a buyer paying with crypto may add the payment's transaction ID as proof
+        if (model.isBlockChainMethod()) {
+            new PaymentProofWindow(trade.getOffer().getCounterCurrencyCode())
+                    .onConfirm(txId -> {
+                        trade.setCounterCurrencyTxId(txId);
+                        trade.setCounterCurrencyExtraData(null);
+                        model.dataModel.tradeManager.requestPersistence();
+                        showConfirmPaymentSentPopup();
+                    })
+                    .show();
             return;
         }
 
