@@ -17,6 +17,7 @@
 
 package haveno.core.btcz;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import haveno.core.btcz.model.BtczDepositTx;
@@ -66,6 +67,9 @@ public class BtczTradeService {
 
     // how many recent wallet transactions findEscrowSpend() looks through
     private static final int ESCROW_SPEND_SEARCH_DEPTH = 500;
+
+    // confirmations coins sent to an escrow beyond its deposits need before a dispute payout spends them, as for the deposits
+    public static final int EXTRA_ESCROW_OUTPUT_CONFIRMATIONS = 5;
 
     private final BtczWalletService walletService;
     private final BtczOfferService offerService;
@@ -340,6 +344,13 @@ public class BtczTradeService {
     }
 
     /**
+     * The raw hex of a transaction this node's wallet knows, such as the other trader's deposit.
+     */
+    public String getTransactionHex(String txid) {
+        return walletService.getTransactionHex(txid);
+    }
+
+    /**
      * The id of a raw transaction.
      */
     public String getTxid(String txHex) {
@@ -460,6 +471,115 @@ public class BtczTradeService {
         List<BtczPrevOutput> escrowOutputs = getDepositEscrowOutputs(depositTxids, escrowAddress, 1);
         walletService.checkPayoutTransaction(payoutTxHex, escrowOutputs, expectedOutputs, networkFee);
         return walletService.signRawTransaction(payoutTxHex, escrowOutputs);
+    }
+
+    // ------------------------------- extra coins in the escrow -------------------------------
+
+    /**
+     * Coins sent to a trade's escrow on top of its deposits, e.g. by mistake, that this node sees
+     * unspent with at least the given confirmations. Only a dispute payout spends them, when the
+     * arbitrator's ruling pays out everything in the escrow.
+     */
+    public List<BtczPrevOutput> getExtraEscrowOutputs(Collection<String> depositTxids, String escrowAddress, int minConfirmations) {
+        Set<String> depositOutpoints = new HashSet<>();
+        for (BtczPrevOutput output : getDepositEscrowOutputs(depositTxids, escrowAddress, 0)) depositOutpoints.add(output.getTxid().toLowerCase() + ":" + output.getVout());
+        List<BtczPrevOutput> extras = new ArrayList<>();
+        for (BtczUnspentOutput output : getEscrowOutputs(escrowAddress, minConfirmations)) {
+            BtczPrevOutput prev = output.toPrevOutput();
+            if (!depositOutpoints.contains(prev.getTxid().toLowerCase() + ":" + prev.getVout())) extras.add(prev);
+        }
+        return extras;
+    }
+
+    /**
+     * Builds a payout spending the trade's deposits and, if the outputs plus fee add up to more
+     * than the deposits hold, also every extra escrow output with at least
+     * EXTRA_ESCROW_OUTPUT_CONFIRMATIONS, and signs it, as the arbitrator does for a ruling.
+     *
+     * @throws IllegalArgumentException if the outputs plus fee match neither the deposits nor the deposits and extras
+     */
+    public BtczSignResult createAndSignDisputePayout(Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> outputs, BigInteger networkFee) {
+        BigInteger total = networkFee;
+        for (BigInteger amount : outputs.values()) total = total.add(amount);
+        BigInteger depositTotal = sum(getDepositEscrowOutputs(depositTxids, escrowAddress, 1));
+        if (total.compareTo(depositTotal) <= 0) return createAndSignPayout(depositTxids, escrowAddress, outputs, networkFee);
+        List<BtczPrevOutput> extras = getExtraEscrowOutputs(depositTxids, escrowAddress, EXTRA_ESCROW_OUTPUT_CONFIRMATIONS);
+        if (!total.equals(depositTotal.add(sum(extras)))) {
+            throw new IllegalArgumentException("A dispute payout must pay out the deposits (" + depositTotal + ") or everything in the escrow ("
+                    + depositTotal.add(sum(extras)) + "), but pays " + total);
+        }
+        List<BtczPrevOutput> escrowOutputs = new ArrayList<>(getDepositEscrowOutputs(depositTxids, escrowAddress, 1));
+        escrowOutputs.addAll(extras);
+        BtczFees.checkFee(networkFee);
+        List<BtczOutpoint> inputs = new ArrayList<>();
+        for (BtczPrevOutput output : escrowOutputs) inputs.add(new BtczOutpoint(output.getTxid(), output.getVout()));
+        String unsigned = walletService.createRawTransaction(inputs, outputs, 0, 0L);
+        walletService.checkPayoutTransaction(unsigned, escrowOutputs, outputs, networkFee);
+        BtczSignResult signed = walletService.signRawTransaction(unsigned, escrowOutputs);
+        if (signed.getHex().equals(unsigned)) throw new IllegalStateException("Could not sign the payout: " + signed.getErrors());
+        return signed;
+    }
+
+    /**
+     * The escrow outputs a dispute payout spends: all of the deposits' escrow outputs, plus any
+     * other input the payout has, each checked against this node to pay the escrow and have at
+     * least EXTRA_ESCROW_OUTPUT_CONFIRMATIONS. Read from the node's wallet, so they are still
+     * found once the payout spends them.
+     *
+     * @throws IllegalArgumentException if an extra input does not pay the escrow or has too few confirmations
+     */
+    public List<BtczPrevOutput> getDisputePayoutEscrowOutputs(String payoutTxHex, Collection<String> depositTxids, String escrowAddress) {
+        List<BtczPrevOutput> outputs = new ArrayList<>(getDepositEscrowOutputs(depositTxids, escrowAddress, 1));
+        Set<String> known = new HashSet<>();
+        for (BtczPrevOutput output : outputs) known.add(output.getTxid().toLowerCase() + ":" + output.getVout());
+        for (JsonElement element : walletService.decodeRawTransaction(payoutTxHex).getAsJsonArray("vin")) {
+            JsonObject in = element.getAsJsonObject();
+            if (!in.has("txid")) continue;
+            String txid = in.get("txid").getAsString();
+            int vout = in.get("vout").getAsInt();
+            if (!known.add(txid.toLowerCase() + ":" + vout)) continue;
+            long confirmations = walletService.getConfirmations(txid);
+            if (confirmations < EXTRA_ESCROW_OUTPUT_CONFIRMATIONS) {
+                throw new IllegalArgumentException("Payout spends " + txid + ":" + vout + ", which has " + confirmations + " confirmations but needs " + EXTRA_ESCROW_OUTPUT_CONFIRMATIONS);
+            }
+            JsonArray vouts = walletService.decodeRawTransaction(walletService.getTransactionHex(txid)).getAsJsonArray("vout");
+            if (vout < 0 || vout >= vouts.size()) throw new IllegalArgumentException("Payout spends unknown output " + txid + ":" + vout);
+            JsonObject out = vouts.get(vout).getAsJsonObject();
+            JsonObject script = out.getAsJsonObject("scriptPubKey");
+            if (!script.has("addresses") || script.getAsJsonArray("addresses").size() != 1
+                    || !escrowAddress.equals(script.getAsJsonArray("addresses").get(0).getAsString())) {
+                throw new IllegalArgumentException("Payout spends " + txid + ":" + vout + ", which does not pay escrow " + escrowAddress);
+            }
+            outputs.add(new BtczPrevOutput(txid, vout, script.get("hex").getAsString(), null, BtczAmounts.fromJson(out.get("value"))));
+        }
+        return outputs;
+    }
+
+    /**
+     * Checks a dispute payout another party signed, which may also spend extra escrow outputs,
+     * and adds this wallet's signature.
+     *
+     * @throws IllegalArgumentException if the payout differs from the expected one
+     */
+    public BtczSignResult checkAndSignDisputePayout(String payoutTxHex, Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> expectedOutputs, BigInteger networkFee) {
+        List<BtczPrevOutput> escrowOutputs = getDisputePayoutEscrowOutputs(payoutTxHex, depositTxids, escrowAddress);
+        walletService.checkPayoutTransaction(payoutTxHex, escrowOutputs, expectedOutputs, networkFee);
+        return walletService.signRawTransaction(payoutTxHex, escrowOutputs);
+    }
+
+    /**
+     * Checks a dispute payout without signing it.
+     *
+     * @throws IllegalArgumentException if the payout differs from the expected one
+     */
+    public void checkDisputePayout(String payoutTxHex, Collection<String> depositTxids, String escrowAddress, Map<String, BigInteger> expectedOutputs, BigInteger networkFee) {
+        walletService.checkPayoutTransaction(payoutTxHex, getDisputePayoutEscrowOutputs(payoutTxHex, depositTxids, escrowAddress), expectedOutputs, networkFee);
+    }
+
+    private static BigInteger sum(List<BtczPrevOutput> outputs) {
+        BigInteger total = BigInteger.ZERO;
+        for (BtczPrevOutput output : outputs) total = total.add(output.getAmount());
+        return total;
     }
 
     /**

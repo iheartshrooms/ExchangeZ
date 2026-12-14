@@ -317,6 +317,15 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                 " " +
                 HavenoUtils.formatXmr(trade.getSeller().getSecurityDeposit(), true);
         addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("shared.securityDeposit"), securityDeposit);
+
+        // coins sent to the escrow beyond the deposits, which only a payout of everything in the escrow includes
+        if (BtczOfferService.isBitcoinZ() && !trade.isPayoutPublished()) {
+            BigInteger extra = trade.getBtczExtraEscrowBalance();
+            if (extra.signum() > 0) {
+                addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("disputeSummaryWindow.btczExtraEscrow"),
+                        Res.get("disputeSummaryWindow.btczExtraEscrow.value", HavenoUtils.formatXmr(extra, true), HavenoUtils.formatXmr(trade.getWalletBalance(), true)));
+            }
+        }
     }
 
     private void addTradeAmountPayoutControls() {
