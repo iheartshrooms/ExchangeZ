@@ -23,6 +23,7 @@ import haveno.common.crypto.PubKeyRing;
 import haveno.common.proto.network.NetworkEnvelope;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.support.dispute.Dispute;
 import haveno.core.support.messages.ChatMessage;
@@ -427,6 +428,9 @@ public abstract class SupportManager {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private boolean isReady() {
+
+        // BitcoinZ apps have no Monero wallet to wait for; steps that need the BitcoinZ node check it themselves
+        if (BtczOfferService.isBitcoinZ()) return allServicesInitialized && p2PService.isBootstrapped();
         return allServicesInitialized &&
                 p2PService.isBootstrapped() &&
                 xmrConnectionService.isDownloadComplete() &&

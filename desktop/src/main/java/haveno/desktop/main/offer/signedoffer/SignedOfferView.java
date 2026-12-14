@@ -19,6 +19,7 @@ package haveno.desktop.main.offer.signedoffer;
 
 import com.google.inject.Inject;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.locale.Res;
 import haveno.core.offer.SignedOffer;
 import haveno.core.trade.HavenoUtils;
@@ -83,13 +84,15 @@ public class SignedOfferView extends ActivatableViewAndModel<VBox, SignedOffersV
     private SignedOfferListItem selectedSignedOffer;
 
     private final XmrWalletService xmrWalletService;
+    private final BtczTradeService btczTradeService;
 
     private ContextMenu contextMenu;
 
     @Inject
-    public SignedOfferView(SignedOffersViewModel model, XmrWalletService xmrWalletService) {
+    public SignedOfferView(SignedOffersViewModel model, XmrWalletService xmrWalletService, BtczTradeService btczTradeService) {
         super(model);
         this.xmrWalletService = xmrWalletService;
+        this.btczTradeService = btczTradeService;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -147,7 +150,7 @@ public class SignedOfferView extends ActivatableViewAndModel<VBox, SignedOffersV
                         HavenoUtils.formatXmr(signedOffer.getReserveTxMinerFee(), true),
                         signedOffer.getReserveTxHash(),
                         signedOffer.getReserveTxKeyImages())
-                ).onAction(() -> OfferViewUtil.submitTransactionHex(xmrWalletService, tableView,
+                ).onAction(() -> OfferViewUtil.submitTransactionHex(xmrWalletService, btczTradeService, tableView,
                         signedOffer.getReserveTxHex())).show();
             } else {
                 new Popup().error(Res.get("support.prompt.signedOffer.error.msg")).show();

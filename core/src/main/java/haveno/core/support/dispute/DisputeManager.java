@@ -47,6 +47,7 @@ import haveno.common.util.MathUtils;
 import haveno.common.util.Tuple2;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.offer.OfferPayload;
@@ -1047,13 +1048,16 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
             // tx; send the tx validated or created here, since a concurrent close for another ruling can replace the stored one
             TradePeer receiver = trade.getTradePeer(dispute.getTraderPubKeyRing());
             String unsignedPayoutTxHex = receiver.getUnsignedPayoutTxHex();
-            if (!trade.isPayoutPublished() && receiver.getUpdatedMultisigHex() != null && (unsignedPayoutTxHex == null || !trade.isDisputePayoutTxFor(unsignedPayoutTxHex, disputeResult))) {
-                unsignedPayoutTxHex = trade.createDisputePayoutTx(dispute.getContract(), disputeResult, true).getTxSet().getMultisigTxHex();
+            // (BitcoinZ escrows have no multisig state to wait for, so the payout can always be created)
+            boolean isBitcoinZ = BtczOfferService.isBitcoinZ();
+            if (!trade.isPayoutPublished() && (isBitcoinZ || receiver.getUpdatedMultisigHex() != null) && (unsignedPayoutTxHex == null || !trade.isDisputePayoutTxFor(unsignedPayoutTxHex, disputeResult))) {
+                if (isBitcoinZ) unsignedPayoutTxHex = trade.createBtczDisputePayoutTx(dispute.getContract(), disputeResult);
+                else unsignedPayoutTxHex = trade.createDisputePayoutTx(dispute.getContract(), disputeResult, true).getTxSet().getMultisigTxHex();
             }
 
             // create dispute closed message
             TradePeer receiverPeer = receiver == trade.getBuyer() ? trade.getSeller() : trade.getBuyer();
-            boolean deferPublishPayout = !exists && unsignedPayoutTxHex != null && receiverPeer.getUpdatedMultisigHex() != null && (trade.getDisputeState() == Trade.DisputeState.ARBITRATOR_SENT_DISPUTE_CLOSED_MSG || trade.getDisputeState().ordinal() >= Trade.DisputeState.ARBITRATOR_SAW_ARRIVED_DISPUTE_CLOSED_MSG.ordinal());
+            boolean deferPublishPayout = !exists && unsignedPayoutTxHex != null && (isBitcoinZ || receiverPeer.getUpdatedMultisigHex() != null) && (trade.getDisputeState() == Trade.DisputeState.ARBITRATOR_SENT_DISPUTE_CLOSED_MSG || trade.getDisputeState().ordinal() >= Trade.DisputeState.ARBITRATOR_SAW_ARRIVED_DISPUTE_CLOSED_MSG.ordinal());
             DisputeClosedMessage disputeClosedMessage = new DisputeClosedMessage(disputeResult,
                     p2PService.getAddress(),
                     UUID.randomUUID().toString(),

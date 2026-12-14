@@ -50,6 +50,7 @@ import haveno.core.api.XmrConnectionListener;
 import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczTradeService;
+import haveno.core.btcz.model.BtczPrevOutput;
 import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
@@ -144,6 +145,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -553,6 +555,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private transient TaskLooper btczPollLooper;
     private final transient Object btczPollLock = new Object();
     private transient Long btczDepositConfirmations; // fewest confirmations of the deposits, null while unknown
+    private transient long btczProtocolErrorTimeMs;
     @Getter
     private volatile boolean isCompleted;
     @Getter
@@ -1099,6 +1102,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public BigInteger getWalletBalance() {
+        if (BtczOfferService.isBitcoinZ()) return getBtczEscrowBalance();
         synchronized (walletLock) {
             return getWallet().getBalance();
         }
@@ -1523,6 +1527,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     // true when the unsigned payout tx pays the dispute result's amounts, so a revised ruling is not sent with a prior
     // ruling's tx; a decode failure propagates so the caller aborts rather than creating a conflicting tx
     public boolean isDisputePayoutTxFor(String unsignedPayoutTxHex, DisputeResult disputeResult) {
+        if (BtczOfferService.isBitcoinZ()) return isBtczDisputePayoutTxFor(unsignedPayoutTxHex, disputeResult);
         synchronized (walletLock) {
             MoneroTxSet txSet = getWallet().describeTxSet(new MoneroTxSet().setMultisigTxHex(unsignedPayoutTxHex));
             if (txSet.getTxs() == null || txSet.getTxs().size() != 1) return false;
@@ -1542,6 +1547,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public MoneroTxWallet createDisputePayoutTx(Contract contract, DisputeResult disputeResult, boolean updateState) {
+        if (BtczOfferService.isBitcoinZ()) throw new IllegalStateException("BitcoinZ dispute payouts are created with createBtczDisputePayoutTx()");
         synchronized (walletLock) {
 
             // update wallet
@@ -1816,6 +1822,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public void processDisputePayoutTx() {
+        if (BtczOfferService.isBitcoinZ()) {
+            processBtczDisputePayoutTx();
+            return;
+        }
         synchronized (walletLock) {
             synchronized (HavenoUtils.getWalletFunctionLock()) {
                 for (int i = 0; i < TradeProtocol.MAX_ATTEMPTS; i++) {
@@ -2104,7 +2114,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     public Long getNumDepositConfirmations() {
         if (BtczOfferService.isBitcoinZ()) {
-            if (btczDepositConfirmations == null && isDepositsPublished()) {
+            if (btczDepositConfirmations == null && isInitialized && isDepositsPublished()) {
                 try {
                     long confirmations = processModel.getBtczTradeService().getDepositConfirmations(getBtczDepositTxids());
                     if (confirmations >= 0) btczDepositConfirmations = confirmations;
@@ -2364,6 +2374,12 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             return;
         }
 
+        // BitcoinZ trades have no trade wallet to check
+        if (BtczOfferService.isBitcoinZ()) {
+            onBtczProtocolError();
+            return;
+        }
+
         // remove immediately if deposit not requested, else schedule retries below
         if (!isDepositRequested()) {
             if (removeTradeOnError()) return;
@@ -2506,7 +2522,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
 
         // re-freeze outputs
-        xmrWalletService.freezeOutputs(getSelf().getReserveTxKeyImages());
+        if (!BtczOfferService.isBitcoinZ()) xmrWalletService.freezeOutputs(getSelf().getReserveTxKeyImages());
 
         // restore trade from failed trades
         processModel.getTradeManager().onMoveFailedTradeToPendingTrades(this);
@@ -4539,6 +4555,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     // TODO: wallet is sometimes missing balance or deposits, due to reorgs, specific daemon connections, not saving?
     public void recoverIfMissingWalletData() {
+        if (BtczOfferService.isBitcoinZ()) return; // no trade wallet
         synchronized (walletLock) {
             if (isWalletMissingData()) {
                 log.warn("Wallet is missing data for {} {}, attempting to recover", getClass().getSimpleName(), getShortId());
@@ -4734,6 +4751,12 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         if (isShutDownStarted) return;
         BtczTradeService tradeService = processModel.getBtczTradeService();
 
+        // after a protocol error, wait to see whether the arbitrator published the deposits
+        if (isProtocolErrorHandlingScheduled() && !isDepositsPublished()) {
+            checkBtczDepositsAfterError(tradeService);
+            return;
+        }
+
         // deposits, until finalized
         if (isDepositsPublished() && (btczDepositConfirmations == null || btczDepositConfirmations < NUM_BLOCKS_DEPOSITS_FINALIZED)) {
             List<TradePeer> depositors = getBtczDepositors();
@@ -4756,6 +4779,16 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             maybeUpdateTradePeriod();
         }
 
+        // a payout this app did not broadcast itself, as the arbitrator sees a dispute payout the traders signed
+        if (payoutTxId == null && isDepositsUnlocked() && (isArbitrator() || getDisputeState().isDisputed())) {
+            Optional<String> spend = tradeService.findEscrowSpend(getBtczDepositTxids(), processModel.getMultisigAddress());
+            if (spend.isPresent()) {
+                payoutTxHex = spend.get();
+                payoutTxId = tradeService.getTxid(spend.get());
+                log.info("Found BitcoinZ payout {} of {} {}", payoutTxId, getClass().getSimpleName(), getShortId());
+            }
+        }
+
         // payout
         if (payoutTxId != null) {
             long confirmations = tradeService.getConfirmations(payoutTxId);
@@ -4772,6 +4805,159 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 stopBtczPolling();
             }
         }
+        requestPersistence();
+    }
+
+    // a trade that failed before its deposits were published
+    private void onBtczProtocolError() {
+
+        // the arbitrator keeps the trade with the traders' reserve txs, so it can broadcast one as a penalty
+        if (this instanceof ArbitratorTrade) {
+            if (getMaker().getReserveTxHex() != null || getTaker().getReserveTxHex() != null) {
+                log.warn("Keeping {} {} in failed trades with its reserve txs, which can be broadcast as a penalty", getClass().getSimpleName(), getShortId());
+                processModel.getTradeManager().onMoveInvalidTradeToFailedTrades(this);
+            } else {
+                removeTradeOnError();
+            }
+            return;
+        }
+
+        // a trader that never sent its deposit cannot have one in the escrow
+        if (!isDepositRequested()) {
+            removeTradeOnError();
+            return;
+        }
+
+        // otherwise watch for the deposits for a few blocks before removing the trade
+        if (processModel.getTradeProtocolErrorHeight() == 0) {
+            long height = processModel.getBtczTradeService().getHeight();
+            log.warn("Scheduling to remove {} {} unless its deposit appears within {} blocks of height {}", getClass().getSimpleName(), getShortId(), DELETE_AFTER_NUM_BLOCKS, height);
+            processModel.setTradeProtocolErrorHeight(height);
+        }
+        btczProtocolErrorTimeMs = System.currentTimeMillis();
+        processModel.getTradeManager().onMoveInvalidTradeToFailedTrades(this);
+        requestPersistence();
+        startBtczPolling();
+    }
+
+    // restores the trade if the arbitrator published the deposits after all, else removes it once enough blocks have passed
+    private void checkBtczDepositsAfterError(BtczTradeService tradeService) {
+        String depositTxid = getSelf().getDepositTxHash();
+        if (depositTxid != null && tradeService.getConfirmations(depositTxid) >= 0) {
+            log.warn("Deposit {} of {} {} was published after a protocol error, restoring the trade", depositTxid, getClass().getSimpleName(), getShortId());
+            setStateIfValidTransitionTo(State.ARBITRATOR_PUBLISHED_DEPOSIT_TXS);
+            processModel.setTradeProtocolErrorHeight(0);
+            restoreDepositsPublishedTrade();
+            return;
+        }
+        if (tradeService.getHeight() < processModel.getTradeProtocolErrorHeight() + DELETE_AFTER_NUM_BLOCKS) return;
+        if (System.currentTimeMillis() - btczProtocolErrorTimeMs < DELETE_AFTER_MS) return;
+        log.warn("Removing {} {} because its deposit was not published", getClass().getSimpleName(), getShortId());
+        stopBtczPolling();
+        ThreadUtils.execute(() -> removeTradeOnError(), getId());
+    }
+
+    // what the escrow holds: the escrow outputs of the deposits this node knows, skipping one it does not know
+    private BigInteger getBtczEscrowBalance() {
+        BigInteger balance = BigInteger.ZERO;
+        for (String txid : getBtczDepositTxids()) {
+            try {
+                for (BtczPrevOutput output : processModel.getBtczTradeService().getDepositEscrowOutputs(List.of(txid), processModel.getMultisigAddress(), 0)) {
+                    balance = balance.add(output.getAmount());
+                }
+            } catch (IllegalStateException e) {
+                log.warn("Leaving deposit {} out of the escrow balance of {} {}: {}", txid, getClass().getSimpleName(), getShortId(), e.getMessage());
+            }
+        }
+        return balance;
+    }
+
+    // a dispute payout: each trader gets the ruling's amount less their share of the network fee, as in Haveno
+    private Map<String, BigInteger> getBtczDisputePayoutOutputs(Contract contract, DisputeResult disputeResult) {
+        BigInteger[] fees = getBuyerSellerPayoutTxFee(disputeResult, BtczFees.DEFAULT_FEE);
+        BigInteger buyerAmount = disputeResult.getBuyerPayoutAmountBeforeCost().subtract(fees[0]);
+        BigInteger sellerAmount = disputeResult.getSellerPayoutAmountBeforeCost().subtract(fees[1]);
+        if (buyerAmount.signum() < 0 || sellerAmount.signum() < 0) throw new IllegalArgumentException("A dispute payout cannot be negative after the network fee");
+        Map<String, BigInteger> outputs = new LinkedHashMap<>();
+        if (buyerAmount.signum() > 0) outputs.put(contract.getBuyerPayoutAddressString(), buyerAmount);
+        if (sellerAmount.signum() > 0) outputs.put(contract.getSellerPayoutAddressString(), sellerAmount);
+        return outputs;
+    }
+
+    /**
+     * Builds the payout a dispute ruling calls for and signs it with the arbitrator's key.
+     * The trader who receives it adds the second signature and broadcasts it.
+     *
+     * @return the payout, signed once
+     */
+    public String createBtczDisputePayoutTx(Contract contract, DisputeResult disputeResult) {
+        if (isPayoutPublished()) throw new IllegalStateException("Cannot create dispute payout tx because payout tx is already published for trade " + getId());
+        BtczSignResult signed = processModel.getBtczTradeService().createAndSignPayout(getBtczDepositTxids(), processModel.getMultisigAddress(),
+                getBtczDisputePayoutOutputs(contract, disputeResult), BtczFees.DEFAULT_FEE);
+        log.info("Created BitcoinZ dispute payout signed by the arbitrator for {} {}", getClass().getSimpleName(), getShortId());
+        getBuyer().setUnsignedPayoutTxHex(signed.getHex());
+        getSeller().setUnsignedPayoutTxHex(signed.getHex());
+        requestPersistence();
+        return signed.getHex();
+    }
+
+    private boolean isBtczDisputePayoutTxFor(String payoutTxHex, DisputeResult disputeResult) {
+        try {
+            processModel.getBtczTradeService().checkPayout(payoutTxHex, getBtczDepositTxids(), processModel.getMultisigAddress(),
+                    getBtczDisputePayoutOutputs(getContract(), disputeResult), BtczFees.DEFAULT_FEE);
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return false;
+        }
+    }
+
+    // checks the arbitrator's dispute payout against the ruling, adds this trader's signature and broadcasts it
+    private void processBtczDisputePayoutTx() {
+        Dispute dispute = HavenoUtils.arbitrationManager.findDispute(getId()).orElseThrow(() -> new IllegalArgumentException("Trader has no dispute when signing dispute payout tx for trade " + getId()));
+        Contract contract = getContract();
+        if (!contract.equals(dispute.getContract())) throw new IllegalArgumentException("Dispute contract does not match trade contract for trade " + getId());
+        DisputeResult disputeResult = dispute.getDisputeResultProperty().get();
+        Map<String, BigInteger> outputs = getBtczDisputePayoutOutputs(contract, disputeResult);
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        String escrowAddress = processModel.getMultisigAddress();
+
+        // adopt the other trader's version if they already signed and broadcast the payout
+        Optional<String> published = tradeService.findEscrowSpend(getBtczDepositTxids(), escrowAddress);
+        if (published.isPresent() && getPayoutTxHex() == null) {
+            log.info("Escrow of {} {} was already paid out, checking that payout against the ruling", getClass().getSimpleName(), getShortId());
+            setPayoutTxHex(published.get());
+        }
+        if (getPayoutTxHex() == null) {
+            String arbitratorSignedHex = getArbitrator().getDisputeClosedMessage().getUnsignedPayoutTxHex();
+            BtczSignResult signed = tradeService.checkAndSignPayout(arbitratorSignedHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            if (!signed.isComplete()) throw new IllegalArgumentException("Dispute payout is not fully signed after adding this trader's signature: " + signed.getErrors());
+            setPayoutTxHex(signed.getHex());
+        } else {
+            tradeService.checkPayout(getPayoutTxHex(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+        }
+        String txid;
+        try {
+            txid = tradeService.broadcast(getPayoutTxHex());
+        } catch (RuntimeException e) {
+
+            // the other trader may have broadcast their version first
+            Optional<String> other = tradeService.findEscrowSpend(getBtczDepositTxids(), escrowAddress);
+            if (other.isEmpty()) throw e;
+            tradeService.checkPayout(other.get(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            log.info("Adopting the other trader's dispute payout for {} {}", getClass().getSimpleName(), getShortId());
+            setPayoutTxHex(other.get());
+            txid = tradeService.getTxid(other.get());
+        }
+        log.info("Published BitcoinZ dispute payout {} for {} {}", txid, getClass().getSimpleName(), getShortId());
+        payoutTxId = txid;
+        BigInteger[] fees = getBuyerSellerPayoutTxFee(disputeResult, BtczFees.DEFAULT_FEE);
+        getBuyer().setPayoutTxFee(fees[0]);
+        getSeller().setPayoutTxFee(fees[1]);
+        getBuyer().setPayoutAmount(outputs.getOrDefault(contract.getBuyerPayoutAddressString(), BigInteger.ZERO));
+        getSeller().setPayoutAmount(outputs.getOrDefault(contract.getSellerPayoutAddressString(), BigInteger.ZERO));
+        setPayoutStatePublished();
+        dispute.setDisputePayoutTxId(txid);
+        HavenoUtils.arbitrationManager.requestPersistence(this);
         requestPersistence();
     }
 
