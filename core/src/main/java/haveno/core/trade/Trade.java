@@ -4809,6 +4809,11 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                     tradeService.broadcast(depositor.getDepositTxHex());
                     txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
                 }
+                // keep a copy of the other trader's deposit once this node has it, to broadcast it again if a reorg drops it
+                if (txConfirmations >= 0 && depositor.getDepositTxHex() == null) {
+                    depositor.setDepositTxHex(tradeService.getTransactionHex(depositor.getDepositTxHash()));
+                    requestPersistence();
+                }
                 btczConfirmations.put(depositor.getDepositTxHash(), txConfirmations);
                 confirmations = Math.min(confirmations, txConfirmations);
             }
@@ -4909,7 +4914,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         ThreadUtils.execute(() -> removeTradeOnError(), getId());
     }
 
-    // what the escrow holds: the escrow outputs of the deposits this node knows, skipping one it does not know
+    // what the escrow holds: the escrow outputs of the deposits this node knows, skipping one it does not know, plus extra coins sent to it
     private BigInteger getBtczEscrowBalance() {
         BigInteger balance = BigInteger.ZERO;
         for (String txid : getBtczDepositTxids()) {
@@ -4921,7 +4926,26 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 log.warn("Leaving deposit {} out of the escrow balance of {} {}: {}", txid, getClass().getSimpleName(), getShortId(), e.getMessage());
             }
         }
-        return balance;
+        return balance.add(getBtczExtraEscrowBalance());
+    }
+
+    /**
+     * Coins sent to this trade's escrow on top of its deposits, with enough confirmations for a
+     * dispute payout to spend them. A ruling that pays out everything in the escrow includes them.
+     */
+    public BigInteger getBtczExtraEscrowBalance() {
+        if (isPayoutPublished() || processModel.getMultisigAddress() == null) return BigInteger.ZERO;
+        try {
+            BigInteger total = BigInteger.ZERO;
+            for (BtczPrevOutput output : processModel.getBtczTradeService().getExtraEscrowOutputs(getBtczDepositTxids(), processModel.getMultisigAddress(),
+                    BtczTradeService.EXTRA_ESCROW_OUTPUT_CONFIRMATIONS)) {
+                total = total.add(output.getAmount());
+            }
+            return total;
+        } catch (RuntimeException e) {
+            log.warn("Cannot check {} {} for extra coins in its escrow: {}", getClass().getSimpleName(), getShortId(), e.getMessage());
+            return BigInteger.ZERO;
+        }
     }
 
     /**
@@ -4949,7 +4973,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
      */
     public String createBtczDisputePayoutTx(Contract contract, DisputeResult disputeResult) {
         if (isPayoutPublished()) throw new IllegalStateException("Cannot create dispute payout tx because payout tx is already published for trade " + getId());
-        BtczSignResult signed = processModel.getBtczTradeService().createAndSignPayout(getBtczDepositTxids(), processModel.getMultisigAddress(),
+        BtczSignResult signed = processModel.getBtczTradeService().createAndSignDisputePayout(getBtczDepositTxids(), processModel.getMultisigAddress(),
                 getBtczDisputePayoutOutputs(contract, disputeResult), BtczFees.DEFAULT_FEE);
         log.info("Created BitcoinZ dispute payout signed by the arbitrator for {} {}", getClass().getSimpleName(), getShortId());
         getBuyer().setUnsignedPayoutTxHex(signed.getHex());
@@ -4960,7 +4984,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     private boolean isBtczDisputePayoutTxFor(String payoutTxHex, DisputeResult disputeResult) {
         try {
-            processModel.getBtczTradeService().checkPayout(payoutTxHex, getBtczDepositTxids(), processModel.getMultisigAddress(),
+            processModel.getBtczTradeService().checkDisputePayout(payoutTxHex, getBtczDepositTxids(), processModel.getMultisigAddress(),
                     getBtczDisputePayoutOutputs(getContract(), disputeResult), BtczFees.DEFAULT_FEE);
             return true;
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -4986,11 +5010,11 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
         if (getPayoutTxHex() == null) {
             String arbitratorSignedHex = getArbitrator().getDisputeClosedMessage().getUnsignedPayoutTxHex();
-            BtczSignResult signed = tradeService.checkAndSignPayout(arbitratorSignedHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            BtczSignResult signed = tradeService.checkAndSignDisputePayout(arbitratorSignedHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
             if (!signed.isComplete()) throw new IllegalArgumentException("Dispute payout is not fully signed after adding this trader's signature: " + signed.getErrors());
             setPayoutTxHex(signed.getHex());
         } else {
-            tradeService.checkPayout(getPayoutTxHex(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            tradeService.checkDisputePayout(getPayoutTxHex(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
         }
         String txid;
         try {
@@ -5000,7 +5024,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             // the other trader may have broadcast their version first
             Optional<String> other = tradeService.findEscrowSpend(getBtczDepositTxids(), escrowAddress);
             if (other.isEmpty()) throw e;
-            tradeService.checkPayout(other.get(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            tradeService.checkDisputePayout(other.get(), getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
             log.info("Adopting the other trader's dispute payout for {} {}", getClass().getSimpleName(), getShortId());
             setPayoutTxHex(other.get());
             txid = tradeService.getTxid(other.get());
