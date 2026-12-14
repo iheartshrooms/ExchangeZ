@@ -26,6 +26,8 @@ import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreDisputesService.PayoutSuggestion;
+import haveno.core.btcz.BtczFees;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.support.SupportType;
 import haveno.core.support.dispute.Dispute;
@@ -74,6 +76,7 @@ import monero.wallet.model.MoneroTxWallet;
 import java.math.BigInteger;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -614,6 +617,19 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
 
                 // create payout tx
                 try {
+
+                    // on BitcoinZ, show the payout the ruling calls for; closing the ticket builds and signs it
+                    if (BtczOfferService.isBitcoinZ()) {
+                        Map<String, BigInteger> outputs = trade.getBtczDisputePayoutOutputs(dispute.getContract(), disputeResult);
+                        showPayoutConfirmation(contract,
+                                outputs.getOrDefault(contract.getBuyerPayoutAddressString(), BigInteger.ZERO),
+                                outputs.getOrDefault(contract.getSellerPayoutAddressString(), BigInteger.ZERO),
+                                BtczFees.DEFAULT_FEE,
+                                HavenoUtils.formatXmr(BtczFees.DEFAULT_FEE, true),
+                                () -> doClose(closeTicketButton, cancelButton),
+                                cancelHandler);
+                        return;
+                    }
                     MoneroTxWallet payoutTx = trade.createDisputePayoutTx(dispute.getContract(), disputeResult, true);
 
                     // show confirmation
@@ -653,7 +669,14 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
         boolean buyerFirst = destinations.get(0).getAddress().equals(buyerPayoutAddressString);
         BigInteger buyerPayoutAmount = buyerFirst ? destinations.get(0).getAmount() : destinations.size() == 2 ? destinations.get(1).getAmount() : BigInteger.ZERO;
         BigInteger sellerPayoutAmount = buyerFirst ? (destinations.size() == 2 ? destinations.get(1).getAmount() : BigInteger.ZERO) : destinations.get(0).getAmount();
+        showPayoutConfirmation(contract, buyerPayoutAmount, sellerPayoutAmount, payoutTx.getFee(),
+                formatter.formatCoinWithCode(HavenoUtils.atomicUnitsToCoin(payoutTx.getFee())), resultHandler, cancelHandler);
+    }
 
+    private void showPayoutConfirmation(Contract contract, BigInteger buyerPayoutAmount, BigInteger sellerPayoutAmount, BigInteger fee,
+                                        String formattedFee, ResultHandler resultHandler, ResultHandler cancelHandler) {
+        String buyerPayoutAddressString = contract.getBuyerPayoutAddressString();
+        String sellerPayoutAddressString = contract.getSellerPayoutAddressString();
         String buyerDetails = "";
         if (buyerPayoutAmount.compareTo(BigInteger.ZERO) > 0) {
             buyerDetails = Res.get("disputeSummaryWindow.close.txDetails.buyer",
@@ -666,7 +689,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                     HavenoUtils.formatXmr(sellerPayoutAmount, true),
                     sellerPayoutAddressString);
         }
-        BigInteger outputAmount = buyerPayoutAmount.add(sellerPayoutAmount).add(payoutTx.getFee());
+        BigInteger outputAmount = buyerPayoutAmount.add(sellerPayoutAmount).add(fee);
         if (outputAmount.compareTo(BigInteger.ZERO) > 0) {
             new Popup().width(900)
                     .headLine(Res.get("disputeSummaryWindow.close.txDetails.headline"))
@@ -674,7 +697,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                             HavenoUtils.formatXmr(outputAmount, true),
                             buyerDetails,
                             sellerDetails,
-                            formatter.formatCoinWithCode(HavenoUtils.atomicUnitsToCoin(payoutTx.getFee()))))
+                            formattedFee))
                     .actionButtonText(Res.get("shared.yes"))
                     .onAction(() -> resultHandler.handleResult())
                     .closeButtonText(Res.get("shared.cancel"))

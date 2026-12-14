@@ -27,6 +27,7 @@ import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.common.util.Tuple4;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
@@ -558,7 +559,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
 
         addressTextField.setAddress(model.dataModel.getAddressEntry().getAddressString());
 
-        if (model.dataModel.getIsXmrWalletFunded().get() && model.dataModel.hasTotalToPay()) {
+        if (model.dataModel.getIsXmrWalletFunded().get() && model.dataModel.hasTotalToPay() && !BtczOfferService.isBitcoinZ()) { // a BitcoinZ trade is funded from the node's wallet, not from an earlier attempt
             if (walletFundedNotification == null) {
                 walletFundedNotification = new Notification()
                         .headLine(Res.get("notification.walletUpdate.headline"))

@@ -94,7 +94,7 @@ public class PaymentInstructionsWindow extends ReviewInfoWindow<PaymentInstructi
             deadline.setGraphic(HeroWindowComponents.icon(MaterialDesignIcon.CALENDAR_CLOCK, "14", "glyph-icon"));
             rightValue = deadline;
         } else {
-            rightValue = HeroWindowComponents.amount(HavenoUtils.formatXmr(trade.getAmount()), "XMR", "review-small-amount", false);
+            rightValue = HeroWindowComponents.amount(HavenoUtils.formatXmr(trade.getAmount()), Res.getBaseCurrencyCode(), "review-small-amount", false);
         }
         VBox right = new VBox(3, rightLabel, rightValue);
         right.setAlignment(Pos.TOP_RIGHT);
@@ -109,7 +109,7 @@ public class PaymentInstructionsWindow extends ReviewInfoWindow<PaymentInstructi
         MaterialDesignIcon icon = account instanceof AssetAccountPayload ? MaterialDesignIcon.WALLET : !sending ? MaterialDesignIcon.CASH_MULTIPLE :
                 account instanceof CashDepositAccountPayload ? MaterialDesignIcon.CASH : MaterialDesignIcon.BANK;
         addReview(sending ? ACCENT_PRIMARY : ACCENT_GREEN,
-                createHeader(icon, headLine, text(sending ? "send.subtitle" : "received.subtitle", trade.getShortId())),
+                createHeader(icon, headLine, text(sending ? "send.subtitle" : "received.subtitle", trade.getShortId(), Trade.getNumDepositConfirmationsToPay())),
                 strip, HeroWindowComponents.rows(rows.toArray(new Node[0])));
     }
 

@@ -18,6 +18,7 @@
 package haveno.desktop.main.portfolio.pendingtrades.steps;
 
 import monero.wallet.model.MoneroTxWallet;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.util.FormattingUtils;
 import javafx.css.PseudoClass;
 import javafx.geometry.VPos;
@@ -42,7 +43,6 @@ import haveno.core.trade.MakerTrade;
 import haveno.core.trade.TakerTrade;
 import haveno.core.trade.Trade;
 import haveno.core.user.Preferences;
-import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.components.BusyAnimation;
 import haveno.desktop.components.PopOverWrapper;
 import haveno.desktop.components.controlsfx.control.PopOver;
@@ -326,6 +326,7 @@ public abstract class TradeStepView extends VBox {
                         updateDepositSummary();
                         updateTimeLeft();
                         onDepositTxsUpdate();
+                        if (completed) showPayoutTx(); // BitcoinZ payout confirmations arrive with the deposit updates
                     }
                 });
             }
@@ -484,7 +485,7 @@ public abstract class TradeStepView extends VBox {
 
     protected long getNumMinutesToUnlock() {
         long numDepositConfirmations = trade.getNumDepositConfirmations() == null ? 0 : trade.getNumDepositConfirmations();
-        long numMinutesToUnlock = (Math.max(0, XmrWalletService.NUM_BLOCKS_UNLOCK - numDepositConfirmations)) * 2;
+        long numMinutesToUnlock = Trade.getMinutesForBlocks(Trade.getNumDepositConfirmationsToPay() - numDepositConfirmations);
         return numMinutesToUnlock;
     }
 
@@ -670,7 +671,8 @@ public abstract class TradeStepView extends VBox {
         MoneroTxWallet transaction = maker ? trade.getMakerDepositTx() : trade.getTakerDepositTx();
         String hash = maker ? trade.getMaker().getDepositTxHash() : trade.getTaker().getDepositTxHash();
         if (hash == null) hash = maker ? model.dataModel.makerTxId.get() : model.dataModel.takerTxId.get();
-        view.update(transaction, hash, trade.isDepositsUnlocked());
+        if (BtczOfferService.isBitcoinZ()) view.updateConfirmations(hash, trade.getBtczConfirmations(hash), trade.isDepositsUnlocked()); // no Monero wallet tx
+        else view.update(transaction, hash, trade.isDepositsUnlocked());
     }
 
     protected void addInfoBlock() {

@@ -583,8 +583,8 @@ public class NotificationCenter {
         // payment can precede finalization, and restored trades may not have confirmation counts yet
         Long depositConfirmations = trade.isBuyer() && phase.ordinal() > Trade.Phase.DEPOSITS_FINALIZED.ordinal() ?
                 trade.getNumDepositConfirmations() : null;
-        boolean depositsFinalized = phase == Trade.Phase.DEPOSITS_FINALIZED ||
-                (depositConfirmations != null && depositConfirmations >= Trade.NUM_BLOCKS_DEPOSITS_FINALIZED);
+        boolean depositsFinalized = phase == Trade.Phase.DEPOSITS_FINALIZED || trade.isRecommendedWaitOver() ||
+                (depositConfirmations != null && depositConfirmations >= Trade.getRecommendedDepositConfirmations());
         boolean isPayer = trade.isBuyer() && !trade.isCancelSigned(); // a buyer who signed to cancel is not told to pay
         String cancelEvent = getCancelEvent(trade);
         String event = Trade.Phase.DEPOSITS_PUBLISHED.name();
@@ -598,7 +598,7 @@ public class NotificationCenter {
             message = Res.get(cancelEvent, HavenoUtils.formatXmr(trade.getReservedAmount(), true));
         } else if (isPayer && depositsFinalized) {
             event = Trade.Phase.DEPOSITS_FINALIZED.name();
-            message = Res.get("notification.trade.finalized", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED);
+            message = Res.get("notification.trade.finalized", Trade.getRecommendedDepositConfirmations());
         } else if (isPayer && phase.ordinal() >= Trade.Phase.DEPOSITS_UNLOCKED.ordinal()) {
             event = Trade.Phase.DEPOSITS_UNLOCKED.name();
             message = Res.get("notification.trade.unlocked");

@@ -255,6 +255,12 @@ public class BuyerStep2View extends TradeStepView {
         super.onPendingTradesInitialized();
     }
 
+    // on BitcoinZ the recommended wait ends at a confirmation count, without a change of trade state
+    @Override
+    protected void onDepositTxsUpdate() {
+        updatePaymentDetailsVisibility();
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Content
@@ -271,7 +277,7 @@ public class BuyerStep2View extends TradeStepView {
     }
 
     private void updatePaymentDetailsVisibility() {
-        if (trade.isPaymentSent() || model.getShowPaymentDetailsEarly() || trade.isDepositsFinalized()) attachPaymentDetailsGrid();
+        if (trade.isPaymentSent() || model.getShowPaymentDetailsEarly() || trade.isRecommendedWaitOver()) attachPaymentDetailsGrid();
         else attachRecommendationGrid();
     }
 
@@ -626,7 +632,7 @@ public class BuyerStep2View extends TradeStepView {
         title.setWrapText(true);
         title.getStyleClass().add("trade-action-title");
         moreConfirmationsGridPane.add(title, 0, 0, 2, 1);
-        Label label = new Label(Res.get("portfolio.pending.step2_buyer.additionalConf", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED));
+        Label label = new Label(Res.get("portfolio.pending.step2_buyer.additionalConf", Trade.getRecommendedDepositConfirmations(), Trade.getNumDepositConfirmationsToPay()));
         label.setWrapText(true);
         label.getStyleClass().add("trade-secondary");
         moreConfirmationsGridPane.add(label, 0, 1, 2, 1);

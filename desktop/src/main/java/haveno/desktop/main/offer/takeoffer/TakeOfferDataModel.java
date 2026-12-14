@@ -23,6 +23,8 @@ import haveno.common.ThreadUtils;
 import haveno.common.UserThread;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -465,6 +467,7 @@ class TakeOfferDataModel extends OfferDataModel {
 
     @Nullable
     BigInteger getTakerFee() {
+        if (BtczOfferService.isBitcoinZ()) return this.amount.get() == null ? null : BtczTradeService.getTradeFee(offer.getOfferPayload(), this.amount.get(), false); // with ExchangeZ's minimum and maximum
         return HavenoUtils.multiply(this.amount.get(), offer.getTakerFeePct());
     }
 

@@ -145,10 +145,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -176,6 +178,39 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private static final long DELETE_AFTER_MS = TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS * 1000L;
     private static final int NUM_CONFIRMATIONS_FOR_SCHEDULED_IMPORT = 5;
     public static final int BTCZ_DEPOSIT_CONFIRMATIONS = 5; // on BitcoinZ the buyer is told to pay once both deposits have this many confirmations
+    public static final int BTCZ_RECOMMENDED_DEPOSIT_CONFIRMATIONS = 10; // and advised to wait for this many, about 25 minutes
+
+    /**
+     * The deposit confirmations after which the buyer can send the payment.
+     */
+    public static int getNumDepositConfirmationsToPay() {
+        return BtczOfferService.isBitcoinZ() ? BTCZ_DEPOSIT_CONFIRMATIONS : XmrWalletService.NUM_BLOCKS_UNLOCK;
+    }
+
+    /**
+     * The deposit confirmations the buyer is advised to wait for before paying, though they may pay
+     * earlier: on BitcoinZ BTCZ_RECOMMENDED_DEPOSIT_CONFIRMATIONS, on Monero until the deposits are finalized.
+     */
+    public static int getRecommendedDepositConfirmations() {
+        return BtczOfferService.isBitcoinZ() ? BTCZ_RECOMMENDED_DEPOSIT_CONFIRMATIONS : NUM_BLOCKS_DEPOSITS_FINALIZED;
+    }
+
+    /**
+     * Whether the deposits have the confirmations the buyer is advised to wait for before paying.
+     */
+    public boolean isRecommendedWaitOver() {
+        if (isDepositsFinalized() || !BtczOfferService.isBitcoinZ()) return isDepositsFinalized();
+        Long confirmations = getNumDepositConfirmations();
+        return isDepositsUnlocked() && confirmations != null && confirmations >= BTCZ_RECOMMENDED_DEPOSIT_CONFIRMATIONS;
+    }
+
+    /**
+     * About how many minutes the given number of blocks takes: 2.5 minutes each on BitcoinZ, 2 on Monero.
+     */
+    public static long getMinutesForBlocks(long numBlocks) {
+        long blocks = Math.max(0, numBlocks);
+        return BtczOfferService.isBitcoinZ() ? (blocks * 5 + 1) / 2 : blocks * 2;
+    }
     private static final long BTCZ_POLL_PERIOD_MS = 15000;
     public static final int NUM_BLOCKS_DEPOSITS_FINALIZED = 30; // ~1 hour before deposits are considered finalized
     public static final int NUM_BLOCKS_PAYOUT_FINALIZED = Config.baseCurrencyNetwork().isLocal() ? 60 : 720; // ~1 day before payout is considered finalized, after which the multisig wallet is retained but no longer opened or synced
@@ -556,6 +591,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private final transient Object btczPollLock = new Object();
     private transient Long btczDepositConfirmations; // fewest confirmations of the deposits, null while unknown
     private transient long btczProtocolErrorTimeMs;
+    private final transient Map<String, Long> btczConfirmations = new ConcurrentHashMap<>(); // of the deposits and payout, by tx id
     @Getter
     private volatile boolean isCompleted;
     @Getter
@@ -3103,6 +3139,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public boolean isMissingUnlockedDepositTx () {
+        if (BtczOfferService.isBitcoinZ()) return isDepositsUnlocked() && isBtczDepositMissing();
         if (!wasWalletPolledProperty.get()) getWallet(); // open and poll the wallet if needed
         if (!wasWalletPolledProperty.get()) throw new IllegalStateException("Cannot determine if deposit tx is missing for " + getClass().getSimpleName() + " " + getId() + " because wallet has not been polled");
         MoneroTxWallet makerDepositTx = getMakerDepositTx();
@@ -3124,6 +3161,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     public boolean isDepositsUnseen() {
         if (!isDepositsSeen()) return false;
+        if (BtczOfferService.isBitcoinZ()) return isBtczDepositMissing();
         if (!wasWalletPolledProperty.get()) getWallet(); // open and poll the wallet if needed
         if (!wasWalletPolledProperty.get()) throw new IllegalStateException("Cannot determine if deposit tx is missing for " + getClass().getSimpleName() + " " + getId() + " because wallet has not been polled");
         return getMakerDepositTx() == null || (!hasBuyerAsTakerWithoutDeposit() && getTakerDepositTx() == null);
@@ -3265,6 +3303,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     @Nullable
     public Long getNumPayoutConfirmations() {
         if (!isPayoutPublished()) return null;
+        if (BtczOfferService.isBitcoinZ()) return getBtczConfirmations(payoutTxId);
         if (!isPayoutConfirmed()) return 0L;
         Long height = xmrConnectionService.getHeight();
         Long payoutHeight = this.payoutHeight;
@@ -4750,6 +4789,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     public void pollBtczChain() {
         if (isShutDownStarted) return;
         BtczTradeService tradeService = processModel.getBtczTradeService();
+        Map<String, Long> confirmationsBefore = new HashMap<>(btczConfirmations);
 
         // after a protocol error, wait to see whether the arbitrator published the deposits
         if (isProtocolErrorHandlingScheduled() && !isDepositsPublished()) {
@@ -4769,6 +4809,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                     tradeService.broadcast(depositor.getDepositTxHex());
                     txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
                 }
+                btczConfirmations.put(depositor.getDepositTxHash(), txConfirmations);
                 confirmations = Math.min(confirmations, txConfirmations);
             }
             btczDepositConfirmations = confirmations < 0 ? null : confirmations;
@@ -4777,6 +4818,9 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setStateDepositsUnlocked();
             if (confirmations >= NUM_BLOCKS_DEPOSITS_FINALIZED) setStateDepositsFinalized();
             maybeUpdateTradePeriod();
+
+            // the peers need this trader's deposits confirmed message, which carries its payment account key
+            if (isDepositsConfirmed() && !isDepositsConfirmedAcked()) getProtocol().maybeSendDepositsConfirmedMessages();
         }
 
         // a payout this app did not broadcast itself, as the arbitrator sees a dispute payout the traders signed
@@ -4797,6 +4841,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 tradeService.broadcast(payoutTxHex);
                 confirmations = tradeService.getConfirmations(payoutTxId);
             }
+            btczConfirmations.put(payoutTxId, confirmations);
             if (confirmations >= 0) setPayoutStatePublished();
             if (confirmations >= 1) setPayoutStateConfirmed();
             if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setPayoutStateUnlocked();
@@ -4805,6 +4850,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 stopBtczPolling();
             }
         }
+
+        // the first complete check is what Monero trades signal once their wallet has synced
+        if (!wasWalletPolledProperty.get()) wasWalletPolledProperty.set(true);
+        if (!wasWalletSyncedAndPolledProperty.get()) wasWalletSyncedAndPolledProperty.set(true);
+
+        // let the trade screens show new confirmation counts
+        if (!btczConfirmations.equals(confirmationsBefore)) UserThread.execute(() -> depositTxsUpdateCounter.set(depositTxsUpdateCounter.get() + 1));
         requestPersistence();
     }
 
@@ -4872,8 +4924,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         return balance;
     }
 
-    // a dispute payout: each trader gets the ruling's amount less their share of the network fee, as in Haveno
-    private Map<String, BigInteger> getBtczDisputePayoutOutputs(Contract contract, DisputeResult disputeResult) {
+    /**
+     * A BitcoinZ dispute payout: each trader gets the ruling's amount less their share of the network
+     * fee, as in Haveno. A trader who gets nothing has no output.
+     *
+     * @throws IllegalArgumentException if a payout would be negative after the network fee
+     */
+    public Map<String, BigInteger> getBtczDisputePayoutOutputs(Contract contract, DisputeResult disputeResult) {
         BigInteger[] fees = getBuyerSellerPayoutTxFee(disputeResult, BtczFees.DEFAULT_FEE);
         BigInteger buyerAmount = disputeResult.getBuyerPayoutAmountBeforeCost().subtract(fees[0]);
         BigInteger sellerAmount = disputeResult.getSellerPayoutAmountBeforeCost().subtract(fees[1]);
@@ -4959,6 +5016,26 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         dispute.setDisputePayoutTxId(txid);
         HavenoUtils.arbitrationManager.requestPersistence(this);
         requestPersistence();
+    }
+
+    /**
+     * The confirmations of one of this trade's BitcoinZ deposits or its payout, as last checked,
+     * or null if unknown.
+     */
+    @Nullable
+    public Long getBtczConfirmations(@Nullable String txid) {
+        if (txid == null) return null;
+        Long confirmations = btczConfirmations.get(txid);
+        return confirmations == null || confirmations < 0 ? null : confirmations;
+    }
+
+    // whether the last check found this node no longer knows a deposit, e.g. after a reorg
+    private boolean isBtczDepositMissing() {
+        for (TradePeer depositor : getBtczDepositors()) {
+            Long confirmations = depositor.getDepositTxHash() == null ? null : btczConfirmations.get(depositor.getDepositTxHash());
+            if (confirmations != null && confirmations < 0) return true;
+        }
+        return false;
     }
 
     // the traders whose deposits fund the escrow, maker first
