@@ -63,7 +63,7 @@ public class BtczRpcClient {
                 .proxy(HttpClient.Builder.NO_PROXY)
                 .build();
         if (!config.isLocal()) {
-            log.warn("BitcoinZ node {} is not on this machine; RPC credentials and wallet data are sent over plain HTTP", config.getUrl());
+            log.warn("{} node {} is not on this machine; RPC credentials and wallet data are sent over plain HTTP", config.getNodeName(), config.getUrl());
         }
     }
 
@@ -99,17 +99,17 @@ public class BtczRpcClient {
         } catch (IOException e) {
             // some connection errors, such as a refused connection, have no message
             String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            throw new BtczRpcException("Could not reach BitcoinZ node at " + config.getUrl() + " for '" + method + "': " + reason, e);
+            throw new BtczRpcException("Could not reach " + config.getNodeName() + " node at " + config.getUrl() + " for '" + method + "': " + reason, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BtczRpcException("Interrupted while calling BitcoinZ node method '" + method + "'", e);
+            throw new BtczRpcException("Interrupted while calling " + config.getNodeName() + " node method '" + method + "'", e);
         }
-        return parseResponse(method, id, response.statusCode(), response.body());
+        return parseResponse(config.getNodeName(), method, id, response.statusCode(), response.body());
     }
 
-    static JsonElement parseResponse(String method, long id, int status, String body) {
+    static JsonElement parseResponse(String nodeName, String method, long id, int status, String body) {
         if (status == 401 || status == 403) {
-            throw new BtczRpcException("BitcoinZ node rejected the RPC username or password (HTTP " + status + ")", null, status);
+            throw new BtczRpcException(nodeName + " node rejected the RPC username or password (HTTP " + status + ")", null, status);
         }
 
         // the node returns errors as JSON with HTTP 404 or 500, so parse the body before checking the status
@@ -121,7 +121,7 @@ public class BtczRpcClient {
             json = null;
         }
         if (json == null) {
-            throw new BtczRpcException("BitcoinZ node returned an unreadable response to '" + method + "' (HTTP " + status + ")", null, status);
+            throw new BtczRpcException(nodeName + " node returned an unreadable response to '" + method + "' (HTTP " + status + ")", null, status);
         }
 
         JsonElement error = json.get("error");
@@ -133,14 +133,14 @@ public class BtczRpcClient {
                 if (errorObj.has("code") && errorObj.get("code").isJsonPrimitive()) code = errorObj.get("code").getAsInt();
                 if (errorObj.has("message") && errorObj.get("message").isJsonPrimitive()) message = errorObj.get("message").getAsString();
             }
-            throw new BtczRpcException("BitcoinZ node error for '" + method + "': " + message + (code == null ? "" : " (code " + code + ")"), code, status);
+            throw new BtczRpcException(nodeName + " node error for '" + method + "': " + message + (code == null ? "" : " (code " + code + ")"), code, status);
         }
         if (status != 200) {
-            throw new BtczRpcException("BitcoinZ node returned HTTP " + status + " for '" + method + "'", null, status);
+            throw new BtczRpcException(nodeName + " node returned HTTP " + status + " for '" + method + "'", null, status);
         }
         JsonElement responseId = json.get("id");
         if (responseId == null || !responseId.isJsonPrimitive() || responseId.getAsLong() != id) {
-            throw new BtczRpcException("BitcoinZ node response to '" + method + "' has the wrong id", null, status);
+            throw new BtczRpcException(nodeName + " node response to '" + method + "' has the wrong id", null, status);
         }
         JsonElement result = json.get("result");
         return result == null ? JsonNull.INSTANCE : result;

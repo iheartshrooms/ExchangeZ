@@ -117,6 +117,14 @@ public class Config {
     public static final String BTCZ_NODE_PASSWORD = "btczNodePassword";
     public static final String BTCZ_NETWORK = "btczNetwork";
     public static final String BTCZ_FLOAT_FUND_ADDRESS = "btczFloatFundAddress";
+    public static final String BTC_NODE_HOST = "btcNodeHost";
+    public static final String BTC_NODE_PORT = "btcNodePort";
+    public static final String BTC_NODE_USERNAME = "btcNodeUsername";
+    public static final String BTC_NODE_PASSWORD = "btcNodePassword";
+    public static final String LTC_NODE_HOST = "ltcNodeHost";
+    public static final String LTC_NODE_PORT = "ltcNodePort";
+    public static final String LTC_NODE_USERNAME = "ltcNodeUsername";
+    public static final String LTC_NODE_PASSWORD = "ltcNodePassword";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -235,6 +243,14 @@ public class Config {
     public final String btczNodePassword;
     public final String btczNetwork;
     public final String btczFloatFundAddress;
+    public final String btcNodeHost;
+    public final int btcNodePort;
+    public final String btcNodeUsername;
+    public final String btcNodePassword;
+    public final String ltcNodeHost;
+    public final int ltcNodePort;
+    public final String ltcNodeUsername;
+    public final String ltcNodePassword;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -675,6 +691,49 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        // nodes of the other coins in atomic swaps; their network follows btczNetwork
+        ArgumentAcceptingOptionSpec<String> btcNodeHostOpt =
+                parser.accepts(BTC_NODE_HOST, "Host of the Bitcoin node (bitcoind) used for atomic swaps")
+                        .withRequiredArg()
+                        .defaultsTo(DEFAULT_BTCZ_NODE_HOST);
+
+        ArgumentAcceptingOptionSpec<Integer> btcNodePortOpt =
+                parser.accepts(BTC_NODE_PORT, "RPC port of the Bitcoin node (default: 8332 on mainnet, 18332 on testnet, 18443 on regtest)")
+                        .withRequiredArg()
+                        .ofType(int.class)
+                        .defaultsTo(0);
+
+        ArgumentAcceptingOptionSpec<String> btcNodeUsernameOpt =
+                parser.accepts(BTC_NODE_USERNAME, "RPC username of the Bitcoin node (rpcuser in bitcoin.conf); leave empty to trade without Bitcoin swaps")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> btcNodePasswordOpt =
+                parser.accepts(BTC_NODE_PASSWORD, "RPC password of the Bitcoin node (rpcpassword in bitcoin.conf)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> ltcNodeHostOpt =
+                parser.accepts(LTC_NODE_HOST, "Host of the Litecoin node (litecoind) used for atomic swaps")
+                        .withRequiredArg()
+                        .defaultsTo(DEFAULT_BTCZ_NODE_HOST);
+
+        ArgumentAcceptingOptionSpec<Integer> ltcNodePortOpt =
+                parser.accepts(LTC_NODE_PORT, "RPC port of the Litecoin node (default: 9332 on mainnet, 19332 on testnet, 19443 on regtest)")
+                        .withRequiredArg()
+                        .ofType(int.class)
+                        .defaultsTo(0);
+
+        ArgumentAcceptingOptionSpec<String> ltcNodeUsernameOpt =
+                parser.accepts(LTC_NODE_USERNAME, "RPC username of the Litecoin node (rpcuser in litecoin.conf); leave empty to trade without Litecoin swaps")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> ltcNodePasswordOpt =
+                parser.accepts(LTC_NODE_PASSWORD, "RPC password of the Litecoin node (rpcpassword in litecoin.conf)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<Boolean> useNativeXmrWalletOpt =
                 parser.accepts(USE_NATIVE_XMR_WALLET, "Use the native Monero wallet library instead of monero-wallet-rpc (overrides the setting in the UI)")
                         .withRequiredArg()
@@ -924,6 +983,14 @@ public class Config {
             this.btczNodeUsername = options.valueOf(btczNodeUsernameOpt);
             this.btczNodePassword = options.valueOf(btczNodePasswordOpt);
             this.btczFloatFundAddress = options.valueOf(btczFloatFundAddressOpt);
+            this.btcNodeHost = options.valueOf(btcNodeHostOpt);
+            this.btcNodePort = options.valueOf(btcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 8332, 18332, 18443) : options.valueOf(btcNodePortOpt);
+            this.btcNodeUsername = options.valueOf(btcNodeUsernameOpt);
+            this.btcNodePassword = options.valueOf(btcNodePasswordOpt);
+            this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);
+            this.ltcNodePort = options.valueOf(ltcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 9332, 19332, 19443) : options.valueOf(ltcNodePortOpt);
+            this.ltcNodeUsername = options.valueOf(ltcNodeUsernameOpt);
+            this.ltcNodePassword = options.valueOf(ltcNodePasswordOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);
@@ -998,6 +1065,13 @@ public class Config {
         // Assign values to special-case static fields
         APP_DATA_DIR_VALUE = appDataDir;
         BASE_CURRENCY_NETWORK_VALUE = baseCurrencyNetwork;
+    }
+
+    // the RPC port a swap coin's node uses by default on the given BitcoinZ network
+    private static int defaultSwapNodePort(String btczNetwork, int mainnetPort, int testnetPort, int regtestPort) {
+        if (BTCZ_MAINNET.equals(btczNetwork)) return mainnetPort;
+        if (BTCZ_TESTNET.equals(btczNetwork)) return testnetPort;
+        return regtestPort;
     }
 
     private static String defaultBtczNetwork(BaseCurrencyNetwork baseCurrencyNetwork) {

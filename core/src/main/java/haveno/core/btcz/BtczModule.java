@@ -24,7 +24,11 @@ import haveno.common.config.Config;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapNodes;
 import java.time.Duration;
+import java.util.List;
 
 import static com.google.inject.name.Names.named;
 
@@ -77,6 +81,18 @@ public class BtczModule extends AppModule {
         // BitcoinZ mines a block every 2.5 minutes, so checking every 10 seconds is plenty; regtest blocks come on demand
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
         return new BtczConnectionService(walletService, rpcConfig, pollInterval);
+    }
+
+    @Provides
+    @Singleton
+    SwapNodes provideSwapNodes() {
+        // as for the BitcoinZ node; Bitcoin and Litecoin blocks come less often
+        Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
+        return new SwapNodes(List.of(
+                new SwapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
+                        config.btczNetwork, pollInterval),
+                new SwapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
+                        config.btczNetwork, pollInterval)));
     }
 
     @Provides

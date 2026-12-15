@@ -18,9 +18,12 @@
 package haveno.core.btcz.rpc;
 
 import java.net.InetAddress;
+import java.net.URLEncoder;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
+import javax.annotation.Nullable;
 
 /**
  * Connection settings for a bitcoinzd node's JSON-RPC interface.
@@ -43,6 +46,9 @@ public final class BtczRpcConfig {
     private final String password;
     private final Duration connectTimeout;
     private final Duration requestTimeout;
+    private final String nodeName;
+    @Nullable
+    private final String walletName;
 
     public BtczRpcConfig(String host, int port, String username, String password) {
         this(host, port, username, password, DEFAULT_CONNECT_TIMEOUT, DEFAULT_REQUEST_TIMEOUT);
@@ -62,6 +68,47 @@ public final class BtczRpcConfig {
         this.password = Objects.requireNonNull(password, "RPC password is required");
         this.connectTimeout = Objects.requireNonNull(connectTimeout);
         this.requestTimeout = Objects.requireNonNull(requestTimeout);
+        this.nodeName = "BitcoinZ";
+        this.walletName = null;
+    }
+
+    private BtczRpcConfig(BtczRpcConfig other, String nodeName, @Nullable String walletName) {
+        this.host = other.host;
+        this.port = other.port;
+        this.username = other.username;
+        this.password = other.password;
+        this.connectTimeout = other.connectTimeout;
+        this.requestTimeout = other.requestTimeout;
+        this.nodeName = Objects.requireNonNull(nodeName);
+        this.walletName = walletName;
+    }
+
+    /**
+     * The same connection for another coin's node with the same RPC interface, such as a Bitcoin
+     * or Litecoin node in atomic swaps, named in messages as given.
+     */
+    public BtczRpcConfig withNodeName(String nodeName) {
+        return new BtczRpcConfig(this, nodeName, walletName);
+    }
+
+    /**
+     * The same connection, calling wallet methods on the named wallet of a node that has several
+     * (Bitcoin Core and Litecoin Core); null for the node's default wallet.
+     */
+    public BtczRpcConfig withWallet(@Nullable String walletName) {
+        return new BtczRpcConfig(this, nodeName, walletName);
+    }
+
+    /**
+     * The coin named in messages about this node, such as "BitcoinZ".
+     */
+    public String getNodeName() {
+        return nodeName;
+    }
+
+    @Nullable
+    public String getWalletName() {
+        return walletName;
     }
 
     public static BtczRpcConfig localMainnet(String username, String password) {
@@ -95,7 +142,7 @@ public final class BtczRpcConfig {
 
     public String getUrl() {
         String urlHost = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
-        return "http://" + urlHost + ":" + port + "/";
+        return "http://" + urlHost + ":" + port + "/" + (walletName == null ? "" : "wallet/" + URLEncoder.encode(walletName, StandardCharsets.UTF_8));
     }
 
     /**
@@ -112,6 +159,6 @@ public final class BtczRpcConfig {
 
     @Override
     public String toString() {
-        return "BtczRpcConfig{url=" + getUrl() + ", username=" + username + "}";
+        return "BtczRpcConfig{node=" + nodeName + ", url=" + getUrl() + ", username=" + username + "}";
     }
 }
