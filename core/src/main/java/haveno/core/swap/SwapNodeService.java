@@ -28,7 +28,9 @@ import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -380,6 +382,87 @@ public class SwapNodeService {
             for (JsonElement item : input.getAsJsonArray("txinwitness")) items.add(Utils.HEX.decode(item.getAsString()));
         }
         return items;
+    }
+
+    // ---------------------------------------- deposits ----------------------------------------
+
+    /**
+     * A trader's deposit in this coin: pays the deposit to the escrow and this trader's share of
+     * the trade fee to the fee addresses, funded and signed by the app wallet but not sent, so
+     * the arbitrator can check it and broadcast it together with the other deposit. The coins it
+     * spends stay locked in the wallet until it is broadcast or released.
+     *
+     * @param feeOutputs fee address and amount, in the coin's smallest units
+     */
+    public SwapDepositTx createDepositTransaction(String escrowAddress, long amount, Map<String, Long> feeOutputs) {
+        JsonObject outputs = new JsonObject();
+        Map<String, Long> totals = new LinkedHashMap<>();
+        totals.put(escrowAddress, amount);
+        for (Map.Entry<String, Long> fee : feeOutputs.entrySet()) totals.merge(fee.getKey(), fee.getValue(), Long::sum);
+        for (Map.Entry<String, Long> output : totals.entrySet()) outputs.addProperty(output.getKey(), SwapCoin.toCoinString(output.getValue()));
+        String unfunded = walletClient.call("createrawtransaction", new JsonArray(), outputs).getAsString();
+        JsonObject options = new JsonObject();
+        options.addProperty("lockUnspents", true);
+        String funded = walletClient.call("fundrawtransaction", unfunded, options).getAsJsonObject().get("hex").getAsString();
+        JsonObject signed = walletClient.call("signrawtransactionwithwallet", funded).getAsJsonObject();
+        if (!signed.get("complete").getAsBoolean()) {
+            releaseInputs(funded);
+            throw new IllegalStateException(coin.getDisplayName() + " wallet could not sign the deposit: " + signed.get("errors"));
+        }
+        String hex = signed.get("hex").getAsString();
+        return new SwapDepositTx(nodeClient.call("decoderawtransaction", hex).getAsJsonObject().get("txid").getAsString(), hex);
+    }
+
+    /**
+     * Unlocks the coins a deposit that will not be sent would have spent.
+     */
+    public void releaseInputs(String txHex) {
+        JsonArray outpoints = new JsonArray();
+        for (JsonElement element : nodeClient.call("decoderawtransaction", txHex).getAsJsonObject().getAsJsonArray("vin")) {
+            JsonObject input = element.getAsJsonObject();
+            JsonObject outpoint = new JsonObject();
+            outpoint.addProperty("txid", input.get("txid").getAsString());
+            outpoint.addProperty("vout", input.get("vout").getAsInt());
+            outpoints.add(outpoint);
+        }
+        try {
+            walletClient.call("lockunspent", true, outpoints);
+        } catch (BtczRpcException e) {
+            // outputs that were never locked, or are already spent, have nothing to unlock
+            log.info("{} wallet unlocked no coins for a deposit: {}", coin.getDisplayName(), e.getMessage());
+        }
+    }
+
+    /**
+     * Checks a deposit, as the arbitrator does before broadcasting it: it pays exactly the amount
+     * to the escrow and each fee to its address, and the node would accept it now (valid
+     * signatures, unspent inputs). Returns its transaction id.
+     *
+     * @throws IllegalArgumentException if it does not
+     */
+    public String verifyDepositTransaction(String txHex, byte[] escrowScriptPubKey, long amount, Map<String, Long> feeOutputs) {
+        JsonObject tx = nodeClient.call("decoderawtransaction", txHex).getAsJsonObject();
+        Map<String, Long> expected = new LinkedHashMap<>();
+        expected.put(Utils.HEX.encode(escrowScriptPubKey), amount);
+        for (Map.Entry<String, Long> fee : feeOutputs.entrySet()) expected.merge(Utils.HEX.encode(getScriptPubKey(fee.getKey())), fee.getValue(), Long::sum);
+        Map<String, Long> paid = new LinkedHashMap<>();
+        for (JsonElement element : tx.getAsJsonArray("vout")) {
+            JsonObject output = element.getAsJsonObject();
+            paid.merge(output.getAsJsonObject("scriptPubKey").get("hex").getAsString(), SwapCoin.toSatoshis(output.get("value")), Long::sum);
+        }
+        for (Map.Entry<String, Long> output : expected.entrySet()) {
+            Long amountPaid = paid.get(output.getKey());
+            if (amountPaid == null || amountPaid != output.getValue().longValue()) {
+                throw new IllegalArgumentException(coin.getDisplayName() + " deposit pays " + amountPaid + " to " + output.getKey() + ", expected " + output.getValue());
+            }
+        }
+        JsonArray hexes = new JsonArray();
+        hexes.add(txHex);
+        JsonObject accept = nodeClient.call("testmempoolaccept", hexes).getAsJsonArray().get(0).getAsJsonObject();
+        if (!accept.get("allowed").getAsBoolean()) {
+            throw new IllegalArgumentException(coin.getDisplayName() + " node would not accept the deposit: " + accept.get("reject-reason"));
+        }
+        return tx.get("txid").getAsString();
     }
 
     /**
