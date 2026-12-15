@@ -227,12 +227,12 @@ public class OfferViewUtil {
             return;
         }
         try {
-            String txid = btczTradeService.broadcast(reserveTxHex);
-            log.info("Broadcast BitcoinZ reserve tx {} as a penalty", txid);
+            String txid = btczTradeService.broadcastReserveTx(reserveTxHex);
+            log.info("Broadcast reserve tx {} as a penalty", txid);
             tableView.refresh();
             new Popup().information(Res.get("support.result.success")).show();
         } catch (Exception e) {
-            log.warn("Could not broadcast BitcoinZ reserve tx as a penalty: {}", e.getMessage());
+            log.warn("Could not broadcast reserve tx as a penalty: {}", e.getMessage());
             tableView.refresh();
             new Popup().attention(e.getMessage()).show();
         }

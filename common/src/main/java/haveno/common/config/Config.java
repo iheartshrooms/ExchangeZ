@@ -117,6 +117,8 @@ public class Config {
     public static final String BTCZ_NODE_PASSWORD = "btczNodePassword";
     public static final String BTCZ_NETWORK = "btczNetwork";
     public static final String BTCZ_FLOAT_FUND_ADDRESS = "btczFloatFundAddress";
+    public static final String BTC_FLOAT_FUND_ADDRESS = "btcFloatFundAddress";
+    public static final String LTC_FLOAT_FUND_ADDRESS = "ltcFloatFundAddress";
     public static final String BTC_NODE_HOST = "btcNodeHost";
     public static final String BTC_NODE_PORT = "btcNodePort";
     public static final String BTC_NODE_USERNAME = "btcNodeUsername";
@@ -243,6 +245,8 @@ public class Config {
     public final String btczNodePassword;
     public final String btczNetwork;
     public final String btczFloatFundAddress;
+    public final String btcFloatFundAddress;
+    public final String ltcFloatFundAddress;
     public final String btcNodeHost;
     public final int btcNodePort;
     public final String btcNodeUsername;
@@ -691,6 +695,16 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        // the float fund's addresses for its share of fees and penalties paid in Bitcoin or Litecoin, by swap traders whose security deposit is in that coin
+        ArgumentAcceptingOptionSpec<String> btcFloatFundAddressOpt =
+                parser.accepts(BTC_FLOAT_FUND_ADDRESS, "Bitcoin address of the network's float fund, for its share of fees and penalties paid in Bitcoin in atomic swaps")
+                        .withRequiredArg()
+                        .defaultsTo("");
+        ArgumentAcceptingOptionSpec<String> ltcFloatFundAddressOpt =
+                parser.accepts(LTC_FLOAT_FUND_ADDRESS, "Litecoin address of the network's float fund, for its share of fees and penalties paid in Litecoin in atomic swaps")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         // nodes of the other coins in atomic swaps; their network follows btczNetwork
         ArgumentAcceptingOptionSpec<String> btcNodeHostOpt =
                 parser.accepts(BTC_NODE_HOST, "Host of the Bitcoin node (bitcoind) used for atomic swaps")
@@ -983,6 +997,8 @@ public class Config {
             this.btczNodeUsername = options.valueOf(btczNodeUsernameOpt);
             this.btczNodePassword = options.valueOf(btczNodePasswordOpt);
             this.btczFloatFundAddress = options.valueOf(btczFloatFundAddressOpt);
+            this.btcFloatFundAddress = options.valueOf(btcFloatFundAddressOpt);
+            this.ltcFloatFundAddress = options.valueOf(ltcFloatFundAddressOpt);
             this.btcNodeHost = options.valueOf(btcNodeHostOpt);
             this.btcNodePort = options.valueOf(btcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 8332, 18332, 18443) : options.valueOf(btcNodePortOpt);
             this.btcNodeUsername = options.valueOf(btcNodeUsernameOpt);

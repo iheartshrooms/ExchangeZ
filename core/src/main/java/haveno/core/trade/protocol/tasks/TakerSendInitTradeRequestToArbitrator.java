@@ -79,6 +79,7 @@ public class TakerSendInitTradeRequestToArbitrator extends TradeTask {
                     trade.getSelf().getReserveTxKey(),
                     BtczOfferService.isBitcoinZ() ? getOrCreateBtczPayoutAddress() : model.getXmrWalletService().getAddressEntry(offer.getId(), XmrAddressEntry.Context.TRADE_PAYOUT).get().getAddressString(),
                     trade.getChallenge());
+            arbitratorRequest.setSwapDepositCoin(trade.getSelf().getReserveCoin());
 
             // send request to arbitrator
             log.info("Sending {} with offerId {} and uid {} to arbitrator {}", arbitratorRequest.getClass().getSimpleName(), arbitratorRequest.getOfferId(), arbitratorRequest.getUid(), trade.getArbitrator().getNodeAddress());

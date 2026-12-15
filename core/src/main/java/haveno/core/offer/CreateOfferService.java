@@ -27,6 +27,7 @@ import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountUtil;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
@@ -278,6 +279,14 @@ public class CreateOfferService {
         Offer offer = new Offer(offerPayload);
         offer.setPriceFeedService(priceFeedService);
         offer.setChallenge(challenge);
+
+        // a swap maker whose deposit is not in BTCZ saves the price its reserve in that coin uses
+        if (BtczOfferService.isBitcoinZ() && PaymentMethod.ATOMIC_SWAP_ID.equals(paymentAccount.getPaymentMethod().getId())
+                && !AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(BtczOfferService.getMakerSwapDepositCoin(offerPayload))) {
+            Price swapDepositRate = offer.getPrice();
+            if (swapDepositRate == null) throw new IllegalArgumentException("No " + currencyCode + " price is available for the swap deposit");
+            extraDataMap.put(OfferPayload.SWAP_DEPOSIT_RATE, String.valueOf(swapDepositRate.getValue()));
+        }
         return offer;
     }
 

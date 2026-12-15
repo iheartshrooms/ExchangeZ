@@ -22,6 +22,7 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.offer.OfferDirection;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.TakerTrade;
 import haveno.core.trade.Trade;
@@ -137,12 +138,25 @@ public class TakerReserveTradeFunds extends TradeTask {
 
     private void reserveBtczFunds() {
         Arbitrator arbitrator = processModel.getArbitratorRegistration(trade.getOffer().getOfferPayload().getArbitratorSigner());
+
+        // a swap taker's reserve is in its security deposit's coin, and its payout address (where the deposit comes back) too
+        String coin = SwapTradeService.isSwap(trade) ? processModel.getSwapTradeService().getOwnDepositCoin(trade) : BtczOfferService.BTCZ;
+        if (SwapTradeService.isSwap(trade)) BtczOfferService.checkSwapDepositCoin(coin, trade.getOffer().getCounterCurrencyCode());
+        String returnAddress = BtczOfferService.BTCZ.equals(coin) ? getOrCreateBtczPayoutAddress() : getOrCreateSwapPayoutAddress(coin);
         BtczReserveTx reserveTx = processModel.getBtczTradeService().reserveTakerFunds(trade.getId(), trade.getOffer().getOfferPayload(),
-                trade.getAmount(), trade.isBuyer(), arbitrator, getOrCreateBtczPayoutAddress());
+                trade.getAmount(), trade.getPrice(), trade.isBuyer(), arbitrator, coin, returnAddress);
+        trade.getSelf().setReserveCoin(BtczOfferService.BTCZ.equals(coin) ? null : coin);
         trade.getSelf().setReserveTxHash(reserveTx.getTxid());
         trade.getSelf().setReserveTxHex(reserveTx.getHex());
         trade.getSelf().setReserveTxKey(null);
-        trade.getSelf().setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs()));
+        trade.getSelf().setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs(), coin));
+    }
+
+    private String getOrCreateSwapPayoutAddress(String coin) {
+        if (trade.getSelf().getPayoutAddressString() == null) {
+            trade.getSelf().setPayoutAddressString(processModel.getOpenOfferManager().getBtczOfferService().getReadySwapNode(coin).getNewAddress());
+        }
+        return trade.getSelf().getPayoutAddressString();
     }
 
     private boolean isTimedOut() {

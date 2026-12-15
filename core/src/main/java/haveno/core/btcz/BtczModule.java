@@ -29,6 +29,7 @@ import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import static com.google.inject.name.Names.named;
 
@@ -99,16 +100,18 @@ public class BtczModule extends AppModule {
     @Singleton
     BtczReservedFundsService provideBtczReservedFundsService(BtczWalletService walletService,
                                                              BtczReservedFundsList reservedFundsList,
-                                                             BtczConnectionService connectionService) {
+                                                             BtczConnectionService connectionService,
+                                                             SwapNodes swapNodes) {
         // a restarted node forgets its locks, so check as often as the node itself
         Duration checkInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
-        return new BtczReservedFundsService(walletService, reservedFundsList, connectionService, checkInterval);
+        return new BtczReservedFundsService(walletService, reservedFundsList, connectionService, swapNodes, checkInterval);
     }
 
     @Provides
     @Singleton
-    BtczOfferService provideBtczOfferService(BtczWalletService walletService, BtczReservedFundsService reservedFundsService) {
-        return new BtczOfferService(walletService, reservedFundsService, config.btczFloatFundAddress);
+    BtczOfferService provideBtczOfferService(BtczWalletService walletService, BtczReservedFundsService reservedFundsService, SwapNodes swapNodes) {
+        return new BtczOfferService(walletService, reservedFundsService, config.btczFloatFundAddress, swapNodes,
+                Map.of(SwapCoin.BTC.name(), config.btcFloatFundAddress, SwapCoin.LTC.name(), config.ltcFloatFundAddress));
     }
 
     @Provides

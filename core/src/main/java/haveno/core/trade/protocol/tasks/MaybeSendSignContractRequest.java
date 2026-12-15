@@ -23,6 +23,7 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.offer.OpenOffer;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.BuyerTrade;
 import haveno.core.trade.HavenoUtils;
@@ -74,6 +75,11 @@ public class MaybeSendSignContractRequest extends TradeTask {
             if (BtczOfferService.isBitcoinZ() ? trade.getSelf().getDepositTxHash() != null : trade.getSelf().getDepositTx() != null) {
                 complete();
                 return;
+            }
+
+            // swap deposits (into the escrow on each trader's deposit coin, without the coins the swap trades) come in step 6d-3b
+            if (SwapTradeService.isSwap(trade)) {
+                throw new IllegalStateException("Atomic swap deposits are not built yet (step 6d-3b), so swap trade " + trade.getShortId() + " stops before its deposits");
             }
 
             // initialize progress steps

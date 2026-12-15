@@ -187,6 +187,8 @@ public final class TradePeer implements PersistablePayload {
     private CancelTradeMessage cancelTradeMessage; // this trader's latest cancel message until it is acked
     @Nullable
     private SwapPeerData swapPeerData; // ExchangeZ atomic swaps: this party's public swap data
+    @Nullable
+    private String reserveCoin; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
 
     public TradePeer() {
     }
@@ -418,6 +420,7 @@ public final class TradePeer implements PersistablePayload {
         Optional.ofNullable(getCancelPayoutTxHex()).ifPresent(builder::setCancelPayoutTxHex);
         Optional.ofNullable(cancelTradeMessage).ifPresent(e -> builder.setCancelTradeMessage(e.toProtoNetworkEnvelope().getCancelTradeMessage()));
         Optional.ofNullable(swapPeerData).ifPresent(e -> builder.setSwapPeerData(swapPeerData.toProtoMessage()));
+        Optional.ofNullable(reserveCoin).ifPresent(e -> builder.setReserveCoin(reserveCoin));
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -493,6 +496,7 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setCancelPayoutTxHex(ProtoUtil.stringOrNullFromProto(proto.getCancelPayoutTxHex()));
             tradePeer.setCancelTradeMessage(proto.hasCancelTradeMessage() ? CancelTradeMessage.fromProto(proto.getCancelTradeMessage()) : null);
             tradePeer.setSwapPeerData(proto.hasSwapPeerData() ? SwapPeerData.fromProto(proto.getSwapPeerData()) : null);
+            tradePeer.setReserveCoin(ProtoUtil.stringOrNullFromProto(proto.getReserveCoin()));
 
             return tradePeer;
         }

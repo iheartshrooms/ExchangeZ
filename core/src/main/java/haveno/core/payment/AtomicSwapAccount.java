@@ -17,6 +17,7 @@
 
 package haveno.core.payment;
 
+import haveno.core.api.model.PaymentAccountForm;
 import haveno.core.api.model.PaymentAccountFormField;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.TradeCurrency;
@@ -41,6 +42,7 @@ public final class AtomicSwapAccount extends PaymentAccount {
     private static final List<PaymentAccountFormField.FieldId> INPUT_FIELD_IDS = List.of(
             PaymentAccountFormField.FieldId.TRADE_CURRENCIES,
             PaymentAccountFormField.FieldId.ACCOUNT_NAME,
+            PaymentAccountFormField.FieldId.DEPOSIT_COIN,
             PaymentAccountFormField.FieldId.SALT);
 
     public AtomicSwapAccount() {
@@ -71,6 +73,23 @@ public final class AtomicSwapAccount extends PaymentAccount {
 
     public void setDepositCoin(String depositCoin) {
         ((AtomicSwapAccountPayload) paymentAccountPayload).setDepositCoin(depositCoin);
+    }
+
+    /**
+     * Also checks that the deposit coin is BTCZ or the swap's other coin.
+     */
+    @Override
+    public void validateForm(PaymentAccountForm form) {
+        super.validateForm(form);
+        String currency = null;
+        String depositCoin = "";
+        for (PaymentAccountFormField field : form.getFields()) {
+            if (field.getId() == PaymentAccountFormField.FieldId.TRADE_CURRENCIES) currency = field.getValue();
+            if (field.getId() == PaymentAccountFormField.FieldId.DEPOSIT_COIN && field.getValue() != null) depositCoin = field.getValue();
+        }
+        if (!depositCoin.isEmpty() && !AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(depositCoin) && !depositCoin.equals(currency)) {
+            throw new IllegalArgumentException("A swap deposit must be in BTCZ or the swap's coin " + currency + ", not " + depositCoin);
+        }
     }
 
     @Override

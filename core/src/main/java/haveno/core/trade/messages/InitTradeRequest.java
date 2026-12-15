@@ -25,7 +25,9 @@ import haveno.core.proto.CoreProtoResolver;
 import haveno.network.p2p.DirectMessage;
 import haveno.network.p2p.NodeAddress;
 import lombok.EqualsAndHashCode;
+import lombok.Setter;
 import lombok.Value;
+import lombok.experimental.NonFinal;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
@@ -62,6 +64,12 @@ public final class InitTradeRequest extends TradeMessage implements DirectMessag
     private final String payoutAddress;
     @Nullable
     private final String challenge;
+
+    // ExchangeZ atomic swap: the coin of the sender's security deposit and reserve tx, or null for BTCZ
+    @Nullable
+    @NonFinal
+    @Setter
+    private String swapDepositCoin;
 
     public InitTradeRequest(TradeProtocolVersion tradeProtocolVersion,
                                     String offerId,
@@ -138,6 +146,7 @@ public final class InitTradeRequest extends TradeMessage implements DirectMessag
         Optional.ofNullable(reserveTxKey).ifPresent(e -> builder.setReserveTxKey(reserveTxKey));
         Optional.ofNullable(payoutAddress).ifPresent(e -> builder.setPayoutAddress(payoutAddress));
         Optional.ofNullable(challenge).ifPresent(e -> builder.setChallenge(challenge));
+        Optional.ofNullable(swapDepositCoin).ifPresent(e -> builder.setSwapDepositCoin(swapDepositCoin));
         Optional.ofNullable(accountAgeWitnessSignatureOfOfferId).ifPresent(e -> builder.setAccountAgeWitnessSignatureOfOfferId(ByteString.copyFrom(e)));
         Optional.ofNullable(accountAgeWitnessHash).ifPresent(e -> builder.setAccountAgeWitnessHash(ByteString.copyFrom(e)));
         builder.setCurrentDate(currentDate);
@@ -148,7 +157,7 @@ public final class InitTradeRequest extends TradeMessage implements DirectMessag
     public static InitTradeRequest fromProto(protobuf.InitTradeRequest proto,
                                                       CoreProtoResolver coreProtoResolver,
                                                       String messageVersion) {
-        return new InitTradeRequest(TradeProtocolVersion.fromProto(proto.getTradeProtocolVersion()),
+        InitTradeRequest request = new InitTradeRequest(TradeProtocolVersion.fromProto(proto.getTradeProtocolVersion()),
                 proto.getOfferId(),
                 proto.getTradeAmount(),
                 proto.getTradePrice(),
@@ -171,6 +180,8 @@ public final class InitTradeRequest extends TradeMessage implements DirectMessag
                 ProtoUtil.stringOrNullFromProto(proto.getReserveTxKey()),
                 ProtoUtil.stringOrNullFromProto(proto.getPayoutAddress()),
                 ProtoUtil.stringOrNullFromProto(proto.getChallenge()));
+        request.setSwapDepositCoin(ProtoUtil.stringOrNullFromProto(proto.getSwapDepositCoin()));
+        return request;
     }
 
     @Override
@@ -197,6 +208,7 @@ public final class InitTradeRequest extends TradeMessage implements DirectMessag
                 ",\n     reserveTxKey=" + reserveTxKey +
                 ",\n     payoutAddress=" + payoutAddress +
                 ",\n     challenge=" + challenge +
+                ",\n     swapDepositCoin=" + swapDepositCoin +
                 "\n} " + super.toString();
     }
 }

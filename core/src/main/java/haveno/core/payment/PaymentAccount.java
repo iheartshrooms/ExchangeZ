@@ -404,6 +404,9 @@ public abstract class PaymentAccount implements PersistablePayload {
 
     // ------------------------- PAYMENT ACCOUNT FORM -------------------------
 
+    // the coins an ExchangeZ atomic swap trader's security deposits can be in: BTCZ, or the swap's other coin
+    private static final List<String> DEPOSIT_COINS = List.of("BTCZ", "BTC", "LTC");
+
     @NonNull
     public abstract List<PaymentAccountFormField.FieldId> getInputFieldIds();
 
@@ -435,6 +438,7 @@ public abstract class PaymentAccount implements PersistablePayload {
     protected boolean isFormFieldRequired(PaymentAccountFormField.FieldId fieldId, @Nullable String countryCode) {
         switch (fieldId) {
         case ACCOUNT_OWNER:
+        case DEPOSIT_COIN:
         case EXTRA_INFO:
         case REQUIREMENTS:
         case SALT:
@@ -489,6 +493,9 @@ public abstract class PaymentAccount implements PersistablePayload {
             break;
         case ACCOUNT_NAME:
             processValidationResult(new LengthValidator(2, 100).validate(value));
+            break;
+        case DEPOSIT_COIN:
+            if (!value.isEmpty() && !DEPOSIT_COINS.contains(value)) throw new IllegalArgumentException("Deposit coin must be one of " + DEPOSIT_COINS + ": " + value);
             break;
         case ACCOUNT_NR:
             processValidationResult(new LengthValidator(2, 100).validate(value));
@@ -696,6 +703,11 @@ public abstract class PaymentAccount implements PersistablePayload {
         case ACCOUNT_ID:
             field.setComponent(PaymentAccountFormField.Component.TEXT);
             field.setLabel(Res.get("payment.uphold.accountId"));
+            break;
+        case DEPOSIT_COIN:
+            field.setComponent(PaymentAccountFormField.Component.SELECT_ONE);
+            field.setLabel(Res.get("payment.atomicSwap.depositCoin"));
+            field.setSupportedValues(DEPOSIT_COINS);
             break;
         case ACCOUNT_NAME:
             field.setComponent(PaymentAccountFormField.Component.TEXT);

@@ -47,6 +47,11 @@ public final class AtomicSwapAccountPayload extends PaymentAccountPayload {
         super(paymentMethod, id);
     }
 
+    // an empty or missing deposit coin means BTCZ
+    public void setDepositCoin(String depositCoin) {
+        this.depositCoin = depositCoin == null || depositCoin.isEmpty() ? DEPOSIT_COIN_BTCZ : depositCoin;
+    }
+
     private AtomicSwapAccountPayload(String paymentMethod, String id, String depositCoin, long maxTradePeriod, Map<String, String> excludeFromJsonDataMap) {
         super(paymentMethod, id, maxTradePeriod, excludeFromJsonDataMap);
         this.depositCoin = depositCoin.isEmpty() ? DEPOSIT_COIN_BTCZ : depositCoin;
