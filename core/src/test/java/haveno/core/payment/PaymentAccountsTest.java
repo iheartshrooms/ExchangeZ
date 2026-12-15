@@ -188,6 +188,9 @@ public class PaymentAccountsTest {
         assertEquals(BigInteger.valueOf(97_500), penalty.get("bcrt1qfund"));
         assertEquals(Map.of("bcrt1qfund", BigInteger.valueOf(6_750)), offerService.getPenaltyOutputs(BigInteger.valueOf(6_750), "bcrt1qarbitrator", "BTC"));
         assertThrows(IllegalStateException.class, () -> offerService.getFloatFundAddress("LTC"));
+
+        // a minimum trade fee of 546, whose shares are both too small to send, goes whole to the arbitrator, whose share is larger
+        assertEquals(Map.of("bcrt1qarbitrator", BigInteger.valueOf(546)), offerService.getTradeFeeOutputs(BigInteger.valueOf(546), "bcrt1qarbitrator", "BTC"));
         Arbitrator arbitrator = mock(Arbitrator.class);
         when(arbitrator.getExtraDataMap()).thenReturn(Map.of("btczPayoutAddress", "t1arbitrator", "btcPayoutAddress", "bcrt1qarbitrator"));
         assertEquals("t1arbitrator", BtczOfferService.getArbitratorPayoutAddress(arbitrator));

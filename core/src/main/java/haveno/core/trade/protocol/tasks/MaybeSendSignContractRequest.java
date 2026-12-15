@@ -23,6 +23,7 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.offer.OpenOffer;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapDepositTx;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.BuyerTrade;
@@ -77,19 +78,15 @@ public class MaybeSendSignContractRequest extends TradeTask {
                 return;
             }
 
-            // swap deposits (into the escrow on each trader's deposit coin, without the coins the swap trades) come in step 6d-3b
-            if (SwapTradeService.isSwap(trade)) {
-                throw new IllegalStateException("Atomic swap deposits are not built yet (step 6d-3b), so swap trade " + trade.getShortId() + " stops before its deposits");
-            }
-
             // initialize progress steps
             trade.addInitProgressStep();
 
             // create deposit tx and freeze inputs, or on BitcoinZ sign a deposit spending the reserved outputs
             MoneroTxWallet depositTx = null;
-            BtczDepositTx btczDepositTx = null;
+            SwapDepositTx btczDepositTx = null;
             if (BtczOfferService.isBitcoinZ()) {
-                if (!trade.isBuyerAsTakerWithoutDeposit()) btczDepositTx = createBtczDeposit();
+                if (SwapTradeService.isSwap(trade)) btczDepositTx = createSwapDeposit();
+                else if (!trade.isBuyerAsTakerWithoutDeposit()) btczDepositTx = createBtczDeposit();
                 trade.addInitProgressStep();
             } else synchronized (HavenoUtils.xmrWalletService.getWalletLock()) {
 
@@ -172,7 +169,7 @@ public class MaybeSendSignContractRequest extends TradeTask {
             if (btczDepositTx != null) {
                 trade.getSelf().setSecurityDeposit(securityDeposit); // the network fee is paid on top of the escrow
                 trade.getSelf().setDepositTxHash(btczDepositTx.getTxid());
-                trade.getSelf().setDepositTxFee(btczDepositTx.getFee());
+                trade.getSelf().setDepositTxFee(BigInteger.valueOf(btczDepositTx.getFee())); // in the deposit coin's smallest units
                 trade.getSelf().setDepositTxHex(btczDepositTx.getHex());
                 trade.getSelf().setDepositTxKey(null);
             } else if (depositTx == null) {
@@ -241,12 +238,30 @@ public class MaybeSendSignContractRequest extends TradeTask {
         }
     }
 
-    private BtczDepositTx createBtczDeposit() {
+    private SwapDepositTx createBtczDeposit() {
         if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out while creating deposit tx, tradeId=" + trade.getShortId());
         trade.startProtocolTimeout();
         Arbitrator arbitrator = processModel.getArbitratorRegistration(trade.getArbitrator().getNodeAddress());
-        return processModel.getBtczTradeService().createDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), trade instanceof BuyerTrade,
+        BtczDepositTx deposit = processModel.getBtczTradeService().createDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), trade instanceof BuyerTrade,
                 trade instanceof MakerTrade, BtczOfferService.toOutpoints(trade.getSelf().getReserveTxKeyImages()), processModel.getMultisigAddress(), arbitrator);
+        return new SwapDepositTx(deposit.getTxid(), deposit.getHex(), deposit.getFee().longValueExact());
+    }
+
+    // a swap trader's deposit, of its security deposit and fee, into the escrow on its deposit coin's chain, spending its reserved coins
+    private SwapDepositTx createSwapDeposit() {
+        if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out while creating deposit tx, tradeId=" + trade.getShortId());
+        trade.startProtocolTimeout();
+        Arbitrator arbitrator = processModel.getArbitratorRegistration(trade.getArbitrator().getNodeAddress());
+        String coin = SwapTradeService.getDepositCoin(trade.getSelf());
+
+        // the escrow on the swap coin is watched whichever coin this trader deposits in, so this app sees the other deposit there
+        String swapEscrowAddress = SwapTradeService.hasSwapCoinDeposit(trade) ? processModel.getSwapTradeService().watchDepositEscrow(trade) : null;
+        String escrowAddress = BtczOfferService.BTCZ.equals(coin) ? processModel.getMultisigAddress() : swapEscrowAddress;
+        SwapDepositTx deposit = processModel.getBtczTradeService().createSwapDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), trade.getPrice(),
+                trade instanceof BuyerTrade, trade instanceof MakerTrade, coin, BtczOfferService.toOutpoints(trade.getSelf().getReserveTxKeyImages()),
+                escrowAddress, arbitrator);
+        log.info("Created {} deposit {} into escrow {} for {} {}", coin, deposit.getTxid(), escrowAddress, trade.getClass().getSimpleName(), trade.getShortId());
+        return deposit;
     }
 
     private void completeAux() {

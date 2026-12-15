@@ -558,7 +558,17 @@ public class BtczOfferService {
     private Map<String, BigInteger> toOutputs(Shares shares, String arbitratorAddress, String coin) {
         BigInteger arbitratorShare = shares.getArbitrator();
         BigInteger floatFundShare = shares.getFloatFund();
-        if (isDust(arbitratorShare, coin)) {
+
+        // a share too small to send goes to the other one; if both are, the larger share takes the whole amount
+        if (isDust(arbitratorShare, coin) && isDust(floatFundShare, coin)) {
+            if (arbitratorShare.compareTo(floatFundShare) >= 0) {
+                arbitratorShare = arbitratorShare.add(floatFundShare);
+                floatFundShare = BigInteger.ZERO;
+            } else {
+                floatFundShare = floatFundShare.add(arbitratorShare);
+                arbitratorShare = BigInteger.ZERO;
+            }
+        } else if (isDust(arbitratorShare, coin)) {
             floatFundShare = floatFundShare.add(arbitratorShare);
             arbitratorShare = BigInteger.ZERO;
         } else if (isDust(floatFundShare, coin)) {

@@ -226,6 +226,40 @@ public class SwapTradeService {
     }
 
     /**
+     * The coin a trader's security deposit is in: what the arbitrator recorded with its reserve,
+     * or what the trader said in its swap data, else BTCZ.
+     */
+    public static String getDepositCoin(TradePeer peer) {
+        if (peer.getReserveCoin() != null) return peer.getReserveCoin();
+        if (peer.getSwapPeerData() != null && peer.getSwapPeerData().getDepositCoin() != null) return peer.getSwapPeerData().getDepositCoin();
+        return AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ;
+    }
+
+    /**
+     * Whether either trader's deposit is in the swap coin, so it goes into the escrow on that coin.
+     */
+    public static boolean hasSwapCoinDeposit(Trade trade) {
+        return !AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(getDepositCoin(trade.getMaker()))
+                || !AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(getDepositCoin(trade.getTaker()));
+    }
+
+    /**
+     * The address of the deposit escrow on the swap coin, which this app's node of that coin
+     * then watches, so it sees both traders' deposits there.
+     *
+     * @throws IllegalStateException if the parties' swap data is not complete
+     */
+    public String watchDepositEscrow(Trade trade) {
+        SwapEscrow escrow = getDepositEscrow(trade);
+        if (escrow == null) throw new IllegalStateException("The swap data of trade " + trade.getShortId() + " is not complete, so it has no deposit escrow");
+        SwapNodeService node = getNode(trade);
+        if (node == null || !node.isReady()) throw new IllegalStateException(getCoin(trade).getDisplayName() + " node is not ready");
+        String address = node.getWitnessScriptAddress(escrow.getScript());
+        node.watchAddress(address);
+        return address;
+    }
+
+    /**
      * The 2-of-3 deposit escrow on the swap coin's chain, once all three escrow keys are in.
      */
     @Nullable

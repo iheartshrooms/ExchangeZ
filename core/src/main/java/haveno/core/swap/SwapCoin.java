@@ -19,6 +19,7 @@ package haveno.core.swap;
 
 import com.google.gson.JsonElement;
 import haveno.common.config.Config;
+import haveno.core.trade.Trade;
 import java.math.BigDecimal;
 
 /**
@@ -55,6 +56,18 @@ public enum SwapCoin {
      * The chain name the node reports in getblockchaininfo on the given BitcoinZ network: test
      * builds use the coin's testnet or regtest, never its mainnet.
      */
+    /**
+     * A deposit's confirmations on this coin's chain counted as BitcoinZ confirmations, so a
+     * trade's deposit rules (confirmed at 1, unlocked at 5, finalized at 10) take about as long on
+     * each chain: lockConfirmations of this coin count as 5 BitcoinZ confirmations (2 Bitcoin, or
+     * 6 Litecoin, confirmations, decided for ExchangeZ's swap locks), and a confirmed deposit
+     * counts as at least 1. Negative (an unknown transaction) stays as it is.
+     */
+    public long toBtczConfirmations(long confirmations) {
+        if (confirmations <= 0) return confirmations;
+        return Math.max(1, confirmations * Trade.BTCZ_DEPOSIT_CONFIRMATIONS / lockConfirmations);
+    }
+
     public String getExpectedChain(String btczNetwork) {
         if (Config.BTCZ_MAINNET.equals(btczNetwork)) return "main";
         if (Config.BTCZ_TESTNET.equals(btczNetwork)) return "test";

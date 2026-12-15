@@ -66,6 +66,7 @@ public class SwapNodeService implements ReserveWallet {
 
     public static final String WALLET = "exchangez";
     public static final String WATCH_WALLET = "exchangez-watch";
+    private static final int RPC_VERIFY_ALREADY_IN_CHAIN = -27;
 
     // node error codes for wallets, from src/rpc/protocol.h in Bitcoin Core
     private static final int RPC_WALLET_NOT_FOUND = -18;
@@ -382,6 +383,13 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
+     * Whether the node takes an address as valid on its chain.
+     */
+    public boolean isValidAddress(String address) {
+        return nodeClient.call("validateaddress", address).getAsJsonObject().get("isvalid").getAsBoolean();
+    }
+
+    /**
      * The output script that pays an address.
      *
      * @throws IllegalArgumentException if the node does not take the address
@@ -495,30 +503,7 @@ public class SwapNodeService implements ReserveWallet {
         JsonArray vin = tx.getAsJsonArray("vin");
         if (vin.size() == 0 || vin.size() > MAX_RESERVE_INPUTS) throw new IllegalArgumentException(what + " has " + vin.size() + " inputs");
         List<BtczOutpoint> inputs = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        BigInteger inputAmount = BigInteger.ZERO;
-        for (JsonElement element : vin) {
-            JsonObject in = element.getAsJsonObject();
-            if (!in.has("txid")) throw new IllegalArgumentException(what + " has a coinbase input");
-            BtczOutpoint outpoint = toOutpoint(in);
-            if (!seen.add(outpoint.getTxid().toLowerCase() + ":" + outpoint.getVout())) throw new IllegalArgumentException(what + " spends " + outpoint + " twice");
-            JsonElement txOut = nodeClient.call("gettxout", outpoint.getTxid(), outpoint.getVout(), true);
-            if (txOut == null || txOut.isJsonNull()) throw new IllegalArgumentException(what + " input " + outpoint + " is spent or does not exist");
-            JsonObject spent = txOut.getAsJsonObject();
-            long confirmations = spent.get("confirmations").getAsLong();
-            if (confirmations < minConfirmations) {
-                throw new IllegalArgumentException(what + " input " + outpoint + " has " + confirmations + " confirmations, need " + minConfirmations);
-            }
-            if (!"witness_v0_keyhash".equals(spent.getAsJsonObject("scriptPubKey").get("type").getAsString())) {
-                throw new IllegalArgumentException(what + " input " + outpoint + " is not a native SegWit key output");
-            }
-            JsonArray witness = in.has("txinwitness") ? in.getAsJsonArray("txinwitness") : new JsonArray();
-            if (witness.size() != 2 || !witness.get(0).getAsString().toLowerCase().endsWith("01")) {
-                throw new IllegalArgumentException(what + " input " + outpoint + " is not signed with SIGHASH_ALL");
-            }
-            inputs.add(outpoint);
-            inputAmount = inputAmount.add(BigInteger.valueOf(SwapCoin.toSatoshis(spent.get("value"))));
-        }
+        BigInteger inputAmount = checkSignedInputs(tx, what, minConfirmations, inputs);
 
         // outputs: exactly the penalty outputs, at least the return amount, and any change
         Map<String, BigInteger> paid = new HashMap<>();
@@ -543,6 +528,41 @@ public class SwapNodeService implements ReserveWallet {
         if (fee.signum() <= 0) throw new IllegalArgumentException(what + " pays no network fee");
         return new BtczReserveTx(tx.get("txid").getAsString(), txHex, Collections.unmodifiableList(inputs), inputAmount,
                 Collections.unmodifiableMap(new LinkedHashMap<>(expectedPenaltyOutputs)), returnAddress, returnAmount, fee);
+    }
+
+    /**
+     * Checks a signed transaction's inputs, as for reserves and deposits: each is a distinct,
+     * unspent (even in the mempool), confirmed native SegWit key output signed with SIGHASH_ALL,
+     * so the transaction's id and outputs cannot be changed by anyone. Adds them to inputs.
+     *
+     * @return their total amount
+     */
+    private BigInteger checkSignedInputs(JsonObject tx, String what, int minConfirmations, List<BtczOutpoint> inputs) {
+        Set<String> seen = new HashSet<>();
+        BigInteger inputAmount = BigInteger.ZERO;
+        for (JsonElement element : tx.getAsJsonArray("vin")) {
+            JsonObject in = element.getAsJsonObject();
+            if (!in.has("txid")) throw new IllegalArgumentException(what + " has a coinbase input");
+            BtczOutpoint outpoint = toOutpoint(in);
+            if (!seen.add(outpoint.getTxid().toLowerCase() + ":" + outpoint.getVout())) throw new IllegalArgumentException(what + " spends " + outpoint + " twice");
+            JsonElement txOut = nodeClient.call("gettxout", outpoint.getTxid(), outpoint.getVout(), true);
+            if (txOut == null || txOut.isJsonNull()) throw new IllegalArgumentException(what + " input " + outpoint + " is spent or does not exist");
+            JsonObject spent = txOut.getAsJsonObject();
+            long confirmations = spent.get("confirmations").getAsLong();
+            if (confirmations < minConfirmations) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " has " + confirmations + " confirmations, need " + minConfirmations);
+            }
+            if (!"witness_v0_keyhash".equals(spent.getAsJsonObject("scriptPubKey").get("type").getAsString())) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " is not a native SegWit key output");
+            }
+            JsonArray witness = in.has("txinwitness") ? in.getAsJsonArray("txinwitness") : new JsonArray();
+            if (witness.size() != 2 || !witness.get(0).getAsString().toLowerCase().endsWith("01")) {
+                throw new IllegalArgumentException(what + " input " + outpoint + " is not signed with SIGHASH_ALL");
+            }
+            inputs.add(outpoint);
+            inputAmount = inputAmount.add(BigInteger.valueOf(SwapCoin.toSatoshis(spent.get("value"))));
+        }
+        return inputAmount;
     }
 
     // the penalty outputs' total; none may pay the return address, or be zero
@@ -657,7 +677,97 @@ public class SwapNodeService implements ReserveWallet {
             throw new IllegalStateException(coin.getDisplayName() + " wallet could not sign the deposit: " + signed.get("errors"));
         }
         String hex = signed.get("hex").getAsString();
-        return new SwapDepositTx(nodeClient.call("decoderawtransaction", hex).getAsJsonObject().get("txid").getAsString(), hex);
+        JsonObject decoded = nodeClient.call("decoderawtransaction", hex).getAsJsonObject();
+        return new SwapDepositTx(decoded.get("txid").getAsString(), hex, getFee(decoded));
+    }
+
+    /**
+     * A swap trader's deposit in this coin, as on BitcoinZ: it spends exactly the coins the
+     * trader reserved (so their reserve tx can no longer be broadcast as a penalty), pays the
+     * deposit to the escrow and the trader's trade fee to the fee addresses, and sends any change
+     * to a new address of the app wallet. Signed but not sent, so the arbitrator can check it and
+     * broadcast it with the other deposit.
+     *
+     * @param feeOutputs fee address and amount, in the coin's smallest units
+     * @throws IllegalStateException if the reserved coins do not cover it
+     */
+    public SwapDepositTx createDepositTransaction(List<BtczOutpoint> reservedInputs, String escrowAddress, long amount, Map<String, Long> feeOutputs) {
+        if (reservedInputs.isEmpty()) throw new IllegalArgumentException("A deposit must spend the reserved coins");
+        Map<String, Long> totals = new LinkedHashMap<>();
+        totals.put(escrowAddress, amount);
+        for (Map.Entry<String, Long> fee : feeOutputs.entrySet()) totals.merge(fee.getKey(), fee.getValue(), Long::sum);
+        JsonObject outputs = new JsonObject();
+        for (Map.Entry<String, Long> output : totals.entrySet()) outputs.addProperty(output.getKey(), SwapCoin.toCoinString(output.getValue()));
+        String unfunded = walletClient.call("createrawtransaction", toJson(reservedInputs), outputs).getAsString();
+        JsonObject options = new JsonObject();
+        options.addProperty("add_inputs", false);
+        options.addProperty("change_type", "bech32");
+        String funded;
+        try {
+            funded = walletClient.call("fundrawtransaction", unfunded, options).getAsJsonObject().get("hex").getAsString();
+        } catch (BtczRpcException e) {
+            if (e.getMessage() != null && e.getMessage().contains("Insufficient funds")) {
+                throw new IllegalStateException("The reserved " + coin.getDisplayName() + " do not cover the deposit and fee", e);
+            }
+            throw e;
+        }
+        JsonObject signed = walletClient.call("signrawtransactionwithwallet", funded).getAsJsonObject();
+        if (!signed.get("complete").getAsBoolean()) throw new IllegalStateException(coin.getDisplayName() + " wallet could not sign the deposit: " + signed.get("errors"));
+        String hex = signed.get("hex").getAsString();
+        JsonObject tx = nodeClient.call("decoderawtransaction", hex).getAsJsonObject();
+        return new SwapDepositTx(tx.get("txid").getAsString(), hex, getFee(tx));
+    }
+
+    /**
+     * Checks a swap trader's deposit in this coin, as the arbitrator does before broadcasting it:
+     * it spends exactly the coins the trader reserved, which are unspent, confirmed and signed so
+     * nobody can change the transaction (see checkSignedInputs()); it pays exactly the amount to
+     * the escrow and each fee to its address, and the node would accept it now.
+     *
+     * @throws IllegalArgumentException if it does not
+     */
+    public SwapDepositTx verifyDepositTransaction(String txHex, Collection<BtczOutpoint> reservedInputs, byte[] escrowScriptPubKey, long amount,
+                                                  Map<String, Long> feeOutputs, int minConfirmations) {
+        String what = coin.getDisplayName() + " deposit";
+        JsonObject tx = nodeClient.call("decoderawtransaction", txHex).getAsJsonObject();
+        if (tx.get("locktime").getAsLong() != 0) throw new IllegalArgumentException(what + " has a time lock");
+        List<BtczOutpoint> inputs = new ArrayList<>();
+        checkSignedInputs(tx, what, minConfirmations, inputs);
+        if (!toKeySet(inputs).equals(toKeySet(reservedInputs))) throw new IllegalArgumentException(what + " does not spend exactly the reserved coins");
+        String txid = verifyDepositTransaction(txHex, escrowScriptPubKey, amount, feeOutputs);
+        return new SwapDepositTx(txid, txHex, getFee(tx));
+    }
+
+    private static Set<String> toKeySet(Collection<BtczOutpoint> outpoints) {
+        Set<String> keys = new HashSet<>();
+        for (BtczOutpoint outpoint : outpoints) keys.add(outpoint.getTxid().toLowerCase() + ":" + outpoint.getVout());
+        return keys;
+    }
+
+    // a transaction's network fee, from its inputs as the node's chain state has them (so before it is sent)
+    private long getFee(JsonObject tx) {
+        long fee = 0;
+        for (JsonElement element : tx.getAsJsonArray("vin")) {
+            JsonObject in = element.getAsJsonObject();
+            JsonElement txOut = nodeClient.call("gettxout", in.get("txid").getAsString(), in.get("vout").getAsInt(), true);
+            if (txOut == null || txOut.isJsonNull()) throw new IllegalArgumentException("Input " + in.get("txid").getAsString() + ":" + in.get("vout") + " is spent or unknown");
+            fee += SwapCoin.toSatoshis(txOut.getAsJsonObject().get("value"));
+        }
+        for (JsonElement element : tx.getAsJsonArray("vout")) fee -= SwapCoin.toSatoshis(element.getAsJsonObject().get("value"));
+        return fee;
+    }
+
+    /**
+     * The time of the block in which a transaction of the app's wallets reached the given number
+     * of confirmations, in ms since 1970, or null if it has not reached it yet.
+     */
+    @Nullable
+    public Long getConfirmedTime(String txid, int confirmations) {
+        int current = getConfirmations(txid);
+        if (current < confirmations) return null;
+        long height = getBlockCount() - current + confirmations;
+        String hash = nodeClient.call("getblockhash", height).getAsString();
+        return nodeClient.call("getblockheader", hash).getAsJsonObject().get("time").getAsLong() * 1000;
     }
 
     /**
@@ -727,9 +837,18 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
-     * Broadcasts a signed transaction and returns its id.
+     * Broadcasts a signed transaction and returns its id. One already in the chain counts as
+     * broadcast, as one already in the mempool does.
      */
     public String broadcast(String txHex) {
-        return nodeClient.call("sendrawtransaction", txHex).getAsString();
+        try {
+            return nodeClient.call("sendrawtransaction", txHex).getAsString();
+        } catch (BtczRpcException e) {
+            // Bitcoin Core says "Transaction outputs already in utxo set", Litecoin Core 0.21 "Transaction already in block chain"
+            if (e.getRpcErrorCode() != null && e.getRpcErrorCode() == RPC_VERIFY_ALREADY_IN_CHAIN) {
+                return nodeClient.call("decoderawtransaction", txHex).getAsJsonObject().get("txid").getAsString();
+            }
+            throw e;
+        }
     }
 }

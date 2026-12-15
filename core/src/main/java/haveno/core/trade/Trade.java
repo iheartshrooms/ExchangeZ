@@ -71,6 +71,8 @@ import haveno.core.support.dispute.DisputeResult.Winner;
 import haveno.core.support.dispute.mediation.MediationResultState;
 import haveno.core.support.dispute.refund.RefundResultState;
 import haveno.core.support.messages.ChatMessage;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.messages.TradeMessage;
 import haveno.core.trade.protocol.ProcessModel;
 import haveno.core.trade.protocol.ProcessModelServiceProvider;
@@ -3059,7 +3061,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // on BitcoinZ the period starts at the block in which the deposits are finalized
         if (BtczOfferService.isBitcoinZ()) {
-            Long finalizedTime = processModel.getBtczTradeService().getDepositsConfirmedTime(getBtczDepositTxids(), getNumBlocksDepositsFinalized());
+            Long finalizedTime = SwapTradeService.isSwap(this) ? getSwapDepositsFinalizedTime()
+                    : processModel.getBtczTradeService().getDepositsConfirmedTime(getBtczDepositTxids(), getNumBlocksDepositsFinalized());
             if (finalizedTime == null) return;
             synchronized (startTimeLock) {
                 if (startTime > 0) return;
@@ -4812,19 +4815,26 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             long confirmations = Long.MAX_VALUE;
             for (TradePeer depositor : depositors) {
                 if (depositor.getDepositTxHash() == null) return;
-                long txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
+
+                // a swap trader's deposit is on its deposit coin's chain, whose confirmations count as about as long on BitcoinZ
+                String coin = getDepositCoin(depositor);
+                boolean onBtcz = BtczOfferService.BTCZ.equals(coin);
+                SwapNodeService swapNode = onBtcz ? null : tradeService.getReadySwapNode(coin);
+                String chain = onBtcz ? "BitcoinZ" : swapNode.getCoin().getDisplayName();
+                long txConfirmations = onBtcz ? tradeService.getConfirmations(depositor.getDepositTxHash()) : swapNode.getConfirmations(depositor.getDepositTxHash());
                 if (txConfirmations < 0 && depositor.getDepositTxHex() != null) {
-                    log.warn("BitcoinZ node does not know deposit {} for {} {}, broadcasting it again", depositor.getDepositTxHash(), getClass().getSimpleName(), getShortId());
-                    tradeService.broadcast(depositor.getDepositTxHex());
-                    txConfirmations = tradeService.getConfirmations(depositor.getDepositTxHash());
+                    log.warn("{} node does not know deposit {} for {} {}, broadcasting it again", chain, depositor.getDepositTxHash(), getClass().getSimpleName(), getShortId());
+                    if (onBtcz) tradeService.broadcast(depositor.getDepositTxHex());
+                    else swapNode.broadcast(depositor.getDepositTxHex());
+                    txConfirmations = onBtcz ? tradeService.getConfirmations(depositor.getDepositTxHash()) : swapNode.getConfirmations(depositor.getDepositTxHash());
                 }
                 // keep a copy of the other trader's deposit once this node has it, to broadcast it again if a reorg drops it
                 if (txConfirmations >= 0 && depositor.getDepositTxHex() == null) {
-                    depositor.setDepositTxHex(tradeService.getTransactionHex(depositor.getDepositTxHash()));
+                    depositor.setDepositTxHex(onBtcz ? tradeService.getTransactionHex(depositor.getDepositTxHash()) : swapNode.getTransactionHex(depositor.getDepositTxHash()));
                     requestPersistence();
                 }
                 btczConfirmations.put(depositor.getDepositTxHash(), txConfirmations);
-                confirmations = Math.min(confirmations, txConfirmations);
+                confirmations = Math.min(confirmations, onBtcz ? txConfirmations : swapNode.getCoin().toBtczConfirmations(txConfirmations));
             }
             btczDepositConfirmations = confirmations < 0 ? null : confirmations;
             if (confirmations >= 0) setStateDepositsSeen();
@@ -4838,7 +4848,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
 
         // a payout this app did not broadcast itself, as the arbitrator sees a dispute payout the traders signed
-        if (payoutTxId == null && isDepositsUnlocked() && (isArbitrator() || getDisputeState().isDisputed())) {
+        if (payoutTxId == null && isDepositsUnlocked() && (isArbitrator() || getDisputeState().isDisputed()) && !SwapTradeService.isSwap(this)) {
             Optional<String> spend = tradeService.findEscrowSpend(getBtczDepositTxids(), processModel.getMultisigAddress());
             if (spend.isPresent()) {
                 payoutTxHex = spend.get();
@@ -4909,7 +4919,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     // restores the trade if the arbitrator published the deposits after all, else removes it once enough blocks have passed
     private void checkBtczDepositsAfterError(BtczTradeService tradeService) {
         String depositTxid = getSelf().getDepositTxHash();
-        if (depositTxid != null && tradeService.getConfirmations(depositTxid) >= 0) {
+        String depositCoin = getDepositCoin(getSelf());
+        long depositConfirmations = depositTxid == null ? -1 : BtczOfferService.BTCZ.equals(depositCoin) ? tradeService.getConfirmations(depositTxid)
+                : tradeService.getReadySwapNode(depositCoin).getConfirmations(depositTxid);
+        if (depositConfirmations >= 0) {
             log.warn("Deposit {} of {} {} was published after a protocol error, restoring the trade", depositTxid, getClass().getSimpleName(), getShortId());
             setStateIfValidTransitionTo(State.ARBITRATOR_PUBLISHED_DEPOSIT_TXS);
             processModel.setTradeProtocolErrorHeight(0);
@@ -5069,6 +5082,32 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             if (confirmations != null && confirmations < 0) return true;
         }
         return false;
+    }
+
+    // the coin of a trader's deposit: BTCZ, or the swap coin for a swap trader who chose it
+    private String getDepositCoin(TradePeer depositor) {
+        return SwapTradeService.isSwap(this) ? SwapTradeService.getDepositCoin(depositor) : BtczOfferService.BTCZ;
+    }
+
+    // a swap's deposits are finalized at the latest block, on either chain, in which one reached its finalized confirmations
+    private Long getSwapDepositsFinalizedTime() {
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        long latest = 0;
+        for (TradePeer depositor : getBtczDepositors()) {
+            String coin = getDepositCoin(depositor);
+            Long time;
+            if (BtczOfferService.BTCZ.equals(coin)) {
+                time = tradeService.getDepositsConfirmedTime(List.of(depositor.getDepositTxHash()), getNumBlocksDepositsFinalized());
+            } else {
+                SwapNodeService node = tradeService.getReadySwapNode(coin);
+                int needed = 1;
+                while (node.getCoin().toBtczConfirmations(needed) < getNumBlocksDepositsFinalized()) needed++;
+                time = node.getConfirmedTime(depositor.getDepositTxHash(), needed);
+            }
+            if (time == null) return null;
+            latest = Math.max(latest, time);
+        }
+        return latest;
     }
 
     // the traders whose deposits fund the escrow, maker first

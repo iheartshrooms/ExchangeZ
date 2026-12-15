@@ -65,12 +65,16 @@ import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczReservedFunds;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.common.persistence.PersistenceManager;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
+import haveno.core.monetary.Price;
 import haveno.core.offer.OfferPayload;
 import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.proto.CoreProtoResolver;
 import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
+import haveno.core.swap.SwapAmounts;
 import haveno.core.swap.SwapPeerData;
 import haveno.core.swap.SwapSecrets;
 import haveno.core.swap.SwapTradeService;
@@ -116,6 +120,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static haveno.core.trade.Trade.BTCZ_DEPOSIT_CONFIRMATIONS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -1395,6 +1400,42 @@ public class TradeTest {
         service.release("offer");
         verify(btcNode).unlockOutputs(List.of(input));
         assertTrue(service.getReservedFunds("offer").isEmpty());
+    }
+
+    @Test
+    public void testSwapDepositsCountAndPayOnTheirCoinsChain() {
+        // a deposit's confirmations count as BitcoinZ ones taking about as long: 2 Bitcoin or 6 Litecoin count as 5
+        assertEquals(2, SwapCoin.BTC.toBtczConfirmations(1));
+        assertEquals(BTCZ_DEPOSIT_CONFIRMATIONS, SwapCoin.BTC.toBtczConfirmations(2));
+        assertEquals(10, SwapCoin.BTC.toBtczConfirmations(4)); // ExchangeZ finalizes deposits at 10
+        assertEquals(1, SwapCoin.LTC.toBtczConfirmations(1)); // a confirmed deposit counts as confirmed
+        assertEquals(BTCZ_DEPOSIT_CONFIRMATIONS, SwapCoin.LTC.toBtczConfirmations(6));
+        assertEquals(10, SwapCoin.LTC.toBtczConfirmations(12));
+        assertEquals(0, SwapCoin.BTC.toBtczConfirmations(0));
+        assertEquals(-1, SwapCoin.BTC.toBtczConfirmations(-1));
+
+        // a trader's deposit coin: as the arbitrator recorded it, else as the trader said, else BTCZ
+        TradePeer peer = new TradePeer();
+        assertEquals("BTCZ", SwapTradeService.getDepositCoin(peer));
+        String key = Utils.HEX.encode(new ECKey().getPubKey());
+        peer.setSwapPeerData(new SwapPeerData(key, key, null, "BTC"));
+        assertEquals("BTC", SwapTradeService.getDepositCoin(peer));
+        peer.setReserveCoin("LTC");
+        assertEquals("LTC", SwapTradeService.getDepositCoin(peer));
+
+        // the escrow holds the security deposit alone, in the deposit coin at the trade price
+        OfferPayload offer = mock(OfferPayload.class);
+        when(offer.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(offer.getBuyerSecurityDepositPct()).thenReturn(0.15);
+        when(offer.getSellerSecurityDepositPct()).thenReturn(0.15);
+        BigInteger oneCoin = BigInteger.TEN.pow(HavenoUtils.getAtomicUnitExponent());
+        BigInteger tradeAmount = oneCoin.multiply(BigInteger.valueOf(5_000));
+        Price price = Price.parse("BTC", "0.00000027");
+        BigInteger deposit = BtczOfferService.getSecurityDeposit(offer, tradeAmount, false);
+        assertEquals(deposit, BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTCZ"));
+        assertEquals(BigInteger.valueOf(20_250), BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTC")); // 750 coins at 0.00000027
+        assertEquals(SwapAmounts.toCoin(deposit, price), BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTC"));
+        assertTrue(BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTCZ").compareTo(BtczTradeService.getEscrowAmount(offer, tradeAmount, false)) < 0);
     }
 
     private static Trade newTrade(boolean maker) {
