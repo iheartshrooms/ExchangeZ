@@ -57,6 +57,7 @@ public class SwapNodeService {
     // node error codes for wallets, from src/rpc/protocol.h in Bitcoin Core
     private static final int RPC_WALLET_NOT_FOUND = -18;
     private static final int RPC_WALLET_ALREADY_LOADED = -35;
+    private static final int RPC_WALLET_ERROR = -4;
 
     private final SwapCoin coin;
     private final BtczRpcConfig rpcConfig;
@@ -68,6 +69,7 @@ public class SwapNodeService {
     private final ObjectProperty<BtczNodeStatus> status = new SimpleObjectProperty<>(BtczNodeStatus.CONNECTING);
     private volatile BtczNodeStatus lastStatus = BtczNodeStatus.CONNECTING;
     private volatile boolean walletsReady;
+    private volatile Boolean watchWalletHasDescriptors;
     private ScheduledExecutorService executor;
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
@@ -221,9 +223,28 @@ public class SwapNodeService {
             if (code != null && code == RPC_WALLET_ALREADY_LOADED) return;
             if (code == null || code != RPC_WALLET_NOT_FOUND) throw e;
             // createwallet name disable_private_keys blank passphrase avoid_reuse descriptors load_on_startup
-            nodeClient.call("createwallet", name, watchOnly, watchOnly, "", false, true, true);
+            try {
+                nodeClient.call("createwallet", name, watchOnly, watchOnly, "", false, true, true);
+            } catch (BtczRpcException createError) {
+                // Litecoin Core 0.21 has only the older (legacy) wallets
+                if (createError.getRpcErrorCode() == null || createError.getRpcErrorCode() != BtczRpcException.RPC_MISC_ERROR
+                        && createError.getRpcErrorCode() != RPC_WALLET_ERROR) throw createError;
+                if (!createError.getMessage().contains("Descriptor wallets not supported")) throw createError;
+                nodeClient.call("createwallet", name, watchOnly, watchOnly, "", false, false, true);
+            }
             log.info("Created {} wallet '{}'{}", coin.getDisplayName(), name, watchOnly ? " (watch-only)" : "");
         }
+    }
+
+    // whether the watch-only wallet is a descriptor wallet, which watches addresses through importdescriptors
+    private boolean isDescriptorWatchWallet() {
+        Boolean descriptors = watchWalletHasDescriptors;
+        if (descriptors == null) {
+            JsonObject info = watchClient.call("getwalletinfo").getAsJsonObject();
+            descriptors = info.has("descriptors") && info.get("descriptors").getAsBoolean();
+            watchWalletHasDescriptors = descriptors;
+        }
+        return descriptors;
     }
 
     // ----------------------------------------- wallet -----------------------------------------
@@ -266,6 +287,11 @@ public class SwapNodeService {
      * now on (earlier payments to it are not looked for).
      */
     public void watchAddress(String address) {
+        if (!isDescriptorWatchWallet()) {
+            // importaddress address label rescan
+            watchClient.call("importaddress", address, "", false);
+            return;
+        }
         String descriptor = nodeClient.call("getdescriptorinfo", "addr(" + address + ")").getAsJsonObject().get("descriptor").getAsString();
         JsonObject request = new JsonObject();
         request.addProperty("desc", descriptor);
