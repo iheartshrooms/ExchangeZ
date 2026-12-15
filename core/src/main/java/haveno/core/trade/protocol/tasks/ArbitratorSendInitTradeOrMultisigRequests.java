@@ -23,6 +23,7 @@ import haveno.common.taskrunner.TaskRunner;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.messages.InitMultisigRequest;
 import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.protocol.TradePeer;
@@ -152,7 +153,8 @@ public class ArbitratorSendInitTradeOrMultisigRequests extends TradeTask {
                 null,
                 null,
                 trade.getProcessModel().getTradeFeeAddress(),
-                trade.getPrice().getValue()); // arbitrator sets the final trade price
+                trade.getPrice().getValue(), // arbitrator sets the final trade price
+                SwapTradeService.isSwap(trade) ? processModel.getSwapTradeService().prepareSelf(trade) : null);
 
         // send request to maker
         log.info("Send {} with offerId {} and uid {} to maker {}", initMultisigRequest.getClass().getSimpleName(), initMultisigRequest.getOfferId(), initMultisigRequest.getUid(), trade.getMaker().getNodeAddress());

@@ -26,6 +26,7 @@ import haveno.common.proto.persistable.PersistablePayload;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.network.MessageState;
 import haveno.core.payment.payload.PaymentAccountPayload;
+import haveno.core.swap.SwapPeerData;
 import haveno.core.proto.CoreProtoResolver;
 import haveno.core.support.dispute.messages.DisputeClosedMessage;
 import haveno.core.support.dispute.messages.DisputeOpenedMessage;
@@ -184,6 +185,8 @@ public final class TradePeer implements PersistablePayload {
     private final StringProperty cancelPayoutTxHexProperty = new SimpleStringProperty(); // payout tx returning the deposits, as created by the seller or as signed by the buyer
     @Nullable
     private CancelTradeMessage cancelTradeMessage; // this trader's latest cancel message until it is acked
+    @Nullable
+    private SwapPeerData swapPeerData; // ExchangeZ atomic swaps: this party's public swap data
 
     public TradePeer() {
     }
@@ -414,6 +417,7 @@ public final class TradePeer implements PersistablePayload {
         builder.setCancelState(protobuf.TradePeer.CancelState.valueOf(cancelStateProperty.get().name()));
         Optional.ofNullable(getCancelPayoutTxHex()).ifPresent(builder::setCancelPayoutTxHex);
         Optional.ofNullable(cancelTradeMessage).ifPresent(e -> builder.setCancelTradeMessage(e.toProtoNetworkEnvelope().getCancelTradeMessage()));
+        Optional.ofNullable(swapPeerData).ifPresent(e -> builder.setSwapPeerData(swapPeerData.toProtoMessage()));
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -488,6 +492,7 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setCancelState(ProtoUtil.enumFromProto(CancelState.class, proto.getCancelState().name()));
             tradePeer.setCancelPayoutTxHex(ProtoUtil.stringOrNullFromProto(proto.getCancelPayoutTxHex()));
             tradePeer.setCancelTradeMessage(proto.hasCancelTradeMessage() ? CancelTradeMessage.fromProto(proto.getCancelTradeMessage()) : null);
+            tradePeer.setSwapPeerData(proto.hasSwapPeerData() ? SwapPeerData.fromProto(proto.getSwapPeerData()) : null);
 
             return tradePeer;
         }

@@ -28,6 +28,7 @@ import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.MakerTrade;
 import haveno.core.trade.TakerTrade;
 import haveno.core.trade.Trade;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.messages.InitMultisigRequest;
 import haveno.core.trade.protocol.TradePeer;
 import haveno.core.xmr.wallet.XmrWalletService;
@@ -98,6 +99,12 @@ public class ProcessInitMultisigRequest extends TradeTask {
           else if (request.getMadeMultisigHex() != null && !sender.getMadeMultisigHex().equals(request.getMadeMultisigHex())) throw new RuntimeException("Message's made multisig differs from previous messages: " + request.getMadeMultisigHex() + " versus " + sender.getMadeMultisigHex());
           if (sender.getExchangedMultisigHex() == null) sender.setExchangedMultisigHex(request.getExchangedMultisigHex());
           else if (request.getExchangedMultisigHex() != null && !sender.getExchangedMultisigHex().equals(request.getExchangedMultisigHex())) throw new RuntimeException("Message's exchanged multisig differs from previous messages: " + request.getExchangedMultisigHex() + " versus " + sender.getExchangedMultisigHex());
+
+          // keep the sender's swap data, and make this party's own the first time
+          if (SwapTradeService.isSwap(trade)) {
+            if (request.getSwapPeerData() != null) processModel.getSwapTradeService().applyPeerData(trade, sender, request.getSwapPeerData());
+            processModel.getSwapTradeService().prepareSelf(trade);
+          }
 
           boolean updateParticipants = false;
           if (BtczOfferService.isBitcoinZ()) updateParticipants = processBtczEscrowKeys();
@@ -271,7 +278,8 @@ public class ProcessInitMultisigRequest extends TradeTask {
                 trade.getSelf().getMadeMultisigHex(),
                 trade.getSelf().getExchangedMultisigHex(),
                 null,
-                trade.getPrice().getValue());
+                trade.getPrice().getValue(),
+                SwapTradeService.isSwap(trade) ? processModel.getSwapTradeService().prepareSelf(trade) : null);
 
         log.info("Send {} with offerId {} and uid {} to peer {}", request.getClass().getSimpleName(), request.getOfferId(), request.getUid(), recipient);
         processModel.getP2PService().sendEncryptedDirectMessage(recipient, pubKeyRing, request, listener);

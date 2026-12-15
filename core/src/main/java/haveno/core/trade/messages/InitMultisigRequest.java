@@ -19,6 +19,7 @@ package haveno.core.trade.messages;
 
 import haveno.common.proto.ProtoUtil;
 import haveno.core.proto.CoreProtoResolver;
+import haveno.core.swap.SwapPeerData;
 import haveno.network.p2p.DirectMessage;
 import lombok.EqualsAndHashCode;
 import lombok.Value;
@@ -39,6 +40,8 @@ public final class InitMultisigRequest extends TradeMessage implements DirectMes
     @Nullable
     private final String tradeFeeAddress;
     private final long tradePrice; // arbitrator sets the final trade price, 0 if unset
+    @Nullable
+    private final SwapPeerData swapPeerData; // ExchangeZ atomic swaps: the sender's public swap data
 
     public InitMultisigRequest(String tradeId,
                                      String uid,
@@ -49,7 +52,21 @@ public final class InitMultisigRequest extends TradeMessage implements DirectMes
                                      String exchangedMultisigHex,
                                      String tradeFeeAddress,
                                      long tradePrice) {
+        this(tradeId, uid, messageVersion, currentDate, preparedMultisigHex, madeMultisigHex, exchangedMultisigHex, tradeFeeAddress, tradePrice, null);
+    }
+
+    public InitMultisigRequest(String tradeId,
+                                     String uid,
+                                     String messageVersion,
+                                     long currentDate,
+                                     String preparedMultisigHex,
+                                     String madeMultisigHex,
+                                     String exchangedMultisigHex,
+                                     String tradeFeeAddress,
+                                     long tradePrice,
+                                     @Nullable SwapPeerData swapPeerData) {
         super(messageVersion, tradeId, uid);
+        this.swapPeerData = swapPeerData;
         this.currentDate = currentDate;
         this.preparedMultisigHex = preparedMultisigHex;
         this.madeMultisigHex = madeMultisigHex;
@@ -73,6 +90,7 @@ public final class InitMultisigRequest extends TradeMessage implements DirectMes
         Optional.ofNullable(madeMultisigHex).ifPresent(e -> builder.setMadeMultisigHex(madeMultisigHex));
         Optional.ofNullable(exchangedMultisigHex).ifPresent(e -> builder.setExchangedMultisigHex(exchangedMultisigHex));
         Optional.ofNullable(tradeFeeAddress).ifPresent(e -> builder.setTradeFeeAddress(tradeFeeAddress));
+        Optional.ofNullable(swapPeerData).ifPresent(e -> builder.setSwapPeerData(swapPeerData.toProtoMessage()));
 
         builder.setCurrentDate(currentDate);
         builder.setTradePrice(tradePrice);
@@ -91,7 +109,8 @@ public final class InitMultisigRequest extends TradeMessage implements DirectMes
                 ProtoUtil.stringOrNullFromProto(proto.getMadeMultisigHex()),
                 ProtoUtil.stringOrNullFromProto(proto.getExchangedMultisigHex()),
                 ProtoUtil.stringOrNullFromProto(proto.getTradeFeeAddress()),
-                proto.getTradePrice());
+                proto.getTradePrice(),
+                proto.hasSwapPeerData() ? SwapPeerData.fromProto(proto.getSwapPeerData()) : null);
     }
 
     @Override
@@ -103,6 +122,7 @@ public final class InitMultisigRequest extends TradeMessage implements DirectMes
                 ",\n     exchangedMultisigHex=" + exchangedMultisigHex +
                 ",\n     tradeFeeAddress=" + tradeFeeAddress +
                 ",\n     tradePrice=" + tradePrice +
+                ",\n     swapPeerData=" + swapPeerData +
                 "\n} " + super.toString();
     }
 }

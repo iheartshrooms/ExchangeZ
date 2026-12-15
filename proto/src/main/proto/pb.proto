@@ -266,6 +266,22 @@ message InitMultisigRequest {
     string exchanged_multisig_hex = 6;
     string trade_fee_address = 7;
     int64 trade_price = 8;
+    SwapPeerData swap_peer_data = 9; // ExchangeZ atomic swaps: the sender's public swap data
+}
+
+// ExchangeZ atomic swaps: what a trade party shares with the other two
+message SwapPeerData {
+    string swap_pub_key = 1;    // a trader's key in the swap locks (hex), empty for the arbitrator
+    string escrow_pub_key = 2;  // the party's key in the deposit escrow on the swap coin's chain (hex)
+    string secret_hash = 3;     // the buyer's SHA-256 of the swap secret (hex), empty for the others
+    string deposit_coin = 4;    // the coin of a trader's security deposit, empty for the arbitrator
+}
+
+// ExchangeZ atomic swaps: this party's own keys and the buyer's secret, never sent
+message SwapSecrets {
+    string swap_priv_key = 1;
+    string escrow_priv_key = 2;
+    string secret = 3;
 }
 
 message SignContractRequest {
@@ -1815,6 +1831,7 @@ message ProcessModel {
     bool payment_sent_payout_tx_stale = 21;
     bool error_on_payment_received_msg = 22 [deprecated = true]; // used during debugging across clients (can be repurposed)
     repeated string processed_cancel_message_uids = 23;
+    SwapSecrets swap_secrets = 24;
 }
 
 message TradePeer {
@@ -1870,6 +1887,7 @@ message TradePeer {
     CancelState cancel_state = 49;
     string cancel_payout_tx_hex = 50;
     CancelTradeMessage cancel_trade_message = 51;
+    SwapPeerData swap_peer_data = 52;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////
