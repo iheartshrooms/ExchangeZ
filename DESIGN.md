@@ -222,5 +222,5 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] What evidence rules do arbitrators follow, including partial payments, payments from someone else's account and missing payment references?
 - [ ] How are users told that escrow amounts are public on-chain and that trades on a small chain may be linkable?
 - [ ] What protects the offer network from spam and attacks while it has few nodes?
-- [ ] Which coins come first in built-in swaps (BTC, LTC), and how long are the swap deadlines and refund times?
+- [x] Which coins come first in built-in swaps, and how long are the swap deadlines and refund times? Answered: BTC and LTC; the first lock (the other coin) refunds after 12 hours and the BTCZ lock after 6 hours. Walk-aways are covered by security deposits in a 2-of-3 escrow, in BTCZ or the other coin as each trader chooses (PORTING.md, step 6).
 - [ ] Can the community float fund, which is fed by trade fees and spent by community vote, pay for ExchangeZ development without weakening the developers' legal position? Ask a crypto lawyer before mainnet.

@@ -35,6 +35,10 @@ import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.app.HavenoSetup;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczNodeStatus;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapNodes;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -118,6 +122,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     private final HavenoSetup havenoSetup;
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
+    private final SwapNodes swapNodes;
     private final User user;
     private final BalancePresentation balancePresentation;
     private final SupportTicketsPresentation supportTicketsPresentation;
@@ -166,6 +171,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                          XmrConnectionService xmrConnectionService,
                          XmrWalletService xmrWalletService,
                          BtczConnectionService btczConnectionService,
+                         SwapNodes swapNodes,
                          User user,
                          BalancePresentation balancePresentation,
                          SupportTicketsPresentation supportTicketsPresentation,
@@ -189,6 +195,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         this.havenoSetup = havenoSetup;
         this.xmrConnectionService = xmrConnectionService;
         this.btczConnectionService = btczConnectionService;
+        this.swapNodes = swapNodes;
         passwordRecoveryRequired = xmrWalletService.passwordRecoveryRequiredProperty();
         this.user = user;
         this.balancePresentation = balancePresentation;
@@ -748,6 +755,41 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     String getBtczInfoTooltip(BtczNodeStatus status) {
         if (status.getState() == BtczNodeStatus.State.NOT_CONFIGURED) return Res.get("mainView.footer.btczInfo.tooltip.notConfigured");
         String node = Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
+        return status.getMessage() == null ? node : node + "\n" + status.getMessage();
+    }
+
+    List<SwapNodeService> getConfiguredSwapNodes() {
+        return BtczOfferService.isBitcoinZ() ? swapNodes.getConfigured() : List.of();
+    }
+
+    public static String formatSwapNodeInfo(SwapCoin coin, BtczNodeStatus status) {
+        String name = coin.getDisplayName();
+        switch (status.getState()) {
+            case CONNECTING:
+                return Res.get("mainView.footer.swapNodeInfo.connecting", name);
+            case STARTING:
+                return Res.get("mainView.footer.swapNodeInfo.starting", name);
+            case SYNCING:
+                return Res.get("mainView.footer.swapNodeInfo.syncing", name, status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
+            case SYNCED:
+                return Res.get("mainView.footer.swapNodeInfo.synced", name, status.getChainInfo().getBlocks());
+            case WRONG_NETWORK:
+                return Res.get("mainView.footer.swapNodeInfo.wrongNetwork", name);
+            case OFFLINE:
+                return Res.get("mainView.footer.swapNodeInfo.offline", name);
+            default:
+                return Res.get("mainView.footer.swapNodeInfo.error", name);
+        }
+    }
+
+    /**
+     * Details for a swap coin's status tooltip: which node and network, plus the problem if there is one.
+     */
+    String getSwapNodeInfoTooltip(SwapCoin coin, BtczNodeStatus status) {
+        String host = coin == SwapCoin.BTC ? config.btcNodeHost : config.ltcNodeHost;
+        int port = coin == SwapCoin.BTC ? config.btcNodePort : config.ltcNodePort;
+        String node = Res.get("mainView.footer.swapNodeInfo.tooltip", coin.getDisplayName(), host, String.valueOf(port),
+                coin.getExpectedChain(config.btczNetwork));
         return status.getMessage() == null ? node : node + "\n" + status.getMessage();
     }
 

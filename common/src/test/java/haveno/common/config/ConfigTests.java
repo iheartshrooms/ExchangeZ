@@ -23,6 +23,14 @@ import static haveno.common.config.Config.BASE_CURRENCY_NETWORK;
 import static haveno.common.config.Config.BANNED_XMR_NODES;
 import static haveno.common.config.Config.BTCZ_NETWORK;
 import static haveno.common.config.Config.BTCZ_NODE_HOST;
+import static haveno.common.config.Config.BTC_NODE_HOST;
+import static haveno.common.config.Config.BTC_NODE_PASSWORD;
+import static haveno.common.config.Config.BTC_NODE_PORT;
+import static haveno.common.config.Config.BTC_NODE_USERNAME;
+import static haveno.common.config.Config.LTC_NODE_HOST;
+import static haveno.common.config.Config.LTC_NODE_PASSWORD;
+import static haveno.common.config.Config.LTC_NODE_PORT;
+import static haveno.common.config.Config.LTC_NODE_USERNAME;
 import static haveno.common.config.Config.BTCZ_NODE_PASSWORD;
 import static haveno.common.config.Config.BTCZ_NODE_PORT;
 import static haveno.common.config.Config.BTCZ_NODE_USERNAME;
@@ -349,6 +357,39 @@ public class ConfigTests {
         assertEquals(12001, config.btczNodePort);
         assertEquals("user", config.btczNodeUsername);
         assertEquals("secret", config.btczNodePassword);
+    }
+
+    @Test
+    public void whenNoSwapNodeOptionsAreSet_thenSwapNodePortsFollowTheBtczNetwork() {
+        Config mainnet = new Config();
+        assertEquals(8332, mainnet.btcNodePort);
+        assertEquals(9332, mainnet.ltcNodePort);
+        assertEquals("", mainnet.btcNodePassword);
+        assertEquals("", mainnet.ltcNodePassword);
+
+        Config stagenet = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_STAGENET"));
+        assertEquals(18332, stagenet.btcNodePort);
+        assertEquals(19332, stagenet.ltcNodePort);
+
+        Config local = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_LOCAL"));
+        assertEquals("127.0.0.1", local.btcNodeHost);
+        assertEquals(18443, local.btcNodePort);
+        assertEquals(19443, local.ltcNodePort);
+    }
+
+    @Test
+    public void whenSwapNodeOptionsAreSet_thenSwapNodePropertiesReflectTheirValues() {
+        Config config = configWithOpts(opt(BASE_CURRENCY_NETWORK, "XMR_LOCAL"),
+                opt(BTC_NODE_HOST, "192.0.2.6"), opt(BTC_NODE_PORT, 13001), opt(BTC_NODE_USERNAME, "btcuser"), opt(BTC_NODE_PASSWORD, "btcsecret"),
+                opt(LTC_NODE_HOST, "192.0.2.7"), opt(LTC_NODE_PORT, 13002), opt(LTC_NODE_USERNAME, "ltcuser"), opt(LTC_NODE_PASSWORD, "ltcsecret"));
+        assertEquals("192.0.2.6", config.btcNodeHost);
+        assertEquals(13001, config.btcNodePort);
+        assertEquals("btcuser", config.btcNodeUsername);
+        assertEquals("btcsecret", config.btcNodePassword);
+        assertEquals("192.0.2.7", config.ltcNodeHost);
+        assertEquals(13002, config.ltcNodePort);
+        assertEquals("ltcuser", config.ltcNodeUsername);
+        assertEquals("ltcsecret", config.ltcNodePassword);
     }
 
     @Test

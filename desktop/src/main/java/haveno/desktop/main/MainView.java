@@ -29,6 +29,10 @@ import haveno.common.util.Utilities;
 import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczNodeStatus;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import java.util.List;
+import java.util.ArrayList;
+import haveno.core.swap.SwapNodeService;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.LanguageUtil;
 import haveno.core.locale.Res;
@@ -766,6 +770,31 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     }
 
 
+    // shows a node's status in a footer label, in the error style while the node has a problem
+    private void bindNodeStatusLabel(Label label,
+                                     ReadOnlyObjectProperty<BtczNodeStatus> statusProperty,
+                                     Function<BtczNodeStatus, String> text,
+                                     Function<BtczNodeStatus, String> tooltip) {
+        label.setId("footer-pane");
+        Consumer<BtczNodeStatus> showStatus = status -> {
+            label.setText(text.apply(status));
+            label.setTooltip(new Tooltip(tooltip.apply(status)));
+            boolean problem = status.getState() == BtczNodeStatus.State.WRONG_NETWORK
+                    || status.getState() == BtczNodeStatus.State.OFFLINE
+                    || status.getState() == BtczNodeStatus.State.ERROR;
+            // same error styling as the XMR label
+            if (problem) {
+                label.setId("splash-error-state-msg");
+                if (!label.getStyleClass().contains("error-text")) label.getStyleClass().add("error-text");
+            } else {
+                label.setId("footer-pane");
+                label.getStyleClass().remove("error-text");
+            }
+        };
+        showStatus.accept(statusProperty.get());
+        statusProperty.addListener((ov, oldValue, newValue) -> showStatus.accept(newValue));
+    }
+
     private AnchorPane createFooter() {
         // line
         Separator separator = new Separator();
@@ -782,26 +811,19 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         // BTCZ node status, with the node, network and any problem in a tooltip
         Label btczInfoLabel = new Label();
-        btczInfoLabel.setId("footer-pane");
-        Consumer<BtczNodeStatus> showBtczStatus = status -> {
-            btczInfoLabel.setText(MainViewModel.formatBtczInfo(status));
-            btczInfoLabel.setTooltip(new Tooltip(model.getBtczInfoTooltip(status)));
-            boolean problem = status.getState() == BtczNodeStatus.State.WRONG_NETWORK
-                    || status.getState() == BtczNodeStatus.State.OFFLINE
-                    || status.getState() == BtczNodeStatus.State.ERROR;
-            // same error styling as the XMR label below
-            if (problem) {
-                btczInfoLabel.setId("splash-error-state-msg");
-                if (!btczInfoLabel.getStyleClass().contains("error-text")) btczInfoLabel.getStyleClass().add("error-text");
-            } else {
-                btczInfoLabel.setId("footer-pane");
-                btczInfoLabel.getStyleClass().remove("error-text");
-            }
-        };
-        showBtczStatus.accept(model.getBtczNodeStatus().get());
-        model.getBtczNodeStatus().addListener((ov, oldValue, newValue) -> showBtczStatus.accept(newValue));
+        bindNodeStatusLabel(btczInfoLabel, model.getBtczNodeStatus(), MainViewModel::formatBtczInfo, model::getBtczInfoTooltip);
+
+        // the nodes of the coins the user has set up for atomic swaps, the same way
+        List<Label> swapInfoLabels = new ArrayList<>();
+        for (SwapNodeService swapNode : model.getConfiguredSwapNodes()) {
+            Label swapInfoLabel = new Label();
+            bindNodeStatusLabel(swapInfoLabel, swapNode.statusProperty(), status -> MainViewModel.formatSwapNodeInfo(swapNode.getCoin(), status),
+                    status -> model.getSwapNodeInfoTooltip(swapNode.getCoin(), status));
+            swapInfoLabels.add(swapInfoLabel);
+        }
 
         HBox footerInfoBox = new HBox(16, xmrInfoLabel, btczInfoLabel);
+        footerInfoBox.getChildren().addAll(swapInfoLabels);
         // the Monero status means nothing on a BitcoinZ network, where Monero does not run
         xmrInfoLabel.setVisible(Config.baseCurrencyNetwork().isMonero());
         xmrInfoLabel.setManaged(Config.baseCurrencyNetwork().isMonero());
