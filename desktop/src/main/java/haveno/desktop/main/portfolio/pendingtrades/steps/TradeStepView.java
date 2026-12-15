@@ -506,7 +506,7 @@ public abstract class TradeStepView extends VBox {
         timeLeftProgressBar = new ProgressBar();
         timeLeftProgressBar.getStyleClass().add("trade-progress");
         timeLeftProgressBar.setMaxWidth(Double.MAX_VALUE);
-        deadlineStart = new Label(Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED));
+        deadlineStart = new Label(Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.getNumBlocksDepositsFinalized()));
         deadlineStart.setWrapText(true);
         deadlineStart.getStyleClass().add("trade-secondary");
         deadlineConfirmations = new Label();
@@ -877,8 +877,8 @@ public abstract class TradeStepView extends VBox {
             Long count = getNumDepositConfirmations();
             setTimeLeft(Res.get("portfolio.pending.tradeView.notStarted"), false);
             deadlineConfirmations.setText(count == null ? Res.get("portfolio.pending.tradeView.awaitingDeposit") :
-                    Res.get("portfolio.pending.tradeView.confirmationCount", Math.max(0, count), Trade.NUM_BLOCKS_DEPOSITS_FINALIZED));
-            timeLeftProgressBar.setProgress(count == null ? 0 : Math.min(1, Math.max(0, (double) count / Trade.NUM_BLOCKS_DEPOSITS_FINALIZED)));
+                    Res.get("portfolio.pending.tradeView.confirmationCount", Math.max(0, count), Trade.getNumBlocksDepositsFinalized()));
+            timeLeftProgressBar.setProgress(count == null ? 0 : Math.min(1, Math.max(0, (double) count / Trade.getNumBlocksDepositsFinalized())));
             timeLeftProgressBar.setAccessibleText(deadlineConfirmations.getText());
             return;
         }
@@ -886,7 +886,7 @@ public abstract class TradeStepView extends VBox {
                 formatRemainingTime(model.getRemainingTradeDuration()), !expired);
         deadlineDate.setText(started ? Res.get(expired ? "portfolio.pending.tradeView.endedDate" :
                 "portfolio.pending.tradeView.deadlineDate", model.getDateForOpenDispute()) :
-                Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED));
+                Res.get("portfolio.pending.remainingTimeDetail.startsAfter", Trade.getNumBlocksDepositsFinalized()));
         String period = FormattingUtils.formatDurationAsWords(trade.getOffer().getPaymentMethod().getMaxTradePeriod(), false, false);
         duration.setText(Res.get(expired ? "portfolio.pending.tradeView.periodWas" : "portfolio.pending.tradeView.periodRemaining", period));
         timeLeftProgressBar.setProgress(expired ? 1 : Math.min(1, Math.max(0, 1 - model.getRemainingTradeDurationAsPercentage())));
@@ -1379,7 +1379,7 @@ public abstract class TradeStepView extends VBox {
         infoGridPane.setHgap(5);
         infoGridPane.setVgap(10);
         infoGridPane.setPadding(new Insets(10, 10, 10, 10));
-        Label label = addMultilineLabel(infoGridPane, rowIndex++, Res.get("portfolio.pending.tradePeriodInfo", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED));
+        Label label = addMultilineLabel(infoGridPane, rowIndex++, Res.get("portfolio.pending.tradePeriodInfo", Trade.getNumBlocksDepositsFinalized()));
         GridPane.setMargin(label, Insets.EMPTY);
         label.setMaxWidth(450);
 
