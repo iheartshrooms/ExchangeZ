@@ -105,6 +105,7 @@ public final class OfferPayload implements ProtectedStoragePayload, ExpirablePay
     public static final String AUSTRALIA_PAYID_EXTRA_INFO = "australiaPayidExtraInfo";
     public static final String PAYPAL_EXTRA_INFO = "payPalExtraInfo";
     public static final String CASH_AT_ATM_EXTRA_INFO = "cashAtAtmExtraInfo";
+    public static final String SWAP_DEPOSIT_COIN = "swapDepositCoin"; // ExchangeZ atomic swap: the coin of the maker's security deposit
     public static final String BLIK_EXTRA_INFO = "blikExtraInfo";
     // Name of the maker's custom payment method, a free text
     public static final String CUSTOM_PAYMENT_METHOD_NAME = "customPaymentMethodName";

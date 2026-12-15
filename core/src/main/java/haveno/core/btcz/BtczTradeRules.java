@@ -41,10 +41,16 @@ public final class BtczTradeRules {
         CRYPTO,          // payment in another cryptocurrency
         CASH,            // cash in person or by mail
         MONEY_TRANSFER,  // money transfer services
-        BANK_AND_APPS;   // bank transfers, payment apps and every other method
+        BANK_AND_APPS,   // bank transfers, payment apps and every other method
+        SWAP;            // atomic swaps inside ExchangeZ, both coins locked on their chains
 
+        // swaps count as crypto trades for deposits and size limits
         public boolean isCrypto() {
-            return this == CRYPTO;
+            return this == CRYPTO || this == SWAP;
+        }
+
+        public boolean isSwap() {
+            return this == SWAP;
         }
     }
 
@@ -52,7 +58,7 @@ public final class BtczTradeRules {
     public static final BigDecimal MAKER_FEE_PCT = new BigDecimal("0.001");
     public static final BigDecimal TAKER_FEE_PCT_FIAT = new BigDecimal("0.015");
     public static final BigDecimal TAKER_FEE_PCT_CRYPTO = new BigDecimal("0.005");
-    // planned for crypto trades settled entirely within ExchangeZ; not offered yet
+    // for atomic swaps inside ExchangeZ (fee document: "Crypto within ExchangeZ")
     public static final BigDecimal TAKER_FEE_PCT_EXCHANGEZ_CRYPTO = new BigDecimal("0.0025");
 
     // limits on the maker and taker fees together, in US dollars
@@ -114,6 +120,8 @@ public final class BtczTradeRules {
         case PaymentMethod.BLOCK_CHAINS_ID:
         case PaymentMethod.BLOCK_CHAINS_INSTANT_ID:
             return PaymentGroup.CRYPTO;
+        case PaymentMethod.ATOMIC_SWAP_ID:
+            return PaymentGroup.SWAP;
         case PaymentMethod.F2F_ID:
         case PaymentMethod.PAY_BY_MAIL_ID:
             return PaymentGroup.CASH;
@@ -129,6 +137,7 @@ public final class BtczTradeRules {
     // ------------------------------- trade fees -------------------------------
 
     public static BigDecimal getTakerFeePct(PaymentGroup group) {
+        if (group.isSwap()) return TAKER_FEE_PCT_EXCHANGEZ_CRYPTO;
         return group.isCrypto() ? TAKER_FEE_PCT_CRYPTO : TAKER_FEE_PCT_FIAT;
     }
 
@@ -141,7 +150,7 @@ public final class BtczTradeRules {
      */
     public static TradeFees getTradeFees(BigInteger tradeAmount, PaymentGroup group, boolean noDepositOffer, BigDecimal usdPerBtcz) {
         checkTradeAmount(tradeAmount);
-        if (noDepositOffer && !group.isCrypto()) throw new IllegalArgumentException("No-deposit offers are only allowed for crypto trades");
+        if (noDepositOffer && !allowsNoDeposit(group)) throw new IllegalArgumentException("No-deposit offers are only allowed for crypto trades outside swaps");
         BigDecimal makerPct = MAKER_FEE_PCT;
         BigDecimal takerPct = getTakerFeePct(group);
         BigInteger makerFee = percentOf(tradeAmount, makerPct);
@@ -205,11 +214,13 @@ public final class BtczTradeRules {
 
     public static BigDecimal getMaxTradeUsd(PaymentGroup group, boolean noDepositOffer) {
         if (noDepositOffer) {
-            if (!group.isCrypto()) throw new IllegalArgumentException("No-deposit offers are only allowed for crypto trades");
+            if (!allowsNoDeposit(group)) throw new IllegalArgumentException("No-deposit offers are only allowed for crypto trades outside swaps");
             return MAX_TRADE_USD_NO_DEPOSIT;
         }
         switch (group) {
-        case CRYPTO: return MAX_TRADE_USD_CRYPTO;
+        case CRYPTO:
+        case SWAP:
+            return MAX_TRADE_USD_CRYPTO;
         case CASH: return MAX_TRADE_USD_CASH;
         case MONEY_TRANSFER: return MAX_TRADE_USD_MONEY_TRANSFER;
         default: return MAX_TRADE_USD_BANK_AND_APPS;
@@ -246,6 +257,14 @@ public final class BtczTradeRules {
     }
 
     // ------------------------------- helpers -------------------------------
+
+    /**
+     * Whether offers without a buyer deposit are allowed: crypto trades only, and not swaps,
+     * whose deposits are what covers a trader walking away.
+     */
+    public static boolean allowsNoDeposit(PaymentGroup group) {
+        return group == PaymentGroup.CRYPTO;
+    }
 
     /**
      * Converts US dollars to BTCZ atomic units at the given price.

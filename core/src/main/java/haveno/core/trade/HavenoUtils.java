@@ -239,8 +239,8 @@ public class HavenoUtils {
         GenUtils.waitFor(waitMs);
     }
 
-    public static double getMakerFeePct(String currencyCode, boolean hasBuyerAsTakerWithoutDeposit) {
-        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit);
+    public static double getMakerFeePct(String paymentMethodId, String currencyCode, boolean hasBuyerAsTakerWithoutDeposit) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getMakerFeePct(paymentMethodId, currencyCode, hasBuyerAsTakerWithoutDeposit);
         if (CurrencyUtil.isCryptoCurrency(currencyCode)) {
             return hasBuyerAsTakerWithoutDeposit ? MAKER_FEE_FOR_TAKER_WITHOUT_DEPOSIT_PCT_CRYPTO : MAKER_FEE_PCT_CRYPTO;
         } else if (CurrencyUtil.isTraditionalCurrency(currencyCode)) {
@@ -250,8 +250,8 @@ public class HavenoUtils {
         }
     }
 
-    public static double getTakerFeePct(String currencyCode, boolean hasBuyerAsTakerWithoutDeposit) {
-        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getTakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit);
+    public static double getTakerFeePct(String paymentMethodId, String currencyCode, boolean hasBuyerAsTakerWithoutDeposit) {
+        if (BtczOfferService.isBitcoinZ()) return BtczOfferService.getTakerFeePct(paymentMethodId, currencyCode, hasBuyerAsTakerWithoutDeposit);
         if (CurrencyUtil.isCryptoCurrency(currencyCode)) {
             return hasBuyerAsTakerWithoutDeposit ? 0d : TAKER_FEE_PCT_CRYPTO;
         } else if (CurrencyUtil.isTraditionalCurrency(currencyCode)) {

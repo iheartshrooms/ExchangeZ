@@ -2119,7 +2119,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 }
 
                 // verify maker's trade fee
-                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
+                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getPaymentMethodId(), request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
                 if (offer.getMakerFeePct() != makerFeePct) {
                     errorMessage = "Wrong maker fee for offer " + request.offerId + ". Expected " + makerFeePct + " but got " + offer.getMakerFeePct();
                     log.warn(errorMessage);
@@ -2161,7 +2161,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 }
 
                 // verify maker's trade fee
-                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
+                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getPaymentMethodId(), request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
                 if (offer.getMakerFeePct() != makerFeePct) {
                     errorMessage = "Wrong maker fee for offer " + request.offerId + ". Expected " + makerFeePct + " but got " + offer.getMakerFeePct();
                     log.warn(errorMessage);
@@ -2170,7 +2170,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 }
 
                 // verify taker's trade fee
-                double takerFeePct = HavenoUtils.getTakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
+                double takerFeePct = HavenoUtils.getTakerFeePct(request.getOfferPayload().getPaymentMethodId(), request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
                 if (offer.getTakerFeePct() != takerFeePct) {
                     errorMessage = "Wrong taker fee for offer " + request.offerId + ". Expected " + takerFeePct + " but got " + offer.getTakerFeePct();
                     log.warn(errorMessage);
@@ -2262,7 +2262,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             } else {
 
                 // verify maker's reserve tx (double spend, trade fee, trade amount, mining fee)
-                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
+                double makerFeePct = HavenoUtils.getMakerFeePct(request.getOfferPayload().getPaymentMethodId(), request.getOfferPayload().getCounterCurrencyCode(), hasBuyerAsTakerWithoutDeposit);
                 BigInteger maxTradeFee = HavenoUtils.multiply(offer.getAmount(), makerFeePct);
                 BigInteger sendTradeAmount =  offer.getDirection() == OfferDirection.BUY ? BigInteger.ZERO : offer.getAmount();
                 BigInteger securityDeposit = offer.getDirection() == OfferDirection.BUY ? offer.getMaxBuyerSecurityDeposit() : offer.getMaxSellerSecurityDeposit();
@@ -2591,8 +2591,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 // rebuilding forces the arbitrator to re-sign, which revalidates fees and security deposits against current rates; if they no longer conform the offer cannot be re-signed, so cancel it and let the maker recreate it
                 boolean hasBuyerAsTakerWithoutDeposit = originalOffer.hasBuyerAsTakerWithoutDeposit();
                 String counterCurrencyCode = originalOfferPayload.getCounterCurrencyCode();
-                boolean feesChanged = originalOfferPayload.getMakerFeePct() != HavenoUtils.getMakerFeePct(counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
-                        originalOfferPayload.getTakerFeePct() != HavenoUtils.getTakerFeePct(counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
+                boolean feesChanged = originalOfferPayload.getMakerFeePct() != HavenoUtils.getMakerFeePct(originalOfferPayload.getPaymentMethodId(), counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
+                        originalOfferPayload.getTakerFeePct() != HavenoUtils.getTakerFeePct(originalOfferPayload.getPaymentMethodId(), counterCurrencyCode, hasBuyerAsTakerWithoutDeposit) ||
                         originalOfferPayload.getPenaltyFeePct() != HavenoUtils.PENALTY_FEE_PCT;
                 boolean securityDepositChanged = !isMoneroNetwork() ? !followsBtczOfferRules(originalOffer) : hasBuyerAsTakerWithoutDeposit ?
                         originalOfferPayload.getSellerSecurityDepositPct() != Restrictions.getMinSecurityDepositPct() :

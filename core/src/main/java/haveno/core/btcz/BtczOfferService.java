@@ -26,6 +26,8 @@ import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.CurrencyUtil;
+import haveno.core.payment.payload.PaymentMethod;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OfferPayload;
@@ -104,39 +106,64 @@ public class BtczOfferService {
 
     // ------------------------------- offer rules -------------------------------
 
-    // fees and deposits depend only on whether the other side of the trade is a crypto currency
-    private static PaymentGroup getFeeGroup(String counterCurrencyCode) {
+    // fees and deposits depend on whether the trade is a swap, and else only on whether the other side of the trade is a crypto currency
+    private static PaymentGroup getFeeGroup(String paymentMethodId, String counterCurrencyCode) {
+        if (PaymentMethod.ATOMIC_SWAP_ID.equals(paymentMethodId)) return PaymentGroup.SWAP;
         return CurrencyUtil.isCryptoCurrency(counterCurrencyCode) ? PaymentGroup.CRYPTO : PaymentGroup.BANK_AND_APPS;
     }
 
     /**
      * The maker's fee rate. In a no-deposit offer the maker pays the taker's fee too.
      */
-    public static double getMakerFeePct(String counterCurrencyCode, boolean noDepositOffer) {
-        PaymentGroup group = getFeeGroup(counterCurrencyCode);
+    public static double getMakerFeePct(String paymentMethodId, String counterCurrencyCode, boolean noDepositOffer) {
+        PaymentGroup group = getFeeGroup(paymentMethodId, counterCurrencyCode);
         checkNoDepositAllowed(group, noDepositOffer);
         if (noDepositOffer) return BtczTradeRules.MAKER_FEE_PCT.add(BtczTradeRules.getTakerFeePct(group)).doubleValue();
         return BtczTradeRules.MAKER_FEE_PCT.doubleValue();
     }
 
-    public static double getTakerFeePct(String counterCurrencyCode, boolean noDepositOffer) {
-        PaymentGroup group = getFeeGroup(counterCurrencyCode);
+    public static double getTakerFeePct(String paymentMethodId, String counterCurrencyCode, boolean noDepositOffer) {
+        PaymentGroup group = getFeeGroup(paymentMethodId, counterCurrencyCode);
         checkNoDepositAllowed(group, noDepositOffer);
         return noDepositOffer ? 0d : BtczTradeRules.getTakerFeePct(group).doubleValue();
     }
 
-    public static double getBuyerSecurityDepositPct(String counterCurrencyCode, boolean noDepositOffer) {
-        PaymentGroup group = getFeeGroup(counterCurrencyCode);
+    public static double getBuyerSecurityDepositPct(String paymentMethodId, String counterCurrencyCode, boolean noDepositOffer) {
+        PaymentGroup group = getFeeGroup(paymentMethodId, counterCurrencyCode);
         checkNoDepositAllowed(group, noDepositOffer);
         return BtczTradeRules.getSecurityDepositPct(group, true, noDepositOffer).doubleValue();
     }
 
-    public static double getSellerSecurityDepositPct(String counterCurrencyCode) {
-        return BtczTradeRules.getSecurityDepositPct(getFeeGroup(counterCurrencyCode), false, false).doubleValue();
+    public static double getSellerSecurityDepositPct(String paymentMethodId, String counterCurrencyCode) {
+        return BtczTradeRules.getSecurityDepositPct(getFeeGroup(paymentMethodId, counterCurrencyCode), false, false).doubleValue();
     }
 
     private static void checkNoDepositAllowed(PaymentGroup group, boolean noDepositOffer) {
-        if (noDepositOffer && !group.isCrypto()) throw new IllegalArgumentException("Offers without a buyer deposit are only allowed for crypto trades");
+        if (noDepositOffer && !BtczTradeRules.allowsNoDeposit(group)) {
+            throw new IllegalArgumentException("Offers without a buyer deposit are only allowed for crypto trades outside swaps");
+        }
+    }
+
+    // ------------------------------- atomic swaps -------------------------------
+
+    /**
+     * The coin the maker's security deposit is in, for a swap offer: "BTCZ" or the swap's other coin.
+     */
+    public static String getMakerSwapDepositCoin(OfferPayload offer) {
+        Map<String, String> extraData = offer.getExtraDataMap();
+        String coin = extraData == null ? null : extraData.get(OfferPayload.SWAP_DEPOSIT_COIN);
+        return coin == null || coin.isEmpty() ? AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ : coin;
+    }
+
+    /**
+     * Checks a swap deposit coin: BTCZ, or the swap's other coin.
+     *
+     * @throws IllegalArgumentException if it is neither
+     */
+    public static void checkSwapDepositCoin(String depositCoin, String counterCurrencyCode) {
+        if (!AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(depositCoin) && !counterCurrencyCode.equals(depositCoin)) {
+            throw new IllegalArgumentException("A swap deposit must be in BTCZ or " + counterCurrencyCode + ", not " + depositCoin);
+        }
     }
 
     /**
@@ -147,12 +174,14 @@ public class BtczOfferService {
      */
     public static void checkOfferRules(Offer offer) {
         String currencyCode = offer.getCounterCurrencyCode();
+        String paymentMethodId = offer.getPaymentMethodId();
         boolean noDepositOffer = offer.hasBuyerAsTakerWithoutDeposit();
         if (noDepositOffer && !offer.isPrivateOffer()) throw new IllegalArgumentException("Offers without a buyer deposit must be private");
-        checkPct("maker fee", getMakerFeePct(currencyCode, noDepositOffer), offer.getMakerFeePct());
-        checkPct("taker fee", getTakerFeePct(currencyCode, noDepositOffer), offer.getTakerFeePct());
-        checkPct("buyer security deposit", getBuyerSecurityDepositPct(currencyCode, noDepositOffer), offer.getBuyerSecurityDepositPct());
-        checkPct("seller security deposit", getSellerSecurityDepositPct(currencyCode), offer.getSellerSecurityDepositPct());
+        checkPct("maker fee", getMakerFeePct(paymentMethodId, currencyCode, noDepositOffer), offer.getMakerFeePct());
+        checkPct("taker fee", getTakerFeePct(paymentMethodId, currencyCode, noDepositOffer), offer.getTakerFeePct());
+        checkPct("buyer security deposit", getBuyerSecurityDepositPct(paymentMethodId, currencyCode, noDepositOffer), offer.getBuyerSecurityDepositPct());
+        checkPct("seller security deposit", getSellerSecurityDepositPct(paymentMethodId, currencyCode), offer.getSellerSecurityDepositPct());
+        if (PaymentMethod.ATOMIC_SWAP_ID.equals(paymentMethodId)) checkSwapDepositCoin(getMakerSwapDepositCoin(offer.getOfferPayload()), currencyCode);
         checkPct("penalty", BtczTradeRules.PENALTY_PCT_OF_DEPOSIT.doubleValue(), offer.getPenaltyFeePct());
     }
 

@@ -49,6 +49,7 @@ import haveno.core.payment.BizumAccount;
 import haveno.core.payment.BlikAccount;
 import haveno.core.payment.CapitualAccount;
 import haveno.core.payment.CashAppAccount;
+import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.CashAtAtmAccount;
 import haveno.core.payment.PayByMailAccount;
 import haveno.core.payment.PayPalAccount;
@@ -209,6 +210,7 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     public static final String PIX_ID = "PIX";
     public static final String AMAZON_GIFT_CARD_ID = "AMAZON_GIFT_CARD";
     public static final String BLOCK_CHAINS_INSTANT_ID = "BLOCK_CHAINS_INSTANT";
+    public static final String ATOMIC_SWAP_ID = "ATOMIC_SWAP"; // ExchangeZ: BTCZ swapped for another coin inside the app
     public static final String PAY_BY_MAIL_ID = "PAY_BY_MAIL";
     public static final String CASH_AT_ATM_ID = "CASH_AT_ATM";
     public static final String CAPITUAL_ID = "CAPITUAL";
@@ -295,6 +297,7 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     public static PaymentMethod PIX;
     public static PaymentMethod AMAZON_GIFT_CARD;
     public static PaymentMethod BLOCK_CHAINS_INSTANT;
+    public static PaymentMethod ATOMIC_SWAP;
     public static PaymentMethod PAY_BY_MAIL;
     public static PaymentMethod CASH_AT_ATM;
     public static PaymentMethod CAPITUAL;
@@ -480,7 +483,10 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
             BLOCK_CHAINS = new PaymentMethod(BLOCK_CHAINS_ID, DAY, DEFAULT_TRADE_LIMIT_CRYPTO, Arrays.asList()),
             
             // Cryptos with 1 hour trade period
-            BLOCK_CHAINS_INSTANT = new PaymentMethod(BLOCK_CHAINS_INSTANT_ID, TimeUnit.HOURS.toMillis(1), DEFAULT_TRADE_LIMIT_CRYPTO, Arrays.asList())
+            BLOCK_CHAINS_INSTANT = new PaymentMethod(BLOCK_CHAINS_INSTANT_ID, TimeUnit.HOURS.toMillis(1), DEFAULT_TRADE_LIMIT_CRYPTO, Arrays.asList()),
+
+            // ExchangeZ atomic swaps, whose locks refund after 12 hours at most
+            ATOMIC_SWAP = new PaymentMethod(ATOMIC_SWAP_ID, DAY, DEFAULT_TRADE_LIMIT_CRYPTO, getAssetCodes(AtomicSwapAccount.SUPPORTED_CURRENCIES))
     );
 
     // TODO: delete this override method, which overrides the paymentMethods variable, when all payment methods supported using structured form api, and make paymentMethods private
@@ -489,6 +495,7 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
                 ADVANCED_CASH_ID,
                 BIZUM_ID,
                 BLOCK_CHAINS_ID,
+                ATOMIC_SWAP_ID,
                 CAPITUAL_ID,
                 CASH_AT_ATM_ID,
                 CASH_DEPOSIT_ID,
@@ -742,6 +749,13 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
 
     public boolean isTraditional() {
         return !isCrypto();
+    }
+
+    /**
+     * Whether this is an ExchangeZ atomic swap, where both coins are locked on their chains.
+     */
+    public boolean isAtomicSwap() {
+        return this.equals(ATOMIC_SWAP);
     }
 
     public boolean isBlockchain() {
