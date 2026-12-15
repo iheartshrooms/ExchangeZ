@@ -28,6 +28,7 @@ import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreDisputesService.PayoutSuggestion;
 import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczPaymentProof;
 import haveno.core.locale.Res;
 import haveno.core.support.SupportType;
 import haveno.core.support.dispute.Dispute;
@@ -82,6 +83,7 @@ import java.util.Optional;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static haveno.desktop.util.FormBuilder.add2ButtonsWithBox;
 import static haveno.desktop.util.FormBuilder.addConfirmationLabelLabel;
+import static haveno.desktop.util.FormBuilder.addHyperlinkWithIcon;
 import static haveno.desktop.util.FormBuilder.addTitledGroupBg;
 import static haveno.desktop.util.FormBuilder.addTopLabelWithVBox;
 
@@ -325,6 +327,16 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                 addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("disputeSummaryWindow.btczExtraEscrow"),
                         Res.get("disputeSummaryWindow.btczExtraEscrow.value", HavenoUtils.formatXmr(extra, true), HavenoUtils.formatXmr(trade.getWalletBalance(), true)));
             }
+        }
+
+        // the buyer's proof of a crypto payment, if any
+        if (trade.getOffer() != null && trade.getOffer().getPaymentMethod().isBlockchain() && trade.isPaymentSent()) {
+            String txId = trade.getCounterCurrencyTxId();
+            boolean hasTxId = txId != null && !txId.isEmpty();
+            addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("disputeSummaryWindow.paymentProof"),
+                    hasTxId ? txId : Res.get("portfolio.pending.paymentProof.none"));
+            Optional<String> explorerUrl = hasTxId ? BtczPaymentProof.getExplorerUrl(trade.getOffer().getCounterCurrencyCode(), txId) : Optional.empty();
+            if (explorerUrl.isPresent()) addHyperlinkWithIcon(gridPane, ++rowIndex, Res.get("portfolio.pending.paymentProof.viewOnExplorer"), explorerUrl.get());
         }
     }
 

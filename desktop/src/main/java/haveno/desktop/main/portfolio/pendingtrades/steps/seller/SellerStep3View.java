@@ -23,6 +23,7 @@ import haveno.common.app.DevEnv;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple4;
 import haveno.core.locale.Res;
+import haveno.core.btcz.BtczPaymentProof;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountUtil;
 import haveno.core.payment.payload.AssetAccountPayload;
@@ -38,6 +39,7 @@ import haveno.core.user.DontShowAgainLookup;
 import haveno.desktop.main.overlays.windows.PaymentInstructionsWindow;
 import haveno.desktop.main.overlays.windows.PaymentConfirmationWindow;
 import haveno.desktop.components.BusyAnimation;
+import haveno.desktop.components.HyperlinkWithIcon;
 import haveno.desktop.components.InfoTextField;
 import haveno.desktop.components.TextFieldWithCopyIcon;
 import haveno.desktop.components.indicator.TxConfidenceIndicator;
@@ -49,6 +51,7 @@ import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import haveno.desktop.main.portfolio.pendingtrades.TradeFormPane;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeStepView;
+import haveno.desktop.util.GUIUtil;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -276,17 +279,31 @@ public class SellerStep3View extends TradeStepView {
 
         String counterCurrencyTxId = trade.getCounterCurrencyTxId();
         String counterCurrencyExtraData = trade.getCounterCurrencyExtraData();
-        if (counterCurrencyTxId != null && !counterCurrencyTxId.isEmpty() &&
-                counterCurrencyExtraData != null && !counterCurrencyExtraData.isEmpty()) {
+        if (counterCurrencyTxId != null && !counterCurrencyTxId.isEmpty()) {
             TextFieldWithCopyIcon txHashTextField = addCompactTopLabelTextFieldWithCopyIcon(details, ++detailsRow,
-                    0, Res.get("portfolio.pending.step3_seller.xmrTxHash"), counterCurrencyTxId).second;
+                    0, Res.get(model.isBlockChainMethod() ? "disputeSummaryWindow.paymentProof" : "portfolio.pending.step3_seller.xmrTxHash"), counterCurrencyTxId).second;
             txHashTextField.setMouseTransparent(false);
             txHashTextField.setTooltip(new Tooltip(counterCurrencyTxId));
 
-            TextFieldWithCopyIcon txKeyDetailsTextField = addCompactTopLabelTextFieldWithCopyIcon(details, detailsRow,
-                    1, Res.get("portfolio.pending.step3_seller.xmrTxKey"), counterCurrencyExtraData).second;
-            txKeyDetailsTextField.setMouseTransparent(false);
-            txKeyDetailsTextField.setTooltip(new Tooltip(counterCurrencyExtraData));
+            if (counterCurrencyExtraData != null && !counterCurrencyExtraData.isEmpty()) {
+                TextFieldWithCopyIcon txKeyDetailsTextField = addCompactTopLabelTextFieldWithCopyIcon(details, detailsRow,
+                        1, Res.get("portfolio.pending.step3_seller.xmrTxKey"), counterCurrencyExtraData).second;
+                txKeyDetailsTextField.setMouseTransparent(false);
+                txKeyDetailsTextField.setTooltip(new Tooltip(counterCurrencyExtraData));
+            }
+
+            // the buyer's proof of a crypto payment, with a link to check it
+            Optional<String> explorerUrl = BtczPaymentProof.getExplorerUrl(trade.getOffer().getCounterCurrencyCode(), counterCurrencyTxId);
+            if (explorerUrl.isPresent()) {
+                HyperlinkWithIcon explorerLink = new HyperlinkWithIcon(Res.get("portfolio.pending.paymentProof.viewOnExplorer"));
+                explorerLink.setOnAction(e -> GUIUtil.openWebPage(explorerUrl.get()));
+                GridPane.setRowIndex(explorerLink, ++detailsRow);
+                GridPane.setColumnIndex(explorerLink, 0);
+                details.getChildren().add(explorerLink);
+            }
+        } else if (model.isBlockChainMethod() && trade.isPaymentSent()) {
+            addCompactTopLabelTextFieldWithCopyIcon(details, ++detailsRow, 0, Res.get("disputeSummaryWindow.paymentProof"),
+                    Res.get("portfolio.pending.paymentProof.none"));
         }
 
         details.finish(model.isBlockChainMethod());
