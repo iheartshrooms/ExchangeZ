@@ -33,6 +33,7 @@ import haveno.core.btcz.model.BtczUnspentOutput;
 import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcException;
+import haveno.core.swap.script.SwapScript;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
+import org.bitcoinj.core.Utils;
 
 /**
  * Wallet operations backed by a bitcoinzd node's built-in wallet, over JSON-RPC.
@@ -693,6 +695,41 @@ public class BtczWalletService {
             if (Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_VERIFY_ALREADY_IN_CHAIN)) return false;
             throw e;
         }
+    }
+
+    // ------------------------------------- atomic swaps --------------------------------------
+
+    /**
+     * The pay-to-script-hash address of a script, such as a swap lock.
+     */
+    public String getScriptHashAddress(byte[] script) {
+        return rpc.call("decodescript", Utils.HEX.encode(script)).getAsJsonObject().get("p2sh").getAsString();
+    }
+
+    /**
+     * The output script that pays an address.
+     *
+     * @throws IllegalArgumentException if the node does not take the address
+     */
+    public byte[] getScriptPubKey(String address) {
+        JsonObject info = rpc.call("validateaddress", address).getAsJsonObject();
+        if (!info.get("isvalid").getAsBoolean()) throw new IllegalArgumentException("Not a BitcoinZ address: " + address);
+        return Utils.HEX.decode(info.get("scriptPubKey").getAsString());
+    }
+
+    /**
+     * The consensus branch id of the next block, which a signature hash (ZIP 243) commits to.
+     */
+    public long getNextBlockBranchId() {
+        return Long.parseLong(rpc.call("getblockchaininfo").getAsJsonObject().getAsJsonObject("consensus").get("nextblock").getAsString(), 16);
+    }
+
+    /**
+     * The data an input's script pushes, such as a swap claim's signature, secret and script.
+     */
+    public List<byte[]> getInputPushes(String txHex, int inputIndex) {
+        JsonObject input = decodeRawTransaction(txHex).getAsJsonArray("vin").get(inputIndex).getAsJsonObject();
+        return SwapScript.parsePushes(Utils.HEX.decode(input.getAsJsonObject("scriptSig").get("hex").getAsString()));
     }
 
     /**

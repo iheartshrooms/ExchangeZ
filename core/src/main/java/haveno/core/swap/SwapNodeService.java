@@ -37,6 +37,7 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import lombok.extern.slf4j.Slf4j;
+import org.bitcoinj.core.Utils;
 
 /**
  * The node of a swap coin (Bitcoin Core or Litecoin Core): whether it can be reached and is
@@ -346,6 +347,39 @@ public class SwapNodeService {
             }
         }
         throw new IllegalArgumentException(coin.getDisplayName() + " wallets do not know transaction " + txid);
+    }
+
+    /**
+     * The pay-to-witness-script-hash address of a script, such as a swap lock.
+     */
+    public String getWitnessScriptAddress(byte[] script) {
+        JsonObject segwit = nodeClient.call("decodescript", Utils.HEX.encode(script)).getAsJsonObject().getAsJsonObject("segwit");
+        // Litecoin Core 0.21 lists it in an "addresses" array, as older Bitcoin Core did
+        if (segwit.has("address")) return segwit.get("address").getAsString();
+        return segwit.getAsJsonArray("addresses").get(0).getAsString();
+    }
+
+    /**
+     * The output script that pays an address.
+     *
+     * @throws IllegalArgumentException if the node does not take the address
+     */
+    public byte[] getScriptPubKey(String address) {
+        JsonObject info = nodeClient.call("validateaddress", address).getAsJsonObject();
+        if (!info.get("isvalid").getAsBoolean()) throw new IllegalArgumentException("Not a " + coin.getDisplayName() + " address: " + address);
+        return Utils.HEX.decode(info.get("scriptPubKey").getAsString());
+    }
+
+    /**
+     * The witness of an input, such as a swap claim's signature, secret, flag and script.
+     */
+    public List<byte[]> getInputWitness(String txHex, int inputIndex) {
+        JsonObject input = nodeClient.call("decoderawtransaction", txHex).getAsJsonObject().getAsJsonArray("vin").get(inputIndex).getAsJsonObject();
+        List<byte[]> items = new ArrayList<>();
+        if (input.has("txinwitness")) {
+            for (JsonElement item : input.getAsJsonArray("txinwitness")) items.add(Utils.HEX.decode(item.getAsString()));
+        }
+        return items;
     }
 
     /**
