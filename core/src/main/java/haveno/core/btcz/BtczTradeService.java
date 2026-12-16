@@ -30,18 +30,23 @@ import haveno.core.btcz.model.BtczUnspentOutput;
 import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.monetary.Price;
 import haveno.core.offer.OfferPayload;
+import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapAmounts;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -149,11 +154,47 @@ public class BtczTradeService {
      * offer's arbitrator, and the rest returning to the given address of this wallet.
      */
     public BtczReserveTx reserveTakerFunds(String tradeId, OfferPayload offer, BigInteger tradeAmount, boolean isBuyer, Arbitrator arbitrator, String returnAddress) {
-        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, isBuyer, arbitrator);
+        return reserveTakerFunds(tradeId, offer, tradeAmount, null, isBuyer, arbitrator, BtczOfferService.BTCZ, returnAddress);
+    }
+
+    /**
+     * Reserves a taker's funds in a coin: BTCZ, or for a swap taker whose security deposit is in
+     * the swap coin, that coin, converted at the trade price.
+     *
+     * @param tradePrice the trade's price, needed for a reserve in a swap coin
+     */
+    public BtczReserveTx reserveTakerFunds(String tradeId, OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer,
+                                           Arbitrator arbitrator, String coin, String returnAddress) {
+        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, tradePrice, isBuyer, arbitrator, coin);
 
         // a reservation left by an earlier attempt to take this offer is stale, since that attempt has ended
         offerService.release(tradeId);
-        return offerService.reserveFunds(tradeId, getTakerMinReturnAmount(offer, tradeAmount, isBuyer), penaltyOutputs, returnAddress);
+        return offerService.reserveFunds(tradeId, coin, getTakerReserveAmount(offer, tradeAmount, tradePrice, isBuyer, coin), penaltyOutputs, returnAddress);
+    }
+
+    /**
+     * The penalty a taker's reserve transaction pays, in its coin.
+     */
+    public static BigInteger getTakerReservePenalty(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer, String coin) {
+        BigInteger penalty = getTradePenalty(offer, tradeAmount, isBuyer);
+        return BtczOfferService.BTCZ.equals(coin) ? penalty : SwapAmounts.toCoinPayment(penalty, tradePrice);
+    }
+
+    /**
+     * The least a taker's reserve transaction must return to them, in its coin. For a swap that
+     * is their security deposit and fee less the penalty: the coins a swap trades go into a swap
+     * lock (6d-4), not the escrow, and are not reserved.
+     */
+    public static BigInteger getTakerReserveAmount(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer, String coin) {
+        if (!PaymentMethod.ATOMIC_SWAP_ID.equals(offer.getPaymentMethodId())) {
+            if (!BtczOfferService.BTCZ.equals(coin)) throw new IllegalArgumentException("Only swap trades reserve funds in " + coin);
+            return getTakerMinReturnAmount(offer, tradeAmount, isBuyer);
+        }
+        BigInteger securityDeposit = BtczOfferService.getSecurityDeposit(offer, tradeAmount, isBuyer);
+        BigInteger tradeFee = getTradeFee(offer, tradeAmount, false);
+        if (BtczOfferService.BTCZ.equals(coin)) return securityDeposit.add(tradeFee).subtract(getTradePenalty(offer, tradeAmount, isBuyer));
+        return SwapAmounts.toCoin(securityDeposit, tradePrice).add(SwapAmounts.toCoinPayment(tradeFee, tradePrice))
+                .subtract(getTakerReservePenalty(offer, tradeAmount, tradePrice, isBuyer, coin));
     }
 
     /**
@@ -177,19 +218,40 @@ public class BtczTradeService {
                                             String reserveTxHash,
                                             String reserveTxHex,
                                             String returnAddress) {
-        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, isBuyer, arbitrator);
-        BtczReserveTx reserveTx = walletService.verifyReserveTransaction(reserveTxHex, penaltyOutputs, returnAddress,
-                getTakerMinReturnAmount(offer, tradeAmount, isBuyer), BtczOfferService.MIN_RESERVE_CONFIRMATIONS);
+        return verifyTakerReserve(offer, tradeAmount, null, isBuyer, arbitrator, BtczOfferService.BTCZ, reserveTxHash, reserveTxHex, returnAddress);
+    }
+
+    /**
+     * Checks a taker's reserve transaction in a coin: BTCZ, or the swap coin of a swap taker whose
+     * security deposit is in it, with amounts at the trade price.
+     */
+    public BtczReserveTx verifyTakerReserve(OfferPayload offer,
+                                            BigInteger tradeAmount,
+                                            @Nullable Price tradePrice,
+                                            boolean isBuyer,
+                                            Arbitrator arbitrator,
+                                            String coin,
+                                            String reserveTxHash,
+                                            String reserveTxHex,
+                                            String returnAddress) {
+        Map<String, BigInteger> penaltyOutputs = getPenaltyOutputs(offer, tradeAmount, tradePrice, isBuyer, arbitrator, coin);
+        BigInteger reserveAmount = getTakerReserveAmount(offer, tradeAmount, tradePrice, isBuyer, coin);
+        BtczReserveTx reserveTx = BtczOfferService.BTCZ.equals(coin)
+                ? walletService.verifyReserveTransaction(reserveTxHex, penaltyOutputs, returnAddress, reserveAmount, BtczOfferService.MIN_RESERVE_CONFIRMATIONS)
+                : offerService.getReadySwapNode(coin).verifyReserveTransaction(reserveTxHex, penaltyOutputs, returnAddress, reserveAmount, BtczOfferService.MIN_RESERVE_CONFIRMATIONS);
         if (!reserveTx.getTxid().equalsIgnoreCase(reserveTxHash)) {
             throw new IllegalArgumentException("Reserve tx id " + reserveTx.getTxid() + " does not match the claimed id " + reserveTxHash);
         }
         return reserveTx;
     }
 
-    private Map<String, BigInteger> getPenaltyOutputs(OfferPayload offer, BigInteger tradeAmount, boolean isBuyer, Arbitrator arbitrator) {
-        String arbitratorAddress = BtczOfferService.getArbitratorPayoutAddress(arbitrator);
-        if (arbitratorAddress == null) throw new IllegalArgumentException("Arbitrator " + arbitrator.getNodeAddress() + " has no BitcoinZ address");
-        return offerService.getPenaltyOutputs(getTradePenalty(offer, tradeAmount, isBuyer), arbitratorAddress);
+    private Map<String, BigInteger> getPenaltyOutputs(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer,
+                                                      Arbitrator arbitrator, String coin) {
+        String arbitratorAddress = BtczOfferService.getArbitratorPayoutAddress(arbitrator, coin);
+        if (arbitratorAddress == null) {
+            throw new IllegalArgumentException("Arbitrator " + arbitrator.getNodeAddress() + " has no " + (BtczOfferService.BTCZ.equals(coin) ? "BitcoinZ" : coin) + " address");
+        }
+        return offerService.getPenaltyOutputs(getTakerReservePenalty(offer, tradeAmount, tradePrice, isBuyer, coin), arbitratorAddress, coin);
     }
 
     // ------------------------------- escrow -------------------------------
@@ -325,6 +387,17 @@ public class BtczTradeService {
      */
     public long getConfirmations(String txid) {
         return walletService.getConfirmations(txid);
+    }
+
+    /**
+     * Broadcasts a trader's reserve transaction as their penalty, on BitcoinZ or, for a swap
+     * trader whose deposit is in a swap coin, on that coin's chain (see BtczOfferService.broadcastReserveTx()).
+     *
+     * @return the transaction id, after the coin for a swap coin ("BTC:txid")
+     */
+    public String broadcastReserveTx(String reserveTxHex) {
+        if (reserveTxHex.toLowerCase(Locale.ROOT).startsWith("04000080")) return broadcast(reserveTxHex);
+        return offerService.broadcastReserveTx(reserveTxHex);
     }
 
     /**

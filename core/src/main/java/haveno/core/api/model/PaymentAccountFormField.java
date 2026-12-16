@@ -105,7 +105,8 @@ public final class PaymentAccountFormField implements PersistablePayload {
         CLABE,
         ACCEPTED_BANKS,
         PAYMENT_METHOD_NAME,
-        ACCOUNT_DATA;
+        ACCOUNT_DATA,
+        DEPOSIT_COIN;
 
         public static PaymentAccountFormField.FieldId fromProto(protobuf.PaymentAccountFormField.FieldId fieldId) {
             return ProtoUtil.enumFromProto(PaymentAccountFormField.FieldId.class, fieldId.name());

@@ -124,8 +124,11 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
 
     // the maker's reserve tx was made for the offer and returns its funds to an address in the offer's reserve tx
     private String getBtczReturnAddress() {
+        String coin = BtczOfferService.getMakerReserveCoin(trade.getOffer());
+        trade.getSelf().setReserveCoin(BtczOfferService.BTCZ.equals(coin) ? null : coin);
         if (trade.getSelf().getPayoutAddressString() == null) {
-            trade.getSelf().setPayoutAddressString(processModel.getOpenOfferManager().getBtczOfferService().getReturnAddress(trade.getSelf().getReserveTxHex()));
+            trade.getSelf().setPayoutAddressString(processModel.getOpenOfferManager().getBtczOfferService().getReturnAddress(trade.getSelf().getReserveTxHex(),
+                    BtczOfferService.getMakerReserveCoin(trade.getOffer())));
         }
         return trade.getSelf().getPayoutAddressString();
     }

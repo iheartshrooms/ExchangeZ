@@ -23,6 +23,7 @@ import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.InitTradeRequest;
@@ -120,19 +121,36 @@ public class ArbitratorProcessReserveTx extends TradeTask {
         Offer offer = trade.getOffer();
         Arbitrator self = processModel.getUser().getRegisteredArbitrator();
         BtczReserveTx reserveTx;
+        String coin;
         try {
+            coin = getReserveCoin(request, isFromMaker);
             if (isFromMaker) {
                 reserveTx = processModel.getOpenOfferManager().getBtczOfferService().verifyReserveTx(offer, self, request.getReserveTxHash(),
                         request.getReserveTxHex(), offer.getOfferPayload().getReserveTxKeyImages(), request.getPayoutAddress());
             } else {
-                reserveTx = processModel.getBtczTradeService().verifyTakerReserve(offer.getOfferPayload(), trade.getAmount(), isFromBuyer, self,
-                        request.getReserveTxHash(), request.getReserveTxHex(), request.getPayoutAddress());
+                reserveTx = processModel.getBtczTradeService().verifyTakerReserve(offer.getOfferPayload(), trade.getAmount(), trade.getPrice(), isFromBuyer, self,
+                        coin, request.getReserveTxHash(), request.getReserveTxHex(), request.getPayoutAddress());
             }
         } catch (RuntimeException e) {
             throw new RuntimeException("Error processing reserve tx from " + (isFromMaker ? "maker " : "taker ") + processModel.getTempTradePeerNodeAddress() + ", offerId=" + offer.getId() + ": " + e.getMessage(), e);
         }
+        sender.setReserveCoin(BtczOfferService.BTCZ.equals(coin) ? null : coin);
         sender.setReserveTxHash(reserveTx.getTxid());
         sender.setReserveTxHex(reserveTx.getHex());
-        sender.setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs()));
+        sender.setReserveTxKeyImages(BtczOfferService.toKeyImages(reserveTx.getInputs(), coin));
+        log.info("Verified {} reserve tx {} of the {} of trade {}", coin, reserveTx.getTxid(), isFromMaker ? "maker" : "taker", trade.getShortId());
+    }
+
+    // the maker's reserve is in the coin its offer names; a swap taker says which coin its reserve is in
+    private String getReserveCoin(InitTradeRequest request, boolean isFromMaker) {
+        Offer offer = trade.getOffer();
+        if (isFromMaker) return BtczOfferService.getMakerReserveCoin(offer);
+        String coin = request.getSwapDepositCoin() == null ? BtczOfferService.BTCZ : request.getSwapDepositCoin();
+        if (!SwapTradeService.isSwap(trade)) {
+            if (!BtczOfferService.BTCZ.equals(coin)) throw new IllegalArgumentException("Only swap trades take deposits in " + coin);
+            return coin;
+        }
+        BtczOfferService.checkSwapDepositCoin(coin, offer.getCounterCurrencyCode());
+        return coin;
     }
 }

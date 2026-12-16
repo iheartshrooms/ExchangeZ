@@ -23,6 +23,7 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.Offer;
 import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.PaymentAccount;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.swap.script.SwapEscrow;
 import haveno.core.swap.script.SwapSecret;
@@ -127,8 +128,11 @@ public class SwapTradeService {
         if (!node.isReady()) throw new IllegalStateException(node.getCoin().getDisplayName() + " node is not ready: " + node.getStatus());
     }
 
-    // the maker's deposit coin is the one its offer names; the taker's comes from its swap account
-    private String getOwnDepositCoin(Trade trade) {
+    /**
+     * The coin this trader's security deposit is in: the maker's is the one its offer names, the
+     * taker's comes from its own atomic swap account.
+     */
+    public String getOwnDepositCoin(Trade trade) {
         if (trade instanceof MakerTrade) return BtczOfferService.getMakerSwapDepositCoin(trade.getOffer().getOfferPayload());
         PaymentAccount account = user.getPaymentAccount(trade.getSelf().getPaymentAccountId());
         if (!(account instanceof AtomicSwapAccount)) throw new IllegalStateException("Atomic swap trade " + trade.getShortId() + " is not taken with a swap account");
@@ -162,6 +166,13 @@ public class SwapTradeService {
             BtczOfferService.checkSwapDepositCoin(data.getDepositCoin(), trade.getOffer().getCounterCurrencyCode());
             if (sender == trade.getMaker() && !data.getDepositCoin().equals(BtczOfferService.getMakerSwapDepositCoin(trade.getOffer().getOfferPayload()))) {
                 throw new IllegalArgumentException("The maker's deposit coin differs from its offer's");
+            }
+        }
+        // the arbitrator checked each trader's reserve in a coin, which its deposit must be in too
+        if (sender != trade.getArbitrator() && trade instanceof ArbitratorTrade) {
+            String reserveCoin = sender.getReserveCoin() == null ? AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ : sender.getReserveCoin();
+            if (!reserveCoin.equals(data.getDepositCoin())) {
+                throw new IllegalArgumentException("A trader's deposit coin " + data.getDepositCoin() + " differs from its reserve's coin " + reserveCoin);
             }
         }
         if (sender.getSwapPeerData() != null && !sender.getSwapPeerData().equals(data)) {

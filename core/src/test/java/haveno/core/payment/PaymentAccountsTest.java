@@ -19,6 +19,16 @@ package haveno.core.payment;
 
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczTradeRules;
+import haveno.core.swap.SwapAmounts;
+import haveno.core.swap.SwapNodes;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapCoin;
+import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.offer.OfferPayload;
+import haveno.core.monetary.Price;
+import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.btcz.model.BtczOutpoint;
+import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.btcz.BtczTradeRules.PaymentGroup;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.payment.payload.AtomicSwapAccountPayload;
@@ -138,6 +148,101 @@ public class PaymentAccountsTest {
         BtczOfferService.checkSwapDepositCoin("BTCZ", "BTC");
         BtczOfferService.checkSwapDepositCoin("LTC", "LTC");
         assertThrows(IllegalArgumentException.class, () -> BtczOfferService.checkSwapDepositCoin("LTC", "BTC"));
+    }
+
+    @Test
+    public void testAtomicSwapDepositsInTheSwapCoin() {
+        // the account form offers the deposit coin, which must be BTCZ or the swap's coin, BTCZ if left out
+        AtomicSwapAccount blank = new AtomicSwapAccount();
+        blank.init();
+        assertTrue(blank.toForm().getFields().stream().anyMatch(field -> field.getId() == FieldId.DEPOSIT_COIN && !field.getRequired()));
+        PaymentAccountForm btcForm = atomicSwapForm("BTC", "BTC");
+        new AtomicSwapAccount().validateForm(btcForm);
+        assertEquals("BTC", ((AtomicSwapAccount) btcForm.toPaymentAccount()).getDepositCoin());
+        assertEquals("BTCZ", ((AtomicSwapAccount) atomicSwapForm("LTC", "").toPaymentAccount()).getDepositCoin());
+        new AtomicSwapAccount().validateForm(atomicSwapForm("LTC", "BTCZ"));
+        assertThrows(IllegalArgumentException.class, () -> new AtomicSwapAccount().validateForm(atomicSwapForm("BTC", "LTC")));
+        assertThrows(IllegalArgumentException.class, () -> new AtomicSwapAccount().validateForm(atomicSwapForm("BTC", "DOGE")));
+
+        // amounts convert at the price of the coin, and a fee or penalty is at least the coin's dust limit
+        Price price = Price.parse("BTC", "0.00000027");
+        BigInteger oneCoin = BigInteger.TEN.pow(HavenoUtils.getAtomicUnitExponent());
+        assertEquals(BigInteger.valueOf(27_000), SwapAmounts.toCoin(oneCoin.multiply(BigInteger.valueOf(1000)), price));
+        assertEquals(SwapAmounts.DUST_LIMIT, SwapAmounts.toCoinPayment(oneCoin, price));
+        assertEquals(BigInteger.ZERO, SwapAmounts.toCoinPayment(BigInteger.ZERO, price));
+        assertThrows(IllegalArgumentException.class, () -> SwapAmounts.toCoin(oneCoin, null));
+
+        // reserved outputs of a swap coin carry the coin, so they are checked on the right node
+        List<String> keyImages = BtczOfferService.toKeyImages(List.of(new BtczOutpoint("AB12", 1)), "BTC");
+        assertEquals(List.of("BTC:ab12:1"), keyImages);
+        assertEquals("BTC", BtczOfferService.getKeyImageCoin(keyImages.get(0)));
+        assertEquals("BTCZ", BtczOfferService.getKeyImageCoin("ab12:1"));
+        assertEquals(List.of(new BtczOutpoint("ab12", 1)), BtczOfferService.toOutpoints(keyImages));
+        assertEquals(List.of("ab12:1"), BtczOfferService.toKeyImages(List.of(new BtczOutpoint("ab12", 1))));
+
+        // fees and penalties in a swap coin go to the float fund's and arbitrator's addresses in it, a dust share to the other
+        BtczOfferService offerService = new BtczOfferService(mock(BtczWalletService.class), mock(BtczReservedFundsService.class), "t1fund", null,
+                Map.of("BTC", "bcrt1qfund", "LTC", ""));
+        Map<String, BigInteger> penalty = offerService.getPenaltyOutputs(BigInteger.valueOf(100_000), "bcrt1qarbitrator", "BTC");
+        assertEquals(BigInteger.valueOf(2_500), penalty.get("bcrt1qarbitrator"));
+        assertEquals(BigInteger.valueOf(97_500), penalty.get("bcrt1qfund"));
+        assertEquals(Map.of("bcrt1qfund", BigInteger.valueOf(6_750)), offerService.getPenaltyOutputs(BigInteger.valueOf(6_750), "bcrt1qarbitrator", "BTC"));
+        assertThrows(IllegalStateException.class, () -> offerService.getFloatFundAddress("LTC"));
+        Arbitrator arbitrator = mock(Arbitrator.class);
+        when(arbitrator.getExtraDataMap()).thenReturn(Map.of("btczPayoutAddress", "t1arbitrator", "btcPayoutAddress", "bcrt1qarbitrator"));
+        assertEquals("t1arbitrator", BtczOfferService.getArbitratorPayoutAddress(arbitrator));
+        assertEquals("bcrt1qarbitrator", BtczOfferService.getArbitratorPayoutAddress(arbitrator, "BTC"));
+        assertNull(BtczOfferService.getArbitratorPayoutAddress(arbitrator, "LTC"));
+
+        // a maker depositing in BTC reserves its deposit and fee in BTC, at the price its offer saved, less the penalty
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        when(offer.getId()).thenReturn("offer");
+        when(offer.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(offer.getDirection()).thenReturn(OfferDirection.BUY);
+        when(offer.getMaxBuyerSecurityDeposit()).thenReturn(oneCoin.multiply(BigInteger.valueOf(1000)));
+        when(offer.getMaxMakerFee()).thenReturn(oneCoin);
+        when(payload.getCounterCurrencyCode()).thenReturn("BTC");
+        when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.SWAP_DEPOSIT_COIN, "BTC", OfferPayload.SWAP_DEPOSIT_RATE, String.valueOf(price.getValue())));
+        assertEquals("BTC", BtczOfferService.getMakerReserveCoin(offer));
+        assertEquals(BigInteger.valueOf(6_750), BtczOfferService.getMakerReservePenalty(offer)); // 25% of the 27,000 deposit
+        assertEquals(BigInteger.valueOf(27_000 + 546 - 6_750), BtczOfferService.getMakerReserveAmount(offer));
+
+        // depositing in BTCZ, the coins a swap trades are not reserved: only the deposit and fee, less the penalty
+        when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.SWAP_DEPOSIT_COIN, "BTCZ"));
+        assertEquals("BTCZ", BtczOfferService.getMakerReserveCoin(offer));
+        assertEquals(oneCoin.multiply(BigInteger.valueOf(1001 - 250)), BtczOfferService.getMakerReserveAmount(offer));
+
+        // without a saved price, an offer cannot reserve in BTC
+        when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.SWAP_DEPOSIT_COIN, "BTC"));
+        assertThrows(IllegalArgumentException.class, () -> BtczOfferService.getMakerReserveAmount(offer));
+
+        // a penalty is broadcast on the chain of its reserve tx: BitcoinZ's version 4 transactions, else a swap coin node that accepts it
+        BtczWalletService btczWallet = mock(BtczWalletService.class);
+        SwapNodeService btcNode = mock(SwapNodeService.class);
+        when(btcNode.getCoin()).thenReturn(SwapCoin.BTC);
+        when(btcNode.getCoinCode()).thenReturn("BTC");
+        when(btcNode.isConfigured()).thenReturn(true);
+        when(btcNode.isReady()).thenReturn(true);
+        when(btcNode.testAccept("0200beef")).thenReturn(null);
+        when(btcNode.testAccept("0200dead")).thenReturn("missing-inputs");
+        when(btcNode.broadcast("0200beef")).thenReturn("btctxid");
+        when(btczWallet.sendRawTransaction("04000080beef")).thenReturn("btcztxid");
+        BtczOfferService withNodes = new BtczOfferService(btczWallet, mock(BtczReservedFundsService.class), "t1fund", new SwapNodes(List.of(btcNode)), Map.of());
+        assertEquals("btcztxid", withNodes.broadcastReserveTx("04000080beef"));
+        assertEquals("BTC:btctxid", withNodes.broadcastReserveTx("0200beef"));
+        assertThrows(IllegalArgumentException.class, () -> withNodes.broadcastReserveTx("0200dead"));
+    }
+
+    private static PaymentAccountForm atomicSwapForm(String currency, String depositCoin) {
+        PaymentAccountForm form = new PaymentAccountForm(PaymentAccountForm.FormId.ATOMIC_SWAP);
+        for (FieldId id : List.of(FieldId.TRADE_CURRENCIES, FieldId.ACCOUNT_NAME, FieldId.DEPOSIT_COIN)) {
+            PaymentAccountFormField field = new PaymentAccountFormField(id);
+            field.setValue(id == FieldId.TRADE_CURRENCIES ? currency : id == FieldId.ACCOUNT_NAME ? "swap account" : depositCoin);
+            form.addField(field);
+        }
+        return form;
     }
 
     @Test

@@ -255,6 +255,7 @@ message InitTradeRequest {
     string payout_address = 20;
     string challenge = 21;
     bytes account_age_witness_hash = 22;
+    string swap_deposit_coin = 23; // ExchangeZ atomic swap: the coin of the sender's security deposit and reserve tx (BTCZ, BTC or LTC)
 }
 
 message InitMultisigRequest {
@@ -1542,6 +1543,7 @@ message BtczReservedFunds {
     string reserve_tx_hex = 3;
     repeated BtczOutpoint inputs = 4;
     int64 date = 5;
+    string coin = 6; // empty for BTCZ, else the swap coin (BTC or LTC) of a swap trader's deposit
 }
 
 message BtczOutpoint {
@@ -1888,6 +1890,7 @@ message TradePeer {
     string cancel_payout_tx_hex = 50;
     CancelTradeMessage cancel_trade_message = 51;
     SwapPeerData swap_peer_data = 52;
+    string reserve_coin = 53; // ExchangeZ: the coin of the trader's reserve tx and security deposit, empty for BTCZ
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////
@@ -2312,6 +2315,7 @@ message PaymentAccountFormField {
         ACCEPTED_BANKS = 62;
         PAYMENT_METHOD_NAME = 63;
         ACCOUNT_DATA = 64;
+        DEPOSIT_COIN = 65; // ExchangeZ atomic swap: the coin of the trader's security deposits
     }
     enum Component {
         TEXT = 0;

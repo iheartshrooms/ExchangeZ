@@ -57,6 +57,14 @@ import haveno.network.p2p.AckMessageSourceType;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.SendMailboxMessageListener;
+import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczReservedFundsList;
+import haveno.core.btcz.BtczReservedFundsService;
+import haveno.core.btcz.model.BtczOutpoint;
+import haveno.core.btcz.model.BtczReserveTx;
+import haveno.core.btcz.model.BtczReservedFunds;
+import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.common.persistence.PersistenceManager;
 import haveno.core.offer.OfferPayload;
 import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.proto.CoreProtoResolver;
@@ -93,6 +101,7 @@ import org.mockito.MockedStatic;
 import javax.crypto.SecretKey;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -1346,6 +1355,46 @@ public class TradeTest {
         assertTrue(escrow.hasKey(Utils.HEX.decode(own.getEscrowPubKey())));
         assertTrue(escrow.hasKey(Utils.HEX.decode(seller.getEscrowPubKey())));
         assertTrue(Arrays.equals(SwapTradeService.getSecretHash(trade), Utils.HEX.decode(hash)));
+    }
+
+    @Test
+    public void testSwapCoinReservesAreKeptOnTheirNode() {
+        BtczWalletService btczWallet = mock(BtczWalletService.class);
+        BtczConnectionService btczConnection = mock(BtczConnectionService.class, RETURNS_DEEP_STUBS);
+        when(btczConnection.getStatus().isUsable()).thenReturn(true);
+        SwapNodeService btcNode = mock(SwapNodeService.class);
+        when(btcNode.getCoin()).thenReturn(SwapCoin.BTC);
+        when(btcNode.getCoinCode()).thenReturn("BTC");
+        when(btcNode.isUsable()).thenReturn(true);
+        BtczOutpoint input = new BtczOutpoint("aa", 0);
+        when(btcNode.createReserveTransaction(any(), any(), any())).thenReturn(new BtczReserveTx("txid", "hex", List.of(input), BigInteger.TEN,
+                Map.of(), "bcrt1qme", BigInteger.ONE, BigInteger.ONE));
+        BtczReservedFundsService service = new BtczReservedFundsService(btczWallet, new BtczReservedFundsList(mock(PersistenceManager.class)), btczConnection,
+                new SwapNodes(List.of(btcNode)), Duration.ofSeconds(1));
+
+        // a swap trader's reserve in BTC is made on the Bitcoin node and saved with its coin
+        service.reserve("offer", "BTC", BigInteger.ONE, Map.of(), "bcrt1qme");
+        verify(btczWallet, never()).createReserveTransaction(any(), any(), any());
+        assertEquals("BTC", service.getReservedFunds("offer").get().getCoin());
+        assertEquals("BTC", BtczReservedFunds.fromProto(service.getReservedFunds("offer").get().toProtoMessage()).getCoin());
+        assertThrows(IllegalArgumentException.class, () -> service.reserve("other", "LTC", BigInteger.ONE, Map.of(), "ltc1qme"));
+
+        // a lock the Bitcoin node forgot is made again there, not on BitcoinZ
+        when(btcNode.getSpentOutputs(any())).thenReturn(List.of());
+        when(btcNode.listLockedOutputs()).thenReturn(List.of());
+        assertEquals(1, service.restoreLocks());
+        verify(btcNode).lockOutputs(List.of(input));
+        verify(btczWallet, never()).lockOutputs(any());
+
+        // spent funds are reported, and releasing unlocks them on the Bitcoin node
+        List<String> spent = new ArrayList<>();
+        service.addSpentFundsListener(spent::add);
+        when(btcNode.getSpentOutputs(any())).thenReturn(List.of(input));
+        service.restoreLocks();
+        assertEquals(List.of("offer"), spent);
+        service.release("offer");
+        verify(btcNode).unlockOutputs(List.of(input));
+        assertTrue(service.getReservedFunds("offer").isEmpty());
     }
 
     private static Trade newTrade(boolean maker) {

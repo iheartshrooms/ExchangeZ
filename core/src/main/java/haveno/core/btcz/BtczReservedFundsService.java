@@ -21,10 +21,15 @@ import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczReservedFunds;
 import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.btcz.wallet.ReserveWallet;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodes;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -48,6 +54,9 @@ import lombok.extern.slf4j.Slf4j;
  * output that is not locked, and reports offers whose reserved funds have been spent, which
  * makes their proof of funds invalid.
  *
+ * Funds can also be reserved on a swap coin's node (Bitcoin or Litecoin), for a swap trader
+ * whose security deposit is in that coin; those are checked the same way while that node is ready.
+ *
  * Reserving and releasing call the node, so they must not run on the UI thread.
  */
 @Slf4j
@@ -56,8 +65,9 @@ public class BtczReservedFundsService {
     private final BtczWalletService walletService;
     private final BtczReservedFundsList reservedFundsList;
     private final BtczConnectionService connectionService;
+    private final Map<String, ReserveWallet> wallets = new LinkedHashMap<>();
     private final Duration checkInterval;
-    private final Set<BtczOutpoint> pendingUnlocks = ConcurrentHashMap.newKeySet();
+    private final Map<String, Set<BtczOutpoint>> pendingUnlocks = new ConcurrentHashMap<>();
     private final Set<String> offerIdsWithSpentFunds = ConcurrentHashMap.newKeySet();
     private final List<Consumer<String>> spentFundsListeners = new CopyOnWriteArrayList<>();
     private ScheduledExecutorService executor;
@@ -65,11 +75,62 @@ public class BtczReservedFundsService {
     public BtczReservedFundsService(BtczWalletService walletService,
                                     BtczReservedFundsList reservedFundsList,
                                     BtczConnectionService connectionService,
+                                    @Nullable SwapNodes swapNodes,
                                     Duration checkInterval) {
         this.walletService = Objects.requireNonNull(walletService);
         this.reservedFundsList = Objects.requireNonNull(reservedFundsList);
         this.connectionService = Objects.requireNonNull(connectionService);
         this.checkInterval = Objects.requireNonNull(checkInterval);
+        wallets.put(BtczReservedFunds.BTCZ, new BtczReserveWallet());
+        if (swapNodes != null) {
+            for (SwapCoin coin : SwapCoin.values()) {
+                if (swapNodes.get(coin) != null) wallets.put(coin.name(), swapNodes.get(coin));
+            }
+        }
+    }
+
+    // the BitcoinZ wallet, usable when its node is
+    private class BtczReserveWallet implements ReserveWallet {
+        @Override
+        public String getCoinCode() {
+            return BtczReservedFunds.BTCZ;
+        }
+
+        @Override
+        public boolean isUsable() {
+            return connectionService.getStatus().isUsable();
+        }
+
+        @Override
+        public BtczReserveTx createReserveTransaction(BigInteger reserveAmount, Map<String, BigInteger> penaltyOutputs, String returnAddress) {
+            return walletService.createReserveTransaction(reserveAmount, penaltyOutputs, returnAddress);
+        }
+
+        @Override
+        public void lockOutputs(Collection<BtczOutpoint> outputs) {
+            walletService.lockOutputs(outputs);
+        }
+
+        @Override
+        public void unlockOutputs(Collection<BtczOutpoint> outputs) {
+            walletService.unlockOutputs(outputs);
+        }
+
+        @Override
+        public List<BtczOutpoint> listLockedOutputs() {
+            return walletService.listLockedOutputs();
+        }
+
+        @Override
+        public List<BtczOutpoint> getSpentOutputs(Collection<BtczOutpoint> outputs) {
+            return walletService.getSpentOutputs(outputs);
+        }
+    }
+
+    private ReserveWallet getWallet(String coin) {
+        ReserveWallet wallet = wallets.get(coin);
+        if (wallet == null) throw new IllegalArgumentException("No wallet for reserving " + coin);
+        return wallet;
     }
 
     /**
@@ -116,17 +177,30 @@ public class BtczReservedFundsService {
                                               BigInteger reserveAmount,
                                               Map<String, BigInteger> penaltyOutputs,
                                               String returnAddress) {
+        return reserve(offerId, BtczReservedFunds.BTCZ, reserveAmount, penaltyOutputs, returnAddress);
+    }
+
+    /**
+     * Reserves funds in a coin: BitcoinZ, or a swap coin for a swap trader whose security
+     * deposit is in that coin, with amounts in the coin's smallest units.
+     */
+    public synchronized BtczReserveTx reserve(String offerId,
+                                              String coin,
+                                              BigInteger reserveAmount,
+                                              Map<String, BigInteger> penaltyOutputs,
+                                              String returnAddress) {
         if (offerId == null || offerId.isEmpty()) throw new IllegalArgumentException("No offer id given");
         if (reservedFundsList.get(offerId).isPresent()) throw new IllegalArgumentException("Funds are already reserved for offer " + offerId);
-        BtczReserveTx reserveTx = walletService.createReserveTransaction(reserveAmount, penaltyOutputs, returnAddress);
+        ReserveWallet wallet = getWallet(coin);
+        BtczReserveTx reserveTx = wallet.createReserveTransaction(reserveAmount, penaltyOutputs, returnAddress);
         try {
-            reservedFundsList.add(BtczReservedFunds.of(offerId, reserveTx));
+            reservedFundsList.add(BtczReservedFunds.of(offerId, reserveTx, coin));
         } catch (RuntimeException e) {
-            walletService.releaseReserve(reserveTx);
+            wallet.unlockOutputs(reserveTx.getInputs());
             throw e;
         }
         offerIdsWithSpentFunds.remove(offerId);
-        log.info("Reserved {} BTCZ for offer {} with reserve tx {}", BtczAmounts.format(reserveTx.getInputAmount()), offerId, reserveTx.getTxid());
+        log.info("Reserved {} {} for offer {} with reserve tx {}", BtczAmounts.format(reserveTx.getInputAmount()), coin, offerId, reserveTx.getTxid());
         return reserveTx;
     }
 
@@ -142,11 +216,11 @@ public class BtczReservedFundsService {
         offerIdsWithSpentFunds.remove(offerId);
         removed.ifPresent(funds -> {
             try {
-                walletService.unlockOutputs(funds.getInputs());
-                log.info("Released BitcoinZ funds reserved for offer {}", offerId);
+                getWallet(funds.getCoin()).unlockOutputs(funds.getInputs());
+                log.info("Released {} funds reserved for offer {}", funds.getCoin(), offerId);
             } catch (RuntimeException e) {
-                log.warn("Could not unlock BitcoinZ funds of offer {} now, will retry: {}", offerId, e.toString());
-                pendingUnlocks.addAll(funds.getInputs());
+                log.warn("Could not unlock {} funds of offer {} now, will retry: {}", funds.getCoin(), offerId, e.toString());
+                pendingUnlocks.computeIfAbsent(funds.getCoin(), coin -> ConcurrentHashMap.newKeySet()).addAll(funds.getInputs());
             }
         });
         return removed;
@@ -183,32 +257,52 @@ public class BtczReservedFundsService {
      * @return the number of outputs locked again
      */
     public synchronized int restoreLocks() {
-        if (!connectionService.getStatus().isUsable()) return 0;
+        int relocked = 0;
+        for (ReserveWallet wallet : wallets.values()) {
+            try {
+                relocked += restoreLocks(wallet);
+            } catch (RuntimeException e) {
+                if (BtczReservedFunds.BTCZ.equals(wallet.getCoinCode())) throw e;
+                log.warn("Could not check reserved {} funds: {}", wallet.getCoinCode(), e.toString());
+            }
+        }
+        return relocked;
+    }
 
-        List<BtczOutpoint> reserved = reservedFundsList.getAllReservedOutputs();
-        if (!pendingUnlocks.isEmpty()) {
-            List<BtczOutpoint> unlock = new ArrayList<>(pendingUnlocks);
+    private int restoreLocks(ReserveWallet wallet) {
+        String coin = wallet.getCoinCode();
+        Set<BtczOutpoint> pending = pendingUnlocks.getOrDefault(coin, Set.of());
+        List<BtczReservedFunds> coinFunds = new ArrayList<>();
+        for (BtczReservedFunds funds : reservedFundsList.getAll()) {
+            if (coin.equals(funds.getCoin())) coinFunds.add(funds);
+        }
+        if ((coinFunds.isEmpty() && pending.isEmpty()) || !wallet.isUsable()) return 0;
+
+        List<BtczOutpoint> reserved = new ArrayList<>();
+        coinFunds.forEach(funds -> reserved.addAll(funds.getInputs()));
+        if (!pending.isEmpty()) {
+            List<BtczOutpoint> unlock = new ArrayList<>(pending);
             unlock.removeAll(reserved);
-            walletService.unlockOutputs(unlock);
-            pendingUnlocks.clear();
+            wallet.unlockOutputs(unlock);
+            pending.clear();
         }
         if (reserved.isEmpty()) return 0;
 
-        Set<BtczOutpoint> spent = new HashSet<>(walletService.getSpentOutputs(reserved));
-        Set<BtczOutpoint> locked = new HashSet<>(walletService.listLockedOutputs());
+        Set<BtczOutpoint> spent = new HashSet<>(wallet.getSpentOutputs(reserved));
+        Set<BtczOutpoint> locked = new HashSet<>(wallet.listLockedOutputs());
         List<BtczOutpoint> relock = new ArrayList<>();
         for (BtczOutpoint output : reserved) {
             if (!spent.contains(output) && !locked.contains(output)) relock.add(output);
         }
         if (!relock.isEmpty()) {
-            walletService.lockOutputs(relock);
-            log.info("Locked {} reserved BitcoinZ outputs again (the node had forgotten them)", relock.size());
+            wallet.lockOutputs(relock);
+            log.info("Locked {} reserved {} outputs again (the node had forgotten them)", relock.size(), coin);
         }
 
-        for (BtczReservedFunds funds : reservedFundsList.getAll()) {
+        for (BtczReservedFunds funds : coinFunds) {
             if (funds.getInputs().stream().anyMatch(spent::contains) && offerIdsWithSpentFunds.add(funds.getOfferId())) {
-                log.warn("BitcoinZ funds reserved for offer {} have been spent, so its reserve tx {} is no longer valid",
-                        funds.getOfferId(), funds.getReserveTxId());
+                log.warn("{} funds reserved for offer {} have been spent, so its reserve tx {} is no longer valid",
+                        coin, funds.getOfferId(), funds.getReserveTxId());
                 for (Consumer<String> listener : spentFundsListeners) {
                     try {
                         listener.accept(funds.getOfferId());

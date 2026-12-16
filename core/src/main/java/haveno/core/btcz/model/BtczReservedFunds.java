@@ -24,18 +24,26 @@ import lombok.Value;
 
 /**
  * The outputs a reserve transaction locked for one offer, kept on disk so the locks can be
- * applied again after the app or the BitcoinZ node restarts (the node forgets its locks).
+ * applied again after the app or the node restarts (nodes forget their locks). The funds are
+ * BitcoinZ, or a swap coin for a swap trader whose security deposit is in that coin.
  */
 @Value
 public class BtczReservedFunds implements PersistablePayload {
+    public static final String BTCZ = "BTCZ";
+
     String offerId;
     String reserveTxId;
     String reserveTxHex;
     List<BtczOutpoint> inputs;
     long date; // when the funds were reserved, in ms since 1970
+    String coin; // BTCZ, BTC or LTC
 
     public static BtczReservedFunds of(String offerId, BtczReserveTx reserveTx) {
-        return new BtczReservedFunds(offerId, reserveTx.getTxid(), reserveTx.getHex(), List.copyOf(reserveTx.getInputs()), System.currentTimeMillis());
+        return of(offerId, reserveTx, BTCZ);
+    }
+
+    public static BtczReservedFunds of(String offerId, BtczReserveTx reserveTx, String coin) {
+        return new BtczReservedFunds(offerId, reserveTx.getTxid(), reserveTx.getHex(), List.copyOf(reserveTx.getInputs()), System.currentTimeMillis(), coin);
     }
 
     @Override
@@ -48,6 +56,7 @@ public class BtczReservedFunds implements PersistablePayload {
                         .map(input -> protobuf.BtczOutpoint.newBuilder().setTxid(input.getTxid()).setVout(input.getVout()).build())
                         .collect(Collectors.toList()))
                 .setDate(date)
+                .setCoin(BTCZ.equals(coin) ? "" : coin)
                 .build();
     }
 
@@ -58,6 +67,7 @@ public class BtczReservedFunds implements PersistablePayload {
                 proto.getInputsList().stream()
                         .map(input -> new BtczOutpoint(input.getTxid(), input.getVout()))
                         .collect(Collectors.toUnmodifiableList()),
-                proto.getDate());
+                proto.getDate(),
+                proto.getCoin().isEmpty() ? BTCZ : proto.getCoin());
     }
 }

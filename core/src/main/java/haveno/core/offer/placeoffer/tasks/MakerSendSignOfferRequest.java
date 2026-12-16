@@ -170,7 +170,7 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                 Arbitrator altArbitrator;
                 SignOfferRequest altRequest = request;
                 if (BtczOfferService.isBitcoinZ()) {
-                    altArbitrator = model.getOpenOfferManager().getBtczOfferService().pickArbitrator(model.getArbitratorManager().getObservableMap().values(), excludedArbitrators);
+                    altArbitrator = model.getOpenOfferManager().getBtczOfferService().pickArbitrator(model.getOpenOffer().getOffer(), model.getArbitratorManager().getObservableMap().values(), excludedArbitrators);
                     if (altArbitrator != null) {
                         try {
                             MakerReserveOfferFunds.reserveBtczFunds(model, altArbitrator);
@@ -213,7 +213,7 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                 openOffer.getReserveTxHex(),
                 "",
                 offer.getOfferPayload().getReserveTxKeyImages(),
-                model.getOpenOfferManager().getBtczOfferService().getReturnAddress(openOffer.getReserveTxHex()));
+                model.getOpenOfferManager().getBtczOfferService().getReturnAddress(openOffer.getReserveTxHex(), BtczOfferService.getMakerReserveCoin(offer)));
     }
 
     private void sendSignOfferRequest(SignOfferRequest request, NodeAddress arbitratorNodeAddress, SendDirectMessageListener listener) {
