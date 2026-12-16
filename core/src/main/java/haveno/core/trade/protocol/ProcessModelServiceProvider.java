@@ -24,6 +24,7 @@ import haveno.core.btcz.BtczTradeService;
 import haveno.core.filter.FilterManager;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.support.dispute.mediation.mediator.MediatorManager;
 import haveno.core.support.dispute.refund.refundagent.RefundAgentManager;
 import haveno.core.trade.statistics.ReferralIdService;
@@ -52,6 +53,7 @@ public class ProcessModelServiceProvider {
     private final RefundAgentManager refundAgentManager;
     private final KeyRing keyRing;
     private final BtczTradeService btczTradeService;
+    private final SwapTradeService swapTradeService;
 
     @Inject
     public ProcessModelServiceProvider(OpenOfferManager openOfferManager,
@@ -68,7 +70,8 @@ public class ProcessModelServiceProvider {
                                        MediatorManager mediatorManager,
                                        RefundAgentManager refundAgentManager,
                                        KeyRing keyRing,
-                                       BtczTradeService btczTradeService) {
+                                       BtczTradeService btczTradeService,
+                                       SwapTradeService swapTradeService) {
         this.openOfferManager = openOfferManager;
         this.p2PService = p2PService;
         this.btcWalletService = btcWalletService;
@@ -84,5 +87,6 @@ public class ProcessModelServiceProvider {
         this.refundAgentManager = refundAgentManager;
         this.keyRing = keyRing;
         this.btczTradeService = btczTradeService;
+        this.swapTradeService = swapTradeService;
     }
 }

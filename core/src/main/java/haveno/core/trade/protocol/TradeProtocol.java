@@ -45,6 +45,7 @@ import haveno.common.proto.network.NetworkEnvelope;
 import haveno.common.taskrunner.Task;
 import haveno.core.offer.Offer;
 import haveno.core.support.messages.ChatMessage;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.BuyerTrade;
 import haveno.core.trade.HavenoUtils;
@@ -310,6 +311,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
 
     public void initialize(ProcessModelServiceProvider serviceProvider, TradeManager tradeManager) {
         processModel.applyTransient(serviceProvider, tradeManager, trade.getOffer());
+        if (SwapTradeService.isSwap(trade)) SwapTradeService.logIfComplete(trade);
         onInitialized();
     }
 

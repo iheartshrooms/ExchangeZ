@@ -42,6 +42,8 @@ import haveno.common.proto.persistable.PersistablePayload;
 import haveno.common.taskrunner.Model;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.btcz.BtczTradeService;
+import haveno.core.swap.SwapSecrets;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.filter.FilterManager;
 import haveno.core.network.MessageState;
 import haveno.core.offer.Offer;
@@ -166,6 +168,10 @@ public class ProcessModel implements Model, PersistablePayload {
     @Getter
     @Setter
     private String multisigAddress;
+    @Nullable
+    @Getter
+    @Setter
+    private SwapSecrets swapSecrets; // ExchangeZ atomic swaps: this party's own keys and the buyer's secret
     @Getter
     @Setter
     private long tradeProtocolErrorHeight;
@@ -259,6 +265,7 @@ public class ProcessModel implements Model, PersistablePayload {
         Optional.ofNullable(makerSignature).ifPresent(e -> builder.setMakerSignature(ByteString.copyFrom(e)));
         Optional.ofNullable(tradeFeeAddress).ifPresent(e -> builder.setTradeFeeAddress(tradeFeeAddress));
         Optional.ofNullable(multisigAddress).ifPresent(e -> builder.setMultisigAddress(multisigAddress));
+        Optional.ofNullable(swapSecrets).ifPresent(e -> builder.setSwapSecrets(swapSecrets.toProtoMessage()));
         return builder.build();
     }
 
@@ -284,6 +291,7 @@ public class ProcessModel implements Model, PersistablePayload {
         processModel.setMakerSignature(ProtoUtil.byteArrayOrNullFromProto(proto.getMakerSignature()));
         processModel.setTradeFeeAddress(ProtoUtil.stringOrNullFromProto(proto.getTradeFeeAddress()));
         processModel.setMultisigAddress(ProtoUtil.stringOrNullFromProto(proto.getMultisigAddress()));
+        processModel.setSwapSecrets(proto.hasSwapSecrets() ? SwapSecrets.fromProto(proto.getSwapSecrets()) : null);
 
         // deprecated fields need to be read in order to migrate to new fields
         String paymentSentMessageStateSellerString = ProtoUtil.stringOrNullFromProto(proto.getPaymentSentMessageStateSeller());
@@ -369,6 +377,10 @@ public class ProcessModel implements Model, PersistablePayload {
 
     public BtczTradeService getBtczTradeService() {
         return provider.getBtczTradeService();
+    }
+
+    public SwapTradeService getSwapTradeService() {
+        return provider.getSwapTradeService();
     }
 
     /**

@@ -57,6 +57,19 @@ import haveno.network.p2p.AckMessageSourceType;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.SendMailboxMessageListener;
+import haveno.core.offer.OfferPayload;
+import haveno.core.payment.AtomicSwapAccount;
+import haveno.core.proto.CoreProtoResolver;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapNodes;
+import haveno.core.swap.SwapPeerData;
+import haveno.core.swap.SwapSecrets;
+import haveno.core.swap.SwapTradeService;
+import haveno.core.swap.script.SwapEscrow;
+import haveno.core.user.User;
+import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.Utils;
 import haveno.network.p2p.mailbox.MailboxMessageService;
 import haveno.network.p2p.network.CloseConnectionReason;
 import haveno.network.p2p.network.Connection;
@@ -81,8 +94,10 @@ import javax.crypto.SecretKey;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -1265,6 +1280,72 @@ public class TradeTest {
         when(contract.getTakerPaymentMethodId()).thenReturn(method);
         trade.setContract(contract);
         return trade;
+    }
+
+    @Test
+    public void testAtomicSwapTradesMakeCheckAndKeepSwapData() {
+        // a buyer taking a swap offer for BTC, depositing in BTC, from a maker depositing in BTCZ
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        when(offer.getId()).thenReturn("offer");
+        when(offer.getDirection()).thenReturn(OfferDirection.SELL);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(offer.getCounterCurrencyCode()).thenReturn("BTC");
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.SWAP_DEPOSIT_COIN, "BTCZ"));
+        ProcessModel processModel = new ProcessModel("offer", "account", null);
+        processModel.applyTransient(null, mock(TradeManager.class), offer);
+        Trade trade = new BuyerAsTakerTrade(offer, BigInteger.valueOf(AMOUNT), 1, mock(XmrWalletService.class), processModel, "uid", null, null, null, null);
+        trade.getSelf().setPaymentAccountId("swap account");
+        assertTrue(SwapTradeService.isSwap(trade));
+
+        AtomicSwapAccount account = new AtomicSwapAccount();
+        account.init();
+        account.setDepositCoin("BTC");
+        User user = mock(User.class);
+        when(user.getPaymentAccount("swap account")).thenReturn(account);
+        SwapNodeService node = mock(SwapNodeService.class);
+        when(node.getCoin()).thenReturn(SwapCoin.BTC);
+        SwapNodes nodes = new SwapNodes(List.of(node));
+        SwapTradeService service = new SwapTradeService(nodes, user);
+
+        // without a ready Bitcoin node the buyer cannot start
+        assertThrows(IllegalStateException.class, () -> service.prepareSelf(trade));
+        when(node.isConfigured()).thenReturn(true);
+        when(node.isReady()).thenReturn(true);
+
+        SwapPeerData own = service.prepareSelf(trade);
+        assertNotNull(own.getSwapPubKey());
+        assertNotNull(own.getSecretHash());
+        assertEquals("BTC", own.getDepositCoin());
+        assertEquals(own, service.prepareSelf(trade)); // made once
+        assertTrue(SwapTradeService.ownSecretMatches(trade));
+        assertTrue(SwapTradeService.isDepositOnSwapChain(trade, trade.getBuyer()));
+
+        // the keys and secret survive a save
+        assertEquals(processModel.getSwapSecrets(), SwapSecrets.fromProto(processModel.getSwapSecrets().toProtoMessage()));
+        assertEquals(own, TradePeer.fromProto((protobuf.TradePeer) trade.getBuyer().toProtoMessage(), new CoreProtoResolver()).getSwapPeerData());
+
+        // each party's data is checked for its role
+        String key = Utils.HEX.encode(new ECKey().getPubKey());
+        String hash = own.getSecretHash();
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getArbitrator(), new SwapPeerData(key, key, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, hash, "BTCZ")));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTC"))); // not the offer's
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData("02ab", key, null, "BTCZ")));
+        assertNull(SwapTradeService.getDepositEscrow(trade));
+        SwapPeerData seller = new SwapPeerData(key, Utils.HEX.encode(new ECKey().getPubKey()), null, "BTCZ");
+        service.applyPeerData(trade, trade.getSeller(), seller);
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTCZ"))); // changed
+        service.applyPeerData(trade, trade.getArbitrator(), new SwapPeerData(null, Utils.HEX.encode(new ECKey().getPubKey()), null, null));
+        assertFalse(SwapTradeService.isDepositOnSwapChain(trade, trade.getSeller()));
+
+        // all three build the same deposit escrow
+        SwapEscrow escrow = SwapTradeService.getDepositEscrow(trade);
+        assertNotNull(escrow);
+        assertTrue(escrow.hasKey(Utils.HEX.decode(own.getEscrowPubKey())));
+        assertTrue(escrow.hasKey(Utils.HEX.decode(seller.getEscrowPubKey())));
+        assertTrue(Arrays.equals(SwapTradeService.getSecretHash(trade), Utils.HEX.decode(hash)));
     }
 
     private static Trade newTrade(boolean maker) {
