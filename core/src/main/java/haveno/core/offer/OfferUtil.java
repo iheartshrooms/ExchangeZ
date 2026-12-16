@@ -52,6 +52,7 @@ import static haveno.core.offer.OfferPayload.BLIK_EXTRA_INFO;
 import haveno.core.payment.AustraliaPayidAccount;
 import haveno.core.payment.BlikAccount;
 import haveno.core.payment.CashAppAccount;
+import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.CashAtAtmAccount;
 import haveno.core.payment.CustomPaymentMethodAccount;
 import haveno.core.payment.CustomPaymentMethodUtil;
@@ -216,6 +217,10 @@ public class OfferUtil {
 
         if (paymentAccount instanceof AustraliaPayidAccount) {
             extraDataMap.put(AUSTRALIA_PAYID_EXTRA_INFO, ((AustraliaPayidAccount) paymentAccount).getExtraInfo());
+        }
+
+        if (paymentAccount instanceof AtomicSwapAccount) {
+            extraDataMap.put(OfferPayload.SWAP_DEPOSIT_COIN, ((AtomicSwapAccount) paymentAccount).getDepositCoin());
         }
 
         if (paymentAccount instanceof CashAtAtmAccount) {

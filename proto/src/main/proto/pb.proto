@@ -915,6 +915,7 @@ message PaymentAccountPayload {
         MbWayAccountPayload mb_way_account_payload = 53;
         PayPayAccountPayload paypay_account_payload = 54;
         CustomPaymentMethodAccountPayload custom_payment_method_account_payload = 55;
+        AtomicSwapAccountPayload atomic_swap_account_payload = 56;
     }
 }
 
@@ -1185,6 +1186,11 @@ message PayByMailAccountPayload {
     string postal_address = 1;
     string contact = 2;
     string extra_info = 3;
+}
+
+// ExchangeZ atomic swap: the coin the trader's security deposit is in (BTCZ, or the swap's other coin)
+message AtomicSwapAccountPayload {
+    string deposit_coin = 1;
 }
 
 message CashAtAtmAccountPayload {
@@ -2215,6 +2221,7 @@ message PaymentAccountForm {
         UKRAINE_CARD = 79;
         KASPI = 80;
         CUSTOM = 81;
+        ATOMIC_SWAP = 82;
     }
     FormId id = 1;
     repeated PaymentAccountFormField fields = 2;

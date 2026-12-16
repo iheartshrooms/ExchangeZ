@@ -670,9 +670,10 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
     // BitcoinZ offers have fixed security deposits: 15% for crypto, and for other trades 30% for the buyer and 15% for the seller
     private void updateBtczSecurityDepositPct() {
         if (tradeCurrencyCode.get() == null || direction == null) return;
+        String paymentMethodId = paymentAccount == null ? null : paymentAccount.getPaymentMethod().getId();
         securityDepositPct.set(isBuyOffer() ?
-                BtczOfferService.getBuyerSecurityDepositPct(tradeCurrencyCode.get(), false) :
-                BtczOfferService.getSellerSecurityDepositPct(tradeCurrencyCode.get()));
+                BtczOfferService.getBuyerSecurityDepositPct(paymentMethodId, tradeCurrencyCode.get(), false) :
+                BtczOfferService.getSellerSecurityDepositPct(paymentMethodId, tradeCurrencyCode.get()));
     }
 
     protected BigInteger getSecurityDeposit() {
@@ -699,7 +700,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
             boolean noDepositOffer = buyerAsTakerWithoutDeposit.get() && group.isCrypto();
             return BtczTradeRules.getTradeFees(amount.get(), group, noDepositOffer, usdPrice).getMakerFee();
         }
-        return HavenoUtils.multiply(amount.get(), HavenoUtils.getMakerFeePct(tradeCurrencyCode.get(), buyerAsTakerWithoutDeposit.get()));
+        return HavenoUtils.multiply(amount.get(), HavenoUtils.getMakerFeePct(paymentAccount == null ? null : paymentAccount.getPaymentMethod().getId(), tradeCurrencyCode.get(), buyerAsTakerWithoutDeposit.get()));
     }
 
     boolean canPlaceOffer() {

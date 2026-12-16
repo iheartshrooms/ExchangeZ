@@ -231,8 +231,8 @@ public class CreateOfferService {
         double buyerSecurityDepositPct = hasBuyerAsTakerWithoutDeposit ? 0d : securityDepositPct; // buyer as taker security deposit is optional for private offers
         double sellerSecurityDepositPct = securityDepositPct;
         if (BtczOfferService.isBitcoinZ()) {
-            buyerSecurityDepositPct = BtczOfferService.getBuyerSecurityDepositPct(currencyCode, hasBuyerAsTakerWithoutDeposit);
-            sellerSecurityDepositPct = BtczOfferService.getSellerSecurityDepositPct(currencyCode);
+            buyerSecurityDepositPct = BtczOfferService.getBuyerSecurityDepositPct(paymentAccount.getPaymentMethod().getId(), currencyCode, hasBuyerAsTakerWithoutDeposit);
+            sellerSecurityDepositPct = BtczOfferService.getSellerSecurityDepositPct(paymentAccount.getPaymentMethod().getId(), currencyCode);
         }
 
         OfferPayload offerPayload = new OfferPayload(offerId,
@@ -245,8 +245,8 @@ public class CreateOfferService {
                 useMarketBasedPriceValue,
                 amountAsLong,
                 minAmountAsLong,
-                HavenoUtils.getMakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit),
-                HavenoUtils.getTakerFeePct(currencyCode, hasBuyerAsTakerWithoutDeposit),
+                HavenoUtils.getMakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, hasBuyerAsTakerWithoutDeposit),
+                HavenoUtils.getTakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, hasBuyerAsTakerWithoutDeposit),
                 HavenoUtils.PENALTY_FEE_PCT,
                 buyerSecurityDepositPct,
                 sellerSecurityDepositPct,
@@ -323,7 +323,7 @@ public class CreateOfferService {
                 extraInfo);
 
         // maker fee cannot change
-        double newMakerFee = HavenoUtils.getMakerFeePct(currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit());
+        double newMakerFee = HavenoUtils.getMakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit());
         if (sourceOfferPayload.getMakerFeePct() != newMakerFee) {
             throw new IllegalArgumentException("Cannot clone offer with different maker fee, source maker fee: " + sourceOfferPayload.getMakerFeePct() + ", new maker fee: " + newMakerFee);
         }
@@ -349,7 +349,7 @@ public class CreateOfferService {
                 sourceOfferPayload.getAmount(),
                 sourceOfferPayload.getMinAmount(),
                 sourceOfferPayload.getMakerFeePct(),
-                HavenoUtils.getTakerFeePct(currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit()),
+                HavenoUtils.getTakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit()),
                 sourceOfferPayload.getPenaltyFeePct(),
                 sourceOfferPayload.getBuyerSecurityDepositPct(),
                 sourceOfferPayload.getSellerSecurityDepositPct(),

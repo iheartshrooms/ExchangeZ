@@ -17,6 +17,11 @@
 
 package haveno.core.payment;
 
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
+import haveno.core.btcz.BtczTradeRules.PaymentGroup;
+import haveno.core.locale.CryptoCurrency;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.CorePaymentAccountsService;
@@ -49,6 +54,7 @@ import haveno.core.util.validation.RegexValidator;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,6 +105,39 @@ public class PaymentAccountsTest {
         assertTrue(PaymentAccountUtil.getPossiblePaymentAccounts(offer, accounts, witnesses).isEmpty());
         when(offer.requiresSignedTaker()).thenReturn(false);
         assertEquals(List.of(unsigned), PaymentAccountUtil.getPossiblePaymentAccounts(offer, accounts, witnesses));
+    }
+
+    @Test
+    public void testAtomicSwapAccountsCarryTheDepositCoinAndSwapRules() {
+        AtomicSwapAccount account = new AtomicSwapAccount();
+        account.init();
+        account.setSingleTradeCurrency(new CryptoCurrency("BTC", "Bitcoin"));
+        assertEquals("BTCZ", account.getDepositCoin());
+        account.setDepositCoin("BTC");
+        PaymentAccountPayload restored = new CoreProtoResolver().fromProto((protobuf.PaymentAccountPayload) account.getPaymentAccountPayload().toProtoMessage());
+        assertEquals(account.getPaymentAccountPayload(), restored);
+        assertEquals("BTC", ((AtomicSwapAccountPayload) restored).getDepositCoin());
+        assertEquals(List.of("BTC", "LTC"), PaymentMethod.ATOMIC_SWAP.getSupportedAssetCodes());
+        assertTrue(PaymentMethod.ATOMIC_SWAP.isAtomicSwap());
+        assertFalse(PaymentMethod.ATOMIC_SWAP.isBlockchain());
+
+        // fee document: maker 0.1%, taker 0.25%, deposits 15% each, at most $2,000, no offers without a buyer deposit
+        PaymentGroup group = BtczTradeRules.getPaymentGroup(PaymentMethod.ATOMIC_SWAP_ID);
+        assertEquals(PaymentGroup.SWAP, group);
+        assertEquals(0.001, BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0.0025, BtczOfferService.getTakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0.005, BtczOfferService.getTakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", false));
+        assertEquals(0.15, BtczOfferService.getBuyerSecurityDepositPct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0.15, BtczOfferService.getSellerSecurityDepositPct(PaymentMethod.ATOMIC_SWAP_ID, "BTC"));
+        assertEquals(new BigDecimal("2000"), BtczTradeRules.getMaxTradeUsd(group, false));
+        assertThrows(IllegalArgumentException.class, () -> BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", true));
+        assertThrows(IllegalArgumentException.class, () -> BtczTradeRules.getMaxTradeUsd(group, true));
+        assertEquals(0.006, BtczOfferService.getMakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", true));
+
+        // a deposit is in BTCZ or the swap's other coin
+        BtczOfferService.checkSwapDepositCoin("BTCZ", "BTC");
+        BtczOfferService.checkSwapDepositCoin("LTC", "LTC");
+        assertThrows(IllegalArgumentException.class, () -> BtczOfferService.checkSwapDepositCoin("LTC", "BTC"));
     }
 
     @Test

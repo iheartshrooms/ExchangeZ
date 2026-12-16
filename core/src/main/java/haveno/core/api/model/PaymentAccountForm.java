@@ -138,6 +138,7 @@ public final class PaymentAccountForm implements PersistablePayload {
         YOOMONEY,
         UKRAINE_CARD,
         KASPI,
+        ATOMIC_SWAP,
         CUSTOM;
 
         public static PaymentAccountForm.FormId fromProto(protobuf.PaymentAccountForm.FormId formId) {

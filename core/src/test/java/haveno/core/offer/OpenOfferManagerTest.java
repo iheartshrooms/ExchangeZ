@@ -149,7 +149,7 @@ public class OpenOfferManagerTest {
     public void testEditedOfferTakesExtraDataFromEditedPayload() {
         PubKeyRing keys = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
         protobuf.OfferPayload proto = make(btcUsdOffer.but(with(pubKeyRing, keys))).getOfferPayload().toProtoMessage().getOfferPayload().toBuilder()
-                .setMakerFeePct(HavenoUtils.getMakerFeePct("USD", false)).build();
+                .setMakerFeePct(HavenoUtils.getMakerFeePct(PaymentMethod.SEPA_ID, "USD", false)).build();
         OfferPayload unrestricted = OfferPayload.fromProto(proto);
         OfferPayload restricted = OfferPayload.fromProto(proto.toBuilder()
                 .putExtraData(OfferPayload.REQUIRE_SIGNED_TAKER, OfferPayload.REQUIRE_SIGNED_TAKER_ENABLED_VALUE).build());
@@ -1942,8 +1942,8 @@ public class OpenOfferManagerTest {
             when(payload.getPrice()).thenReturn(100000L);
             when(payload.getAmount()).thenReturn(1000000000000L);
             when(payload.getCounterCurrencyCode()).thenReturn("USD");
-            when(payload.getMakerFeePct()).thenReturn(HavenoUtils.getMakerFeePct("USD", false));
-            when(payload.getTakerFeePct()).thenReturn(HavenoUtils.getTakerFeePct("USD", false));
+            when(payload.getMakerFeePct()).thenReturn(HavenoUtils.getMakerFeePct(PaymentMethod.SEPA_ID, "USD", false));
+            when(payload.getTakerFeePct()).thenReturn(HavenoUtils.getTakerFeePct(PaymentMethod.SEPA_ID, "USD", false));
             when(payload.getPenaltyFeePct()).thenReturn(HavenoUtils.PENALTY_FEE_PCT);
             when(payload.getBuyerSecurityDepositPct()).thenReturn(Restrictions.getMinSecurityDepositPct());
             when(payload.getSellerSecurityDepositPct()).thenReturn(Restrictions.getMinSecurityDepositPct());

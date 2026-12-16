@@ -76,6 +76,8 @@ public class PaymentAccountFactory {
                 return new F2FAccount();
             case PaymentMethod.PAY_BY_MAIL_ID:
                 return new PayByMailAccount();
+            case PaymentMethod.ATOMIC_SWAP_ID:
+                return new AtomicSwapAccount();
             case PaymentMethod.CASH_AT_ATM_ID:
                 return new CashAtAtmAccount();
             case PaymentMethod.PROMPT_PAY_ID:

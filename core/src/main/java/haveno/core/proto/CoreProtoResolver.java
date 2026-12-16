@@ -31,6 +31,7 @@ import haveno.core.payment.payload.BizumAccountPayload;
 import haveno.core.payment.payload.BlikAccountPayload;
 import haveno.core.payment.payload.CapitualAccountPayload;
 import haveno.core.payment.payload.CashAppAccountPayload;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.CashAtAtmAccountPayload;
 import haveno.core.payment.payload.PayByMailAccountPayload;
 import haveno.core.payment.payload.CashDepositAccountPayload;
@@ -253,6 +254,8 @@ public class CoreProtoResolver implements ProtoResolver {
                     return USPostalMoneyOrderAccountPayload.fromProto(proto);
                 case PAY_BY_MAIL_ACCOUNT_PAYLOAD:
                     return PayByMailAccountPayload.fromProto(proto);
+                case ATOMIC_SWAP_ACCOUNT_PAYLOAD:
+                    return AtomicSwapAccountPayload.fromProto(proto);
                 case CASH_AT_ATM_ACCOUNT_PAYLOAD:
                     return CashAtAtmAccountPayload.fromProto(proto);
                 case PROMPT_PAY_ACCOUNT_PAYLOAD:

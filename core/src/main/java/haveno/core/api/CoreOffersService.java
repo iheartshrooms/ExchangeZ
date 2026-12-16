@@ -411,7 +411,7 @@ public class CoreOffersService {
         final OfferPayload offerPayload = openOffer.getOffer().getOfferPayload();
 
         // maker fee cannot change
-        double newMakerFee = HavenoUtils.getMakerFeePct(newOfferPayload.getCurrencyCode(), newOfferPayload.isBuyerAsTakerWithoutDeposit());
+        double newMakerFee = HavenoUtils.getMakerFeePct(newOfferPayload.getPaymentMethodId(), newOfferPayload.getCurrencyCode(), newOfferPayload.isBuyerAsTakerWithoutDeposit());
         if (openOffer.getOffer().getOfferPayload().getMakerFeePct() != newMakerFee) {
             throw new IllegalArgumentException("Cannot edit offer with different maker fee, original maker fee: " + openOffer.getOffer().getOfferPayload().getMakerFeePct() + ", new maker fee: " + newMakerFee);
         }
@@ -427,7 +427,7 @@ public class CoreOffersService {
                 offerPayload.getAmount(),
                 offerPayload.getMinAmount(),
                 offerPayload.getMakerFeePct(),
-                HavenoUtils.getTakerFeePct(newOfferPayload.getCurrencyCode(), newOfferPayload.isBuyerAsTakerWithoutDeposit()),
+                HavenoUtils.getTakerFeePct(newOfferPayload.getPaymentMethodId(), newOfferPayload.getCurrencyCode(), newOfferPayload.isBuyerAsTakerWithoutDeposit()),
                 offerPayload.getPenaltyFeePct(),
                 offerPayload.getBuyerSecurityDepositPct(),
                 offerPayload.getSellerSecurityDepositPct(),
