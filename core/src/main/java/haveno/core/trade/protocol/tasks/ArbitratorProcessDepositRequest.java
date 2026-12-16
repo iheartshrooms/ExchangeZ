@@ -26,6 +26,8 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczDepositTx;
 import haveno.core.offer.Offer;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.core.swap.SwapDepositTx;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.DepositRequest;
@@ -235,6 +237,10 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
 
     // the deposit must spend exactly the outputs the trader reserved and pay exactly their escrow and trade fee
     private void verifyBtczDeposit(DepositRequest request, TradePeer sender, boolean isFromBuyer, boolean isFromMaker, String escrowAddress) {
+        if (SwapTradeService.isSwap(trade)) {
+            verifySwapDeposit(request, sender, isFromBuyer, isFromMaker, escrowAddress);
+            return;
+        }
         BtczDepositTx deposit;
         try {
             Arbitrator self = processModel.getUser().getRegisteredArbitrator();
@@ -249,16 +255,47 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
         sender.setDepositTxKey(null);
     }
 
+    // a swap trader's deposit is its security deposit and fee, on the chain of the coin it reserved in
+    private void verifySwapDeposit(DepositRequest request, TradePeer sender, boolean isFromBuyer, boolean isFromMaker, String btczEscrowAddress) {
+        String coin = SwapTradeService.getDepositCoin(sender);
+        SwapDepositTx deposit;
+        try {
+            Arbitrator self = processModel.getUser().getRegisteredArbitrator();
+            String escrowAddress = btczEscrowAddress;
+            byte[] escrowScriptPubKey = null;
+            if (SwapTradeService.hasSwapCoinDeposit(trade)) {
+                String swapEscrowAddress = processModel.getSwapTradeService().watchDepositEscrow(trade);
+                if (!BtczOfferService.BTCZ.equals(coin)) {
+                    escrowAddress = swapEscrowAddress;
+                    escrowScriptPubKey = SwapTradeService.getDepositEscrow(trade).getScriptPubKey();
+                }
+            }
+            deposit = processModel.getBtczTradeService().verifySwapDeposit(trade.getOffer().getOfferPayload(), trade.getAmount(), trade.getPrice(), isFromBuyer,
+                    isFromMaker, coin, BtczOfferService.toOutpoints(sender.getReserveTxKeyImages()), escrowAddress, escrowScriptPubKey, self, request.getDepositTxHex());
+            if (!deposit.getTxid().equals(sender.getDepositTxHash())) throw new IllegalArgumentException("Deposit tx id " + deposit.getTxid() + " does not match the signed contract's " + sender.getDepositTxHash());
+        } catch (Exception e) {
+            throw new RuntimeException("Error processing " + coin + " deposit tx from " + (isFromMaker ? "maker " : "taker ") + sender.getNodeAddress() + ", offerId=" + trade.getOffer().getId() + ": " + e.getMessage(), e);
+        }
+        log.info("Verified {} deposit {} of the {} of trade {}", coin, deposit.getTxid(), isFromMaker ? "maker" : "taker", trade.getShortId());
+        sender.setDepositTxFee(BigInteger.valueOf(deposit.getFee()));
+        sender.setDepositTxHex(request.getDepositTxHex());
+        sender.setDepositTxKey(null);
+    }
+
     private void broadcastBtczDeposits() {
         if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out before relaying deposit txs for " + trade.getClass().getSimpleName() + " " + trade.getShortId());
         trade.addInitProgressStep();
-        List<String> hexes = new ArrayList<>();
-        hexes.add(processModel.getMaker().getDepositTxHex());
-        if (!trade.hasBuyerAsTakerWithoutDeposit()) hexes.add(processModel.getTaker().getDepositTxHex());
+        List<TradePeer> depositors = new ArrayList<>();
+        depositors.add(processModel.getMaker());
+        if (!trade.hasBuyerAsTakerWithoutDeposit()) depositors.add(processModel.getTaker());
         processModel.setDepositTxsRelayUncertain(true);
-        for (int i = 0; i < hexes.size(); i++) {
+        for (int i = 0; i < depositors.size(); i++) {
             try {
-                processModel.getBtczTradeService().rebroadcastDeposit(hexes.get(i));
+
+                // a swap trader's deposit goes on the chain of its deposit coin
+                String coin = SwapTradeService.isSwap(trade) ? SwapTradeService.getDepositCoin(depositors.get(i)) : BtczOfferService.BTCZ;
+                if (BtczOfferService.BTCZ.equals(coin)) processModel.getBtczTradeService().rebroadcastDeposit(depositors.get(i).getDepositTxHex());
+                else processModel.getBtczTradeService().getReadySwapNode(coin).broadcast(depositors.get(i).getDepositTxHex());
             } catch (Exception e) {
 
                 // nothing reached the network if the first deposit failed

@@ -26,4 +26,5 @@ import lombok.Value;
 public class SwapDepositTx {
     String txid;
     String hex;
+    long fee; // network fee, in the coin's smallest units
 }

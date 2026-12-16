@@ -22,6 +22,7 @@ import java.math.BigInteger;
 
 import haveno.common.taskrunner.TaskRunner;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.DepositResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -58,7 +59,10 @@ public class ProcessDepositResponse extends TradeTask {
           // publish deposit transaction for redundancy
           try {
             if (BtczOfferService.isBitcoinZ()) {
-              if (trade.getSelf().getDepositTxHex() != null) processModel.getBtczTradeService().rebroadcastDeposit(trade.getSelf().getDepositTxHex());
+              String hex = trade.getSelf().getDepositTxHex();
+              String coin = SwapTradeService.isSwap(trade) ? SwapTradeService.getDepositCoin(trade.getSelf()) : BtczOfferService.BTCZ;
+              if (hex != null && BtczOfferService.BTCZ.equals(coin)) processModel.getBtczTradeService().rebroadcastDeposit(hex);
+              else if (hex != null) processModel.getBtczTradeService().getReadySwapNode(coin).broadcast(hex);
             } else {
               model.getXmrWalletService().getMonerod().submitTxHex(trade.getSelf().getDepositTxHex());
             }

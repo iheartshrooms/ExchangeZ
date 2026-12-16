@@ -35,6 +35,8 @@ import haveno.core.offer.OfferPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.swap.SwapAmounts;
+import haveno.core.swap.SwapDepositTx;
+import haveno.core.swap.SwapNodeService;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -319,6 +321,83 @@ public class BtczTradeService {
         BigInteger escrowAmount = getEscrowAmount(offer, tradeAmount, isBuyer);
         Map<String, BigInteger> feeOutputs = getTradeFeeOutputs(getTradeFee(offer, tradeAmount, isMaker), arbitrator);
         return walletService.verifyDepositTransaction(depositTxHex, reservedInputs, escrowAddress, escrowAmount, feeOutputs, MIN_DEPOSIT_INPUT_CONFIRMATIONS);
+    }
+
+    // ------------------------------- swap deposits -------------------------------
+
+    /**
+     * What a swap trader puts in the escrow on its deposit coin's chain: its security deposit, in
+     * that coin at the trade price. The coins the swap trades go into a swap lock instead (6d-4).
+     */
+    public static BigInteger getSwapEscrowAmount(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer, String coin) {
+        BigInteger securityDeposit = BtczOfferService.getSecurityDeposit(offer, tradeAmount, isBuyer);
+        return BtczOfferService.BTCZ.equals(coin) ? securityDeposit : SwapAmounts.toCoin(securityDeposit, tradePrice);
+    }
+
+    /**
+     * Where a swap trader's trade fee goes, in its deposit coin at the trade price: 85% to the
+     * arbitrator's address in that coin and 15% to the float fund's, as for BitcoinZ. Empty if
+     * the trader pays no fee.
+     */
+    public Map<String, BigInteger> getSwapTradeFeeOutputs(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isMaker,
+                                                          Arbitrator arbitrator, String coin) {
+        BigInteger tradeFee = getTradeFee(offer, tradeAmount, isMaker);
+        if (tradeFee.signum() == 0) return Map.of();
+        if (BtczOfferService.BTCZ.equals(coin)) return getTradeFeeOutputs(tradeFee, arbitrator);
+        String arbitratorAddress = BtczOfferService.getArbitratorPayoutAddress(arbitrator, coin);
+        if (arbitratorAddress == null) throw new IllegalArgumentException("Arbitrator " + arbitrator.getNodeAddress() + " has no " + coin + " address");
+        return offerService.getTradeFeeOutputs(SwapAmounts.toCoinPayment(tradeFee, tradePrice), arbitratorAddress, coin);
+    }
+
+    /**
+     * Builds and signs a swap trader's deposit on its deposit coin's chain, spending exactly the
+     * coins it reserved, without broadcasting it: on BitcoinZ into the trade's BitcoinZ escrow,
+     * else into the escrow on the swap coin (SwapTradeService.getDepositEscrow()).
+     */
+    public SwapDepositTx createSwapDeposit(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer, boolean isMaker,
+                                           String coin, List<BtczOutpoint> reservedInputs, String escrowAddress, Arbitrator arbitrator) {
+        BigInteger escrowAmount = getSwapEscrowAmount(offer, tradeAmount, tradePrice, isBuyer, coin);
+        Map<String, BigInteger> feeOutputs = getSwapTradeFeeOutputs(offer, tradeAmount, tradePrice, isMaker, arbitrator, coin);
+        if (BtczOfferService.BTCZ.equals(coin)) {
+            BtczDepositTx deposit = walletService.createDepositTransaction(reservedInputs, escrowAddress, escrowAmount, feeOutputs, walletService.getNewAddress());
+            return new SwapDepositTx(deposit.getTxid(), deposit.getHex(), deposit.getFee().longValueExact());
+        }
+        return offerService.getReadySwapNode(coin).createDepositTransaction(reservedInputs, escrowAddress, escrowAmount.longValueExact(), toLongs(feeOutputs));
+    }
+
+    /**
+     * Checks a swap trader's deposit, as the arbitrator does before broadcasting it: it spends
+     * exactly the coins the trader reserved and pays exactly its escrow amount and trade fee, on
+     * its deposit coin's chain.
+     *
+     * @param escrowScriptPubKey the escrow's output script, for a deposit in a swap coin
+     * @throws IllegalArgumentException describing the first problem found
+     */
+    public SwapDepositTx verifySwapDeposit(OfferPayload offer, BigInteger tradeAmount, @Nullable Price tradePrice, boolean isBuyer, boolean isMaker,
+                                           String coin, Collection<BtczOutpoint> reservedInputs, String escrowAddress, @Nullable byte[] escrowScriptPubKey,
+                                           Arbitrator arbitrator, String depositTxHex) {
+        BigInteger escrowAmount = getSwapEscrowAmount(offer, tradeAmount, tradePrice, isBuyer, coin);
+        Map<String, BigInteger> feeOutputs = getSwapTradeFeeOutputs(offer, tradeAmount, tradePrice, isMaker, arbitrator, coin);
+        if (BtczOfferService.BTCZ.equals(coin)) {
+            BtczDepositTx deposit = walletService.verifyDepositTransaction(depositTxHex, reservedInputs, escrowAddress, escrowAmount, feeOutputs, MIN_DEPOSIT_INPUT_CONFIRMATIONS);
+            return new SwapDepositTx(deposit.getTxid(), deposit.getHex(), deposit.getFee().longValueExact());
+        }
+        if (escrowScriptPubKey == null) throw new IllegalArgumentException("No escrow script for a " + coin + " deposit");
+        return offerService.getReadySwapNode(coin).verifyDepositTransaction(depositTxHex, reservedInputs, escrowScriptPubKey, escrowAmount.longValueExact(),
+                toLongs(feeOutputs), MIN_DEPOSIT_INPUT_CONFIRMATIONS);
+    }
+
+    /**
+     * The node of a swap coin, which must be ready.
+     */
+    public SwapNodeService getReadySwapNode(String coin) {
+        return offerService.getReadySwapNode(coin);
+    }
+
+    private static Map<String, Long> toLongs(Map<String, BigInteger> amounts) {
+        Map<String, Long> longs = new LinkedHashMap<>();
+        amounts.forEach((address, amount) -> longs.put(address, amount.longValueExact()));
+        return longs;
     }
 
     /**
