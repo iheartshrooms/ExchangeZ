@@ -493,6 +493,24 @@ public class BtczWalletService {
     }
 
     /**
+     * Starts watching an address this wallet has no key for, such as a swap lock, from now on
+     * (earlier payments to it are not looked for), so listUnspent() and the wallet's transactions include it.
+     */
+    public void watchAddress(String address) {
+        rpc.call("importaddress", address, "", false);
+    }
+
+    /**
+     * An unspent transaction output from the node's chain state, counting spends in the mempool,
+     * or null if it is spent or does not exist.
+     */
+    @Nullable
+    public JsonObject getTxOut(String txid, int vout) {
+        JsonElement txOut = rpc.call("gettxout", txid, vout, true);
+        return txOut == null || txOut.isJsonNull() ? null : txOut.getAsJsonObject();
+    }
+
+    /**
      * Builds an unsigned transaction.
      *
      * Any amount not sent to an output is paid as the fee, so callers must check the totals.

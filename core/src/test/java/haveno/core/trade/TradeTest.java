@@ -17,6 +17,7 @@
 
 package haveno.core.trade;
 
+import com.google.gson.JsonObject;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
@@ -76,6 +77,11 @@ import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.swap.SwapAmounts;
 import haveno.core.swap.SwapPeerData;
+import haveno.core.monetary.Volume;
+import haveno.core.swap.script.SwapSecret;
+import haveno.core.swap.script.SwapScript;
+import haveno.core.swap.script.SwapChain;
+import haveno.core.swap.SwapLock;
 import haveno.core.swap.SwapSecrets;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.swap.script.SwapEscrow;
@@ -104,6 +110,7 @@ import org.mockito.MockedStatic;
 
 import javax.crypto.SecretKey;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -121,6 +128,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static haveno.core.trade.Trade.BTCZ_DEPOSIT_CONFIRMATIONS;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -1436,6 +1444,96 @@ public class TradeTest {
         assertEquals(BigInteger.valueOf(20_250), BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTC")); // 750 coins at 0.00000027
         assertEquals(SwapAmounts.toCoin(deposit, price), BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTC"));
         assertTrue(BtczTradeService.getSwapEscrowAmount(offer, tradeAmount, price, false, "BTCZ").compareTo(BtczTradeService.getEscrowAmount(offer, tradeAmount, false)) < 0);
+    }
+
+    @Test
+    public void testSwapLocksAreMadeAndCheckedForEachRole() {
+        // a BTC swap of 400,000 BTCZ for 10,800 satoshis between a buyer and a seller who shared their swap data
+        Trade trade = mock(Trade.class);
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        when(trade.getOffer()).thenReturn(offer);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(offer.getCounterCurrencyCode()).thenReturn("BTC");
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(trade.getAmount()).thenReturn(BigInteger.valueOf(40_000_000_000_000L));
+        when(trade.getVolume()).thenReturn(Volume.parse("0.000108", "BTC"));
+        ECKey buyerKey = new ECKey();
+        ECKey sellerKey = new ECKey();
+        byte[] secret = SwapSecret.create();
+        TradePeer buyer = new TradePeer();
+        TradePeer seller = new TradePeer();
+        TradePeer arbitrator = new TradePeer();
+        buyer.setSwapPeerData(new SwapPeerData(Utils.HEX.encode(buyerKey.getPubKey()), Utils.HEX.encode(new ECKey().getPubKey()),
+                Utils.HEX.encode(SwapSecret.hash(secret)), "BTC"));
+        seller.setSwapPeerData(new SwapPeerData(Utils.HEX.encode(sellerKey.getPubKey()), Utils.HEX.encode(new ECKey().getPubKey()), null, "BTCZ"));
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+        when(trade.getArbitrator()).thenReturn(arbitrator);
+
+        // the deadlines: 12 hours of Bitcoin (or Litecoin) blocks for the buyer, 6 hours of BitcoinZ blocks for the seller
+        assertEquals(72, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.BTC.getBlockSeconds()));
+        assertEquals(288, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.LTC.getBlockSeconds()));
+        assertEquals(144, SwapTradeService.toBlocks(SwapTradeService.SELLER_LOCK_TIME, SwapTradeService.BTCZ_BLOCK_SECONDS));
+
+        // the buyer's lock pays the seller with the secret and refunds the buyer; the seller's lock the other way round
+        SwapScript buyerLock = SwapTradeService.getBuyerLockScript(trade, 176);
+        SwapScript sellerLock = SwapTradeService.getSellerLockScript(trade, 351);
+        assertArrayEquals(sellerKey.getPubKey(), buyerLock.getClaimPubKey());
+        assertArrayEquals(buyerKey.getPubKey(), buyerLock.getRefundPubKey());
+        assertArrayEquals(buyerKey.getPubKey(), sellerLock.getClaimPubKey());
+        assertArrayEquals(sellerKey.getPubKey(), sellerLock.getRefundPubKey());
+        assertArrayEquals(SwapSecret.hash(secret), buyerLock.getSecretHash());
+        assertArrayEquals(buyerLock.getSecretHash(), sellerLock.getSecretHash());
+
+        // a trader's lock is kept if it fits its role, and cannot change
+        SwapTradeService service = new SwapTradeService(new SwapNodes(List.of()), mock(User.class));
+        String txid = "aa".repeat(32);
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, buyer, new SwapLock("BTCZ", txid, 1, 10_800, 176)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, buyer, new SwapLock("BTC", txid, 1, 10_799, 176)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, buyer, new SwapLock("BTC", null, 1, 10_800, 176)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, seller, new SwapLock("BTC", txid, 1, 40_000_000_000_000L, 351)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, seller, new SwapLock("BTCZ", txid, 1, 39_999_999_999_999L, 351)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, arbitrator, new SwapLock("BTCZ", txid, 1, 40_000_000_000_000L, 351)));
+        SwapLock lock = new SwapLock("BTC", txid, 1, 10_800, 176);
+        service.applyPeerLock(trade, buyer, lock);
+        assertEquals(lock, buyer.getSwapLock());
+        service.applyPeerLock(trade, buyer, lock);
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerLock(trade, buyer, new SwapLock("BTC", txid, 1, 10_800, 177)));
+
+        // the lock is saved with the trader, pending until sent
+        TradePeer restored = TradePeer.fromProto((protobuf.TradePeer) withLock(SwapLock.pending("BTC", 10_800, 176)).toProtoMessage(), new CoreProtoResolver());
+        assertFalse(restored.getSwapLock().isSent());
+        assertEquals(lock, TradePeer.fromProto((protobuf.TradePeer) withLock(lock).toProtoMessage(), new CoreProtoResolver()).getSwapLock());
+
+        // the seller locks BTCZ only once the buyer's lock is on the chain, as agreed, with 2 confirmations
+        SwapNodeService node = mock(SwapNodeService.class);
+        assertNotNull(SwapTradeService.checkBuyerLock(trade, node, lock)); // not on the chain
+        when(node.getTxOut(txid, 1)).thenReturn(txOut(buyerLock.getScriptPubKey(SwapChain.BTC), "0.000108", 1));
+        assertTrue(SwapTradeService.checkBuyerLock(trade, node, lock).contains("1 of 2 confirmations"));
+        when(node.getTxOut(txid, 1)).thenReturn(txOut(buyerLock.getScriptPubKey(SwapChain.BTC), "0.000108", 2));
+        assertNull(SwapTradeService.checkBuyerLock(trade, node, lock));
+        when(node.getTxOut(txid, 1)).thenReturn(txOut(buyerLock.getScriptPubKey(SwapChain.BTC), "0.00010799", 6));
+        assertTrue(SwapTradeService.checkBuyerLock(trade, node, lock).contains("less than"));
+        byte[] otherLock = SwapTradeService.getBuyerLockScript(trade, 177).getScriptPubKey(SwapChain.BTC);
+        when(node.getTxOut(txid, 1)).thenReturn(txOut(otherLock, "0.000108", 6));
+        assertTrue(SwapTradeService.checkBuyerLock(trade, node, lock).contains("does not pay"));
+    }
+
+    private static TradePeer withLock(SwapLock lock) {
+        TradePeer peer = new TradePeer();
+        peer.setSwapLock(lock);
+        return peer;
+    }
+
+    private static JsonObject txOut(byte[] scriptPubKey, String value, long confirmations) {
+        JsonObject txOut = new JsonObject();
+        txOut.addProperty("value", new BigDecimal(value));
+        txOut.addProperty("confirmations", confirmations);
+        JsonObject script = new JsonObject();
+        script.addProperty("hex", Utils.HEX.encode(scriptPubKey));
+        txOut.add("scriptPubKey", script);
+        return txOut;
     }
 
     private static Trade newTrade(boolean maker) {

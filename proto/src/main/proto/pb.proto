@@ -68,6 +68,8 @@ message NetworkEnvelope {
         FileTransferPart file_transfer_part = 39 [deprecated = true]; // handling removed; kept to reserve the wire format
 
         CancelTradeMessage cancel_trade_message = 40;
+
+        SwapLockMessage swap_lock_message = 41; // ExchangeZ atomic swaps
     }
 }
 
@@ -279,6 +281,22 @@ message SwapPeerData {
 }
 
 // ExchangeZ atomic swaps: this party's own keys and the buyer's secret, never sent
+// ExchangeZ atomic swaps: a trader's swap lock, the coins it traded locked until the other trader claims them with the secret or it refunds at refund_height
+message SwapLock {
+    string coin = 1; // BTCZ, BTC or LTC
+    string txid = 2; // empty while the lock is being sent
+    int32 vout = 3;
+    int64 amount = 4; // in the coin's smallest units
+    int64 refund_height = 5;
+}
+
+message SwapLockMessage {
+    string trade_id = 1;
+    NodeAddress sender_node_address = 2;
+    string uid = 3;
+    SwapLock swap_lock = 4;
+}
+
 message SwapSecrets {
     string swap_priv_key = 1;
     string escrow_priv_key = 2;
@@ -1891,6 +1909,8 @@ message TradePeer {
     CancelTradeMessage cancel_trade_message = 51;
     SwapPeerData swap_peer_data = 52;
     string reserve_coin = 53; // ExchangeZ: the coin of the trader's reserve tx and security deposit, empty for BTCZ
+    SwapLock swap_lock = 54; // ExchangeZ atomic swaps: this trader's swap lock
+    bool swap_lock_message_acked = 55; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////
