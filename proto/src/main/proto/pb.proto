@@ -1932,6 +1932,8 @@ message TradePeer {
     bool swap_lock_message_acked = 55; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message
     string swap_claim_tx_id = 56; // ExchangeZ atomic swaps: this trader's claim of the other trader's lock
     string swap_claim_tx_hex = 57;
+    string swap_refund_tx_id = 58; // ExchangeZ atomic swaps: this trader's refund of its own lock
+    string swap_refund_tx_hex = 59;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////

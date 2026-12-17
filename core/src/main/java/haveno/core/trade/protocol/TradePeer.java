@@ -196,7 +196,11 @@ public final class TradePeer implements PersistablePayload {
     @Nullable
     private String swapClaimTxId; // ExchangeZ atomic swaps: this trader's claim of the other trader's lock, saved before it is broadcast
     @Nullable
-    private String swapClaimTxHex; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
+    private String swapClaimTxHex;
+    @Nullable
+    private String swapRefundTxId; // ExchangeZ atomic swaps: this trader's refund of its own lock, saved before it is broadcast
+    @Nullable
+    private String swapRefundTxHex; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
 
     public TradePeer() {
     }
@@ -433,6 +437,8 @@ public final class TradePeer implements PersistablePayload {
         builder.setSwapLockMessageAcked(swapLockMessageAcked);
         Optional.ofNullable(swapClaimTxId).ifPresent(e -> builder.setSwapClaimTxId(swapClaimTxId));
         Optional.ofNullable(swapClaimTxHex).ifPresent(e -> builder.setSwapClaimTxHex(swapClaimTxHex));
+        Optional.ofNullable(swapRefundTxId).ifPresent(e -> builder.setSwapRefundTxId(swapRefundTxId));
+        Optional.ofNullable(swapRefundTxHex).ifPresent(e -> builder.setSwapRefundTxHex(swapRefundTxHex));
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -513,6 +519,8 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setSwapLockMessageAcked(proto.getSwapLockMessageAcked());
             tradePeer.setSwapClaimTxId(ProtoUtil.stringOrNullFromProto(proto.getSwapClaimTxId()));
             tradePeer.setSwapClaimTxHex(ProtoUtil.stringOrNullFromProto(proto.getSwapClaimTxHex()));
+            tradePeer.setSwapRefundTxId(ProtoUtil.stringOrNullFromProto(proto.getSwapRefundTxId()));
+            tradePeer.setSwapRefundTxHex(ProtoUtil.stringOrNullFromProto(proto.getSwapRefundTxHex()));
 
             return tradePeer;
         }

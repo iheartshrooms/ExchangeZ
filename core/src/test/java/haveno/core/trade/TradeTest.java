@@ -1540,6 +1540,13 @@ public class TradeTest {
         TradePeer restoredClaimer = TradePeer.fromProto((protobuf.TradePeer) claimer.toProtoMessage(), new CoreProtoResolver());
         assertEquals(claimer.getSwapClaimTxId(), restoredClaimer.getSwapClaimTxId());
         assertEquals(claimer.getSwapClaimTxHex(), restoredClaimer.getSwapClaimTxHex());
+
+        // so is a refund
+        claimer.setSwapRefundTxId("dd".repeat(32));
+        claimer.setSwapRefundTxHex("02000000");
+        TradePeer restoredRefunder = TradePeer.fromProto((protobuf.TradePeer) claimer.toProtoMessage(), new CoreProtoResolver());
+        assertEquals(claimer.getSwapRefundTxId(), restoredRefunder.getSwapRefundTxId());
+        assertEquals(claimer.getSwapRefundTxHex(), restoredRefunder.getSwapRefundTxHex());
     }
 
     @Test
