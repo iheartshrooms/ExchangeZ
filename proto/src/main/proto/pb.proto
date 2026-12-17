@@ -70,6 +70,7 @@ message NetworkEnvelope {
         CancelTradeMessage cancel_trade_message = 40;
 
         SwapLockMessage swap_lock_message = 41; // ExchangeZ atomic swaps
+        SwapPayoutMessage swap_payout_message = 42; // ExchangeZ atomic swaps
     }
 }
 
@@ -295,6 +296,20 @@ message SwapLockMessage {
     NodeAddress sender_node_address = 2;
     string uid = 3;
     SwapLock swap_lock = 4;
+}
+
+// ExchangeZ atomic swaps: the deposits paid back, signed by the seller, for the buyer to complete
+message SwapPayoutOffer {
+    string btcz_payout_tx_hex = 1; // the BitcoinZ escrow's payout signed by the seller, if any deposit is in BTCZ
+    int64 swap_coin_payout_fee = 2; // the network fee of the swap coin escrow's payout, if any deposit is in the swap coin
+    repeated bytes swap_coin_payout_signatures = 3; // the seller's signatures of that payout, one per escrow output it spends
+}
+
+message SwapPayoutMessage {
+    string trade_id = 1;
+    NodeAddress sender_node_address = 2;
+    string uid = 3;
+    SwapPayoutOffer payout_offer = 4;
 }
 
 message SwapSecrets {
@@ -1852,6 +1867,10 @@ message ProcessModel {
     bool error_on_payment_received_msg = 22 [deprecated = true]; // used during debugging across clients (can be repurposed)
     repeated string processed_cancel_message_uids = 23;
     SwapSecrets swap_secrets = 24;
+    SwapPayoutOffer swap_payout_offer = 25; // ExchangeZ atomic swaps: the payouts the seller signed, as sent or received
+    bool swap_payout_message_acked = 26; // ExchangeZ atomic swaps: whether the buyer acknowledged the seller's payouts
+    repeated string swap_payout_tx_ids = 27; // ExchangeZ atomic swaps: the deposits' payouts, BitcoinZ's first, once published or found
+    repeated string swap_payout_tx_hexes = 28;
 }
 
 message TradePeer {

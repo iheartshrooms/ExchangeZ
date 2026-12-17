@@ -17,6 +17,7 @@
 
 package haveno.core.trade;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
@@ -77,6 +78,9 @@ import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.swap.SwapAmounts;
 import haveno.core.swap.SwapPeerData;
+import haveno.core.btcz.BtczFees;
+import haveno.core.swap.script.SwapEscrowPayout;
+import haveno.core.swap.SwapPayoutOffer;
 import haveno.core.monetary.Volume;
 import haveno.core.swap.script.SwapSecret;
 import haveno.core.swap.script.SwapScript;
@@ -1536,6 +1540,101 @@ public class TradeTest {
         TradePeer restoredClaimer = TradePeer.fromProto((protobuf.TradePeer) claimer.toProtoMessage(), new CoreProtoResolver());
         assertEquals(claimer.getSwapClaimTxId(), restoredClaimer.getSwapClaimTxId());
         assertEquals(claimer.getSwapClaimTxHex(), restoredClaimer.getSwapClaimTxHex());
+    }
+
+    @Test
+    public void testSwapDepositsArePaidBackAsBothSidesBuildThem() {
+        // a BTC swap, both deposits in BTC: the maker buys BTCZ, the taker sells it, 1,000 coins at 0.00000027
+        Trade trade = mock(Trade.class);
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        Contract contract = mock(Contract.class);
+        when(trade.getOffer()).thenReturn(offer);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(offer.getCounterCurrencyCode()).thenReturn("BTC");
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(payload.getBuyerSecurityDepositPct()).thenReturn(0.15);
+        when(payload.getSellerSecurityDepositPct()).thenReturn(0.15);
+        when(trade.getAmount()).thenReturn(BigInteger.TEN.pow(HavenoUtils.getAtomicUnitExponent()).multiply(BigInteger.valueOf(1000)));
+        when(trade.getPrice()).thenReturn(Price.parse("BTC", "0.00000027"));
+        when(trade.getContract()).thenReturn(contract);
+        when(contract.getBuyerPayoutAddressString()).thenReturn("bcrt1qbuyer");
+        when(contract.getSellerPayoutAddressString()).thenReturn("bcrt1qseller");
+        ECKey buyerEscrowKey = new ECKey();
+        ECKey sellerEscrowKey = new ECKey();
+        ECKey arbitratorEscrowKey = new ECKey();
+        String key = Utils.HEX.encode(new ECKey().getPubKey());
+        TradePeer buyer = new TradePeer();
+        TradePeer seller = new TradePeer();
+        TradePeer arbitrator = new TradePeer();
+        buyer.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(buyerEscrowKey.getPubKey()), Utils.HEX.encode(SwapSecret.hash(SwapSecret.create())), "BTC"));
+        seller.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(sellerEscrowKey.getPubKey()), null, "BTC"));
+        arbitrator.setSwapPeerData(new SwapPeerData(null, Utils.HEX.encode(arbitratorEscrowKey.getPubKey()), null, null));
+        buyer.setDepositTxHash("aa".repeat(32));
+        buyer.setDepositTxHex("buyerdeposit");
+        seller.setDepositTxHash("bb".repeat(32));
+        seller.setDepositTxHex("sellerdeposit");
+        when(trade.getMaker()).thenReturn(buyer);
+        when(trade.getTaker()).thenReturn(seller);
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+        when(trade.getArbitrator()).thenReturn(arbitrator);
+
+        // each deposit pays 4,050 satoshis into the escrow
+        byte[] escrowScript = SwapTradeService.getDepositEscrow(trade).getScriptPubKey();
+        SwapNodeService node = mock(SwapNodeService.class);
+        when(node.decodeTransaction("buyerdeposit")).thenReturn(depositTx(escrowScript, 1));
+        when(node.decodeTransaction("sellerdeposit")).thenReturn(depositTx(escrowScript, 0));
+        when(node.getScriptPubKey("bcrt1qbuyer")).thenReturn(new byte[] {0, 20, 1});
+        when(node.getScriptPubKey("bcrt1qseller")).thenReturn(new byte[] {0, 20, 2});
+        assertEquals(List.of(buyer, seller), SwapTradeService.getDepositors(trade, "BTC"));
+        assertEquals(List.of(), SwapTradeService.getDepositors(trade, "BTCZ"));
+
+        // the seller signs the payout; the buyer builds the same one from the trade and the fee, so the seller's signatures fit it
+        SwapTradeService service = new SwapTradeService(new SwapNodes(List.of()), mock(User.class));
+        SwapEscrowPayout sellerPayout = service.getSwapCoinPayout(trade, node, 1_203);
+        assertEquals(1_203, sellerPayout.getFee()); // 8,100 in, each trader its deposit less its share of the fee
+        List<byte[]> sellerSignatures = sellerPayout.sign(sellerEscrowKey);
+        SwapEscrowPayout buyerPayout = service.getSwapCoinPayout(trade, node, 1_203);
+        assertTrue(buyerPayout.verify(sellerEscrowKey.getPubKey(), sellerSignatures));
+        assertFalse(service.getSwapCoinPayout(trade, node, 1_204).verify(sellerEscrowKey.getPubKey(), sellerSignatures));
+        assertNotNull(buyerPayout.complete(Map.of(buyerEscrowKey.getPubKey(), buyerPayout.sign(buyerEscrowKey), sellerEscrowKey.getPubKey(), sellerSignatures)));
+
+        // a payout fee that leaves a deposit too little to send is refused
+        assertThrows(IllegalStateException.class, () -> service.getSwapCoinPayout(trade, node, 7_100));
+
+        // the buyer keeps the seller's payouts only if they fit the deposits' coins
+        ProcessModel processModel = new ProcessModel("offer", "account", null);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        assertThrows(IllegalArgumentException.class, () -> service.applyPayoutOffer(trade, new SwapPayoutOffer("btczpayout", 1_203, sellerSignatures)));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPayoutOffer(trade, new SwapPayoutOffer(null, 1_203, List.of())));
+        SwapPayoutOffer payoutOffer = new SwapPayoutOffer(null, 1_203, sellerSignatures);
+        service.applyPayoutOffer(trade, payoutOffer);
+        assertTrue(payoutOffer.sameAs(processModel.getSwapPayoutOffer()));
+        assertTrue(payoutOffer.sameAs(SwapPayoutOffer.fromProto(payoutOffer.toProtoMessage())));
+
+        // with both deposits in BTCZ, the BitcoinZ escrow pays each its deposit back less half the fee
+        buyer.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(buyerEscrowKey.getPubKey()), Utils.HEX.encode(SwapSecret.hash(SwapSecret.create())), "BTCZ"));
+        seller.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(sellerEscrowKey.getPubKey()), null, "BTCZ"));
+        BigInteger deposit = BtczOfferService.getSecurityDeposit(payload, trade.getAmount(), true);
+        BigInteger halfFee = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
+        assertEquals(Map.of("bcrt1qbuyer", deposit.subtract(halfFee), "bcrt1qseller", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    // a deposit paying 4,050 satoshis to the escrow at the given output
+    private static JsonObject depositTx(byte[] escrowScript, int escrowVout) {
+        JsonArray vout = new JsonArray();
+        for (int i = 0; i <= escrowVout; i++) {
+            JsonObject output = new JsonObject();
+            output.addProperty("value", new BigDecimal(i == escrowVout ? "0.0000405" : "0.001"));
+            JsonObject script = new JsonObject();
+            script.addProperty("hex", i == escrowVout ? Utils.HEX.encode(escrowScript) : "0014abcd");
+            output.add("scriptPubKey", script);
+            vout.add(output);
+        }
+        JsonObject tx = new JsonObject();
+        tx.add("vout", vout);
+        return tx;
     }
 
     private static TradePeer withLock(SwapLock lock) {

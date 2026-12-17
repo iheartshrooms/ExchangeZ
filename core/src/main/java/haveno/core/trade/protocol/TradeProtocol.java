@@ -59,6 +59,7 @@ import haveno.core.trade.messages.DepositRequest;
 import haveno.core.trade.messages.DepositResponse;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
 import haveno.core.trade.messages.SwapLockMessage;
+import haveno.core.trade.messages.SwapPayoutMessage;
 import haveno.core.trade.messages.InitMultisigRequest;
 import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.messages.PaymentReceivedMessage;
@@ -76,6 +77,8 @@ import haveno.core.trade.protocol.tasks.MaybeSendSignContractRequest;
 import haveno.core.trade.protocol.tasks.ProcessDepositResponse;
 import haveno.core.trade.protocol.tasks.ProcessDepositsConfirmedMessage;
 import haveno.core.trade.protocol.tasks.ProcessSwapLockMessage;
+import haveno.core.trade.protocol.tasks.ProcessSwapPayoutMessage;
+import haveno.core.trade.protocol.tasks.SendSwapPayoutMessageToBuyer;
 import haveno.core.trade.protocol.tasks.SendSwapLockMessageToArbitrator;
 import haveno.core.trade.protocol.tasks.SendSwapLockMessageToPeer;
 import haveno.core.trade.protocol.tasks.ProcessInitMultisigRequest;
@@ -181,6 +184,8 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             handle((DepositsConfirmedMessage) message, peerNodeAddress);
         } else if (message instanceof SwapLockMessage) {
             handle((SwapLockMessage) message, peerNodeAddress);
+        } else if (message instanceof SwapPayoutMessage) {
+            handle((SwapPayoutMessage) message, peerNodeAddress);
         } else if (message instanceof PaymentSentMessage) {
             handle((PaymentSentMessage) message, peerNodeAddress);
         } else if (message instanceof PaymentReceivedMessage) {
@@ -662,6 +667,57 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                                     handleTaskRunnerFault(sender, message, errorMessage);
                                 })))
                         .executeTasks();
+                awaitTradeLatch();
+            }
+        }, trade.getId());
+    }
+
+    // ExchangeZ atomic swaps: the deposits' payouts the seller signed, received by the buyer
+    protected void handle(SwapPayoutMessage message, NodeAddress sender) {
+        log.info(LOG_HIGHLIGHT + "handle(SwapPayoutMessage) for " + trade.getClass().getSimpleName() + " " + trade.getShortId() + " from " + sender);
+        if (!trade.isInitialized() || trade.isShutDown()) return;
+        ThreadUtils.execute(() -> {
+            synchronized (trade.getLock()) {
+                if (!trade.isInitialized() || trade.isShutDown()) return;
+                latchTrade();
+                this.errorMessageHandler = null;
+                expect(new Condition(trade)
+                        .with(message)
+                        .from(sender))
+                        .setup(tasks(ProcessSwapPayoutMessage.class)
+                        .using(new TradeTaskRunner(trade,
+                                () -> {
+                                    handleTaskRunnerSuccess(sender, message);
+                                },
+                                errorMessage -> {
+                                    handleTaskRunnerFault(sender, message, errorMessage);
+                                })))
+                        .executeTasks();
+                awaitTradeLatch();
+            }
+        }, trade.getId());
+    }
+
+    /**
+     * ExchangeZ atomic swaps: the seller sends the buyer the deposits' payouts it signed, until acknowledged.
+     */
+    public void sendSwapPayoutMessage() {
+        if (!trade.isInitialized() || trade.isShutDownStarted()) return;
+        ThreadUtils.execute(() -> {
+            if (!trade.isInitialized() || trade.isShutDownStarted()) return;
+            synchronized (trade.getLock()) {
+                if (!trade.isInitialized() || trade.isShutDownStarted()) return;
+                latchTrade();
+                expect(new Condition(trade))
+                        .setup(tasks(SendSwapPayoutMessageToBuyer.class)
+                        .using(new TradeTaskRunner(trade,
+                                () -> {
+                                    handleTaskRunnerSuccess(null, null, "sendSwapPayoutMessage");
+                                },
+                                (errorMessage) -> {
+                                    handleTaskRunnerFault(null, null, "sendSwapPayoutMessage", errorMessage, null);
+                                })))
+                        .executeTasks(true);
                 awaitTradeLatch();
             }
         }, trade.getId());
@@ -1387,6 +1443,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
         // ExchangeZ atomic swaps: the swap steps send the swap lock again until acknowledged
         if (ackMessage.getSourceMsgClassName().equals(SwapLockMessage.class.getSimpleName()) && ackMessage.isSuccess()) {
             verifiedPeer.setSwapLockMessageAcked(true);
+            processModel.getTradeManager().requestPersistence();
+        }
+        if (ackMessage.getSourceMsgClassName().equals(SwapPayoutMessage.class.getSimpleName()) && ackMessage.isSuccess() && verifiedPeer == trade.getBuyer()) {
+            processModel.setSwapPayoutMessageAcked(true);
             processModel.getTradeManager().requestPersistence();
         }
 

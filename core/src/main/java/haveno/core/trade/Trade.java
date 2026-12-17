@@ -4856,6 +4856,24 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             }
         }
 
+        // ExchangeZ atomic swaps: the deposits paid back, followed like a payout, on each escrow's chain
+        if (SwapTradeService.isSwap(this) && isDepositsUnlocked()) {
+            try {
+                Long confirmations = processModel.getSwapTradeService().getPayoutConfirmations(this);
+                if (confirmations != null) {
+                    if (confirmations >= 0) setPayoutStatePublished();
+                    if (confirmations >= 1) setPayoutStateConfirmed();
+                    if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setPayoutStateUnlocked();
+                    if (confirmations >= NUM_BLOCKS_PAYOUT_FINALIZED) {
+                        setPayoutStateFinalized();
+                        stopBtczPolling();
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Could not follow the deposits' payouts of {} {}: {}", getClass().getSimpleName(), getShortId(), e.toString());
+            }
+        }
+
         // a payout this app did not broadcast itself, as the arbitrator sees a dispute payout the traders signed
         if (payoutTxId == null && isDepositsUnlocked() && (isArbitrator() || getDisputeState().isDisputed()) && !SwapTradeService.isSwap(this)) {
             Optional<String> spend = tradeService.findEscrowSpend(getBtczDepositTxids(), processModel.getMultisigAddress());

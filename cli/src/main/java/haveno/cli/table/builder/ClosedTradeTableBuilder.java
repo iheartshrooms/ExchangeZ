@@ -64,6 +64,7 @@ class ClosedTradeTableBuilder extends AbstractTradeListBuilder {
             colBuyerDeposit.addRow(t.getOffer().getBuyerSecurityDepositPct());
             colSellerDeposit.addRow(t.getOffer().getSellerSecurityDepositPct());
             colOfferType.addRow(toOfferType.apply(t));
+            colClosingStatus.addRow(t.getIsCompleted() ? "Completed" : t.getState()); // the table needs a row in every column
         });
     }
 }
