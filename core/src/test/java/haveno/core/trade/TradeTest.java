@@ -1518,6 +1518,24 @@ public class TradeTest {
         byte[] otherLock = SwapTradeService.getBuyerLockScript(trade, 177).getScriptPubKey(SwapChain.BTC);
         when(node.getTxOut(txid, 1)).thenReturn(txOut(otherLock, "0.000108", 6));
         assertTrue(SwapTradeService.checkBuyerLock(trade, node, lock).contains("does not pay"));
+
+        // the buyer claims the seller's BTCZ lock only once it is on the chain, as agreed, with 10 confirmations
+        SwapLock btczLock = new SwapLock("BTCZ", "bb".repeat(32), 0, 40_000_000_000_000L, 351);
+        byte[] sellerLockScript = sellerLock.getScriptPubKey(SwapChain.BTCZ);
+        assertNotNull(SwapTradeService.checkSellerLock(trade, null, btczLock));
+        assertTrue(SwapTradeService.checkSellerLock(trade, txOut(sellerLockScript, "400000", 9), btczLock).contains("9 of 10 confirmations"));
+        assertNull(SwapTradeService.checkSellerLock(trade, txOut(sellerLockScript, "400000", 10), btczLock));
+        assertTrue(SwapTradeService.checkSellerLock(trade, txOut(sellerLockScript, "399999.99999999", 10), btczLock).contains("less than"));
+        assertTrue(SwapTradeService.checkSellerLock(trade, txOut(buyerLock.getScriptPubKey(SwapChain.BTCZ), "400000", 10), btczLock).contains("does not pay"));
+        assertEquals(12, SwapTradeService.BUYER_CLAIM_MIN_BLOCKS_LEFT); // about 30 minutes of BitcoinZ blocks before the seller's refund
+
+        // a claim is saved with the trader before it is broadcast
+        TradePeer claimer = new TradePeer();
+        claimer.setSwapClaimTxId("cc".repeat(32));
+        claimer.setSwapClaimTxHex("0400008085202f89");
+        TradePeer restoredClaimer = TradePeer.fromProto((protobuf.TradePeer) claimer.toProtoMessage(), new CoreProtoResolver());
+        assertEquals(claimer.getSwapClaimTxId(), restoredClaimer.getSwapClaimTxId());
+        assertEquals(claimer.getSwapClaimTxHex(), restoredClaimer.getSwapClaimTxHex());
     }
 
     private static TradePeer withLock(SwapLock lock) {
