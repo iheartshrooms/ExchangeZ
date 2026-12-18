@@ -586,6 +586,33 @@ public class SwapNodeService implements ReserveWallet {
         return txOut == null || txOut.isJsonNull() ? null : txOut.getAsJsonObject();
     }
 
+    // a swap claim or refund: one P2WSH input with its witness, and one output, about 150 virtual bytes
+    private static final long SWAP_SPEND_VBYTES = 200;
+    private static final long MIN_SWAP_SPEND_FEE = 300;
+    private static final double FALLBACK_FEE_RATE = 0.00002; // in coins per 1,000 virtual bytes: 2 per byte
+
+    /**
+     * A network fee for a swap claim or refund, in the coin's smallest units: the node's fee
+     * estimate for confirmation within 6 blocks, or 2 per byte when it has none (as on regtest).
+     */
+    public long getSwapSpendFee() {
+        double rate = FALLBACK_FEE_RATE;
+        try {
+            JsonObject estimate = nodeClient.call("estimatesmartfee", 6).getAsJsonObject();
+            if (estimate.has("feerate")) rate = estimate.get("feerate").getAsDouble();
+        } catch (BtczRpcException e) {
+            log.debug("No {} fee estimate: {}", coin.getDisplayName(), e.getMessage());
+        }
+        return Math.max(MIN_SWAP_SPEND_FEE, (long) Math.ceil(rate * 100_000_000L / 1000 * SWAP_SPEND_VBYTES));
+    }
+
+    /**
+     * A raw transaction decoded by the node.
+     */
+    public JsonObject decodeTransaction(String txHex) {
+        return nodeClient.call("decoderawtransaction", txHex).getAsJsonObject();
+    }
+
     /**
      * The addresses a transaction pays, in output order.
      */

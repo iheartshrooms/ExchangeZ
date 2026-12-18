@@ -1911,6 +1911,8 @@ message TradePeer {
     string reserve_coin = 53; // ExchangeZ: the coin of the trader's reserve tx and security deposit, empty for BTCZ
     SwapLock swap_lock = 54; // ExchangeZ atomic swaps: this trader's swap lock
     bool swap_lock_message_acked = 55; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message
+    string swap_claim_tx_id = 56; // ExchangeZ atomic swaps: this trader's claim of the other trader's lock
+    string swap_claim_tx_hex = 57;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////

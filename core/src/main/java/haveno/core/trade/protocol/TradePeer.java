@@ -192,7 +192,11 @@ public final class TradePeer implements PersistablePayload {
     private String reserveCoin;
     @Nullable
     private SwapLock swapLock; // ExchangeZ atomic swaps: this trader's swap lock
-    private boolean swapLockMessageAcked; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
+    private boolean swapLockMessageAcked; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message
+    @Nullable
+    private String swapClaimTxId; // ExchangeZ atomic swaps: this trader's claim of the other trader's lock, saved before it is broadcast
+    @Nullable
+    private String swapClaimTxHex; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
 
     public TradePeer() {
     }
@@ -427,6 +431,8 @@ public final class TradePeer implements PersistablePayload {
         Optional.ofNullable(reserveCoin).ifPresent(e -> builder.setReserveCoin(reserveCoin));
         Optional.ofNullable(swapLock).ifPresent(e -> builder.setSwapLock(swapLock.toProtoMessage()));
         builder.setSwapLockMessageAcked(swapLockMessageAcked);
+        Optional.ofNullable(swapClaimTxId).ifPresent(e -> builder.setSwapClaimTxId(swapClaimTxId));
+        Optional.ofNullable(swapClaimTxHex).ifPresent(e -> builder.setSwapClaimTxHex(swapClaimTxHex));
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -505,6 +511,8 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setReserveCoin(ProtoUtil.stringOrNullFromProto(proto.getReserveCoin()));
             tradePeer.setSwapLock(proto.hasSwapLock() ? SwapLock.fromProto(proto.getSwapLock()) : null);
             tradePeer.setSwapLockMessageAcked(proto.getSwapLockMessageAcked());
+            tradePeer.setSwapClaimTxId(ProtoUtil.stringOrNullFromProto(proto.getSwapClaimTxId()));
+            tradePeer.setSwapClaimTxHex(ProtoUtil.stringOrNullFromProto(proto.getSwapClaimTxHex()));
 
             return tradePeer;
         }
