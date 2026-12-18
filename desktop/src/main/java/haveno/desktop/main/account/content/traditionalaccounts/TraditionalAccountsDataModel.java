@@ -79,7 +79,7 @@ class TraditionalAccountsDataModel extends ActivatableDataModel {
     private void fillAndSortPaymentAccounts() {
         if (user.getPaymentAccounts() != null) {
             List<PaymentAccount> list = user.getPaymentAccounts().stream()
-                    .filter(paymentAccount -> !paymentAccount.getPaymentMethod().isBlockchain())
+                    .filter(paymentAccount -> !paymentAccount.getPaymentMethod().isBlockchain() && !paymentAccount.getPaymentMethod().isAtomicSwap()) // swaps are listed with the crypto accounts
                     .collect(Collectors.toList());
             paymentAccounts.setAll(list);
             paymentAccounts.sort(Comparator.comparing(PaymentAccount::getAccountName));

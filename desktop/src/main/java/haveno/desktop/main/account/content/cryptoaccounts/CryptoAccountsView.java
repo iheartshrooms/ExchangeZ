@@ -25,15 +25,19 @@ import haveno.asset.coins.Monero;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
+import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountFactory;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.validation.CryptoAddressValidator;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodes;
 import haveno.core.user.Preferences;
 import haveno.core.util.FormattingUtils;
 import haveno.core.util.coin.CoinFormatter;
@@ -41,6 +45,7 @@ import haveno.core.util.validation.InputValidator;
 import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.components.TitledGroupBg;
 import haveno.desktop.components.paymentmethods.AssetsForm;
+import haveno.desktop.components.paymentmethods.AtomicSwapForm;
 import static haveno.desktop.components.paymentmethods.AssetsForm.INSTANT_TRADE_NEWS;
 import haveno.desktop.components.paymentmethods.PaymentMethodForm;
 import haveno.desktop.main.account.content.PaymentAccountsView;
@@ -51,14 +56,19 @@ import static haveno.desktop.util.FormBuilder.add3ButtonsAfterGroup;
 import static haveno.desktop.util.FormBuilder.addTitledGroupBg;
 import static haveno.desktop.util.FormBuilder.addTopLabelListView;
 import haveno.desktop.util.Layout;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.util.StringConverter;
 
 @FxmlView
 public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAccountsViewModel> {
@@ -68,8 +78,11 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
     private final FilterManager filterManager;
     private final CoinFormatter formatter;
     private final Preferences preferences;
+    private final SwapNodes swapNodes;
 
     private PaymentMethodForm paymentMethodForm;
+    private ComboBox<PaymentMethod> kindComboBox;
+    private int newAccountTitleRow, newAccountFormRow;
     private TitledGroupBg accountTitledGroupBg;
     private Button saveNewAccountButton;
     private int gridRow = 0;
@@ -81,7 +94,8 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
                                AccountAgeWitnessService accountAgeWitnessService,
                                FilterManager filterManager,
                                @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter formatter,
-                               Preferences preferences) {
+                               Preferences preferences,
+                               SwapNodes swapNodes) {
         super(model, accountAgeWitnessService);
 
         this.inputValidator = inputValidator;
@@ -89,6 +103,7 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
         this.filterManager = filterManager;
         this.formatter = formatter;
         this.preferences = preferences;
+        this.swapNodes = swapNodes;
     }
 
     @Override
@@ -191,22 +206,68 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
         removeAccountRows();
         addAccountButton.setDisable(true);
         accountTitledGroupBg = addTitledGroupBg(root, ++gridRow, 1, Res.get("shared.createNewAccount"), Layout.COMPACT_GROUP_DISTANCE);
+        newAccountTitleRow = gridRow;
 
-        if (paymentMethodForm != null) {
-            FormBuilder.removeRowsFromGridPane(root, 3, paymentMethodForm.getGridRow() + 1);
-            GridPane.setRowSpan(accountTitledGroupBg, paymentMethodForm.getRowSpan() + 1);
+        // on a BitcoinZ network the account is an ExchangeZ atomic swap or a wallet of the trader's own
+        PaymentMethod kind = PaymentMethod.BLOCK_CHAINS;
+        if (BtczOfferService.isBitcoinZ()) {
+            kindComboBox = FormBuilder.addComboBox(root, ++gridRow, Res.get("account.crypto.kind"), Layout.GROUP_DISTANCE);
+            kindComboBox.setItems(FXCollections.observableArrayList(PaymentMethod.ATOMIC_SWAP, PaymentMethod.BLOCK_CHAINS));
+            kindComboBox.setConverter(new StringConverter<>() {
+                @Override
+                public String toString(PaymentMethod method) {
+                    if (method == null) return "";
+                    return Res.get(method.isAtomicSwap() ? "account.crypto.kind.swap" : "account.crypto.kind.wallet");
+                }
+
+                @Override
+                public PaymentMethod fromString(String s) {
+                    return null;
+                }
+            });
+            kind = PaymentMethod.ATOMIC_SWAP;
+            kindComboBox.getSelectionModel().select(kind);
+            kindComboBox.setOnAction(event -> buildNewAccountForm(kindComboBox.getSelectionModel().getSelectedItem()));
+        } else {
+            kindComboBox = null;
         }
-        gridRow = 2;
-        paymentMethodForm = getPaymentMethodForm(PaymentMethod.BLOCK_CHAINS);
-        paymentMethodForm.addFormForAddAccount();
-        gridRow = paymentMethodForm.getGridRow();
-        Tuple2<Button, Button> tuple2 = add2ButtonsAfterGroup(root, ++gridRow, Res.get("shared.saveNewAccount"), Res.get("shared.cancel"));
-        saveNewAccountButton = tuple2.first;
-        saveNewAccountButton.setOnAction(event -> onSaveNewAccount(paymentMethodForm.getPaymentAccount()));
-        saveNewAccountButton.disableProperty().bind(paymentMethodForm.allInputsValidProperty().not());
-        Button cancelButton = tuple2.second;
-        cancelButton.setOnAction(event -> onCancelNewAccount());
-        GridPane.setRowSpan(accountTitledGroupBg, paymentMethodForm.getRowSpan() + 1);
+        newAccountFormRow = gridRow;
+        buildNewAccountForm(kind);
+    }
+
+    // the form below the kind of account, built again when the kind changes
+    private void buildNewAccountForm(PaymentMethod kind) {
+        if (saveNewAccountButton != null) saveNewAccountButton.disableProperty().unbind();
+        FormBuilder.removeRowsFromGridPane(root, newAccountFormRow + 1, Math.max(gridRow, newAccountFormRow + 1));
+        gridRow = newAccountFormRow;
+        boolean swap = kind.isAtomicSwap();
+        if (swap && getSwapCoins().isEmpty()) {
+            Label noNode = FormBuilder.addMultilineLabel(root, ++gridRow, Res.get("payment.atomicSwap.noNode"), 10);
+            noNode.setMaxWidth(700);
+            paymentMethodForm = null;
+            saveNewAccountButton = null;
+            Tuple2<Button, Button> tuple2 = add2ButtonsAfterGroup(root, ++gridRow, Res.get("shared.saveNewAccount"), Res.get("shared.cancel"));
+            tuple2.first.setDisable(true);
+            tuple2.second.setOnAction(event -> onCancelNewAccount());
+        } else {
+            paymentMethodForm = getPaymentMethodForm(kind);
+            paymentMethodForm.addFormForAddAccount();
+            gridRow = paymentMethodForm.getGridRow();
+            Tuple2<Button, Button> tuple2 = add2ButtonsAfterGroup(root, ++gridRow, Res.get("shared.saveNewAccount"), Res.get("shared.cancel"));
+            saveNewAccountButton = tuple2.first;
+            PaymentMethodForm form = paymentMethodForm;
+            saveNewAccountButton.setOnAction(event -> onSaveNewAccount(form.getPaymentAccount()));
+            saveNewAccountButton.disableProperty().bind(form.allInputsValidProperty().not());
+            tuple2.second.setOnAction(event -> onCancelNewAccount());
+        }
+        GridPane.setRowSpan(accountTitledGroupBg, gridRow - newAccountTitleRow + 1);
+    }
+
+    // the swap coins whose node is set up in this app
+    private List<TradeCurrency> getSwapCoins() {
+        return AtomicSwapAccount.SUPPORTED_CURRENCIES.stream()
+                .filter(coin -> swapNodes.get(SwapCoin.valueOf(coin.getCode())).isConfigured())
+                .collect(Collectors.toList());
     }
 
     // Select account form
@@ -250,12 +311,15 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
     }
 
     private PaymentMethodForm getPaymentMethodForm(PaymentAccount paymentAccount) {
+        if (paymentAccount instanceof AtomicSwapAccount) {
+            return new AtomicSwapForm(paymentAccount, getSwapCoins(), accountAgeWitnessService, inputValidator, root, gridRow, formatter);
+        }
         return new AssetsForm(paymentAccount, accountAgeWitnessService, altCoinAddressValidator,
                 inputValidator, root, gridRow, formatter, filterManager);
     }
 
     private void removeNewAccountForm() {
-        saveNewAccountButton.disableProperty().unbind();
+        if (saveNewAccountButton != null) saveNewAccountButton.disableProperty().unbind();
         removeAccountRows();
         addAccountButton.setDisable(false);
     }
