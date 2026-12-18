@@ -1364,12 +1364,12 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         if (potentialGain.compareTo(BigInteger.ZERO) > 0) {
             headline = "This might be a potential option trade!";
             optionTradeDetails = "\nBTC amount calculated with price at dispute opening: " + HavenoUtils.formatXmr(potentialAmountAtDisputeOpening, true) +
-                    "\nMax loss of security deposit is: " + HavenoUtils.formatXmr(maxLossSecDeposit, true) +
+                    "\nMax loss of trade bond is: " + HavenoUtils.formatXmr(maxLossSecDeposit, true) +
                     "\nPossible gain from an option trade is: " + HavenoUtils.formatXmr(potentialGain, true);
         } else {
             headline = "It does not appear to be an option trade.";
             optionTradeDetails = "\nBTC amount calculated with price at dispute opening: " + HavenoUtils.formatXmr(potentialAmountAtDisputeOpening, true) +
-                    "\nMax loss of security deposit is: " + HavenoUtils.formatXmr(maxLossSecDeposit, true) +
+                    "\nMax loss of trade bond is: " + HavenoUtils.formatXmr(maxLossSecDeposit, true) +
                     "\nPossible loss from an option trade is: " + HavenoUtils.formatXmr(potentialGain.multiply(BigInteger.valueOf(-1)), true);
         }
 
