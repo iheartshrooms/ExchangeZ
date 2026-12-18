@@ -358,6 +358,11 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                 sellerGetsTradeAmountRadioButton, sellerGetsAllRadioButton,
                 customRadioButton);
 
+        // a swap's escrows hold no trade amount, so the arbitrator chooses who gets both deposits, or a custom split
+        if (SwapTradeService.isSwap(trade)) {
+            radioButtonPane.getChildren().removeAll(buyerGetsTradeAmountRadioButton, sellerGetsTradeAmountRadioButton);
+        }
+
         addTopLabelWithVBox(gridPane, ++rowIndex, Res.get("disputeSummaryWindow.payout"), radioButtonPane, 0);
 
         tradeAmountToggleGroup = new ToggleGroup();
@@ -799,6 +804,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
             // should not happen
             throw new IllegalStateException("Unknown radio button");
         }
+        if (SwapTradeService.isSwap(trade)) payoutSuggestion = CoreDisputesService.toSwapPayoutSuggestion(payoutSuggestion); // a swap's winner gets both deposits
         disputesService.applyPayoutAmountsToDisputeResult(payoutSuggestion, dispute, disputeResult, -1);
         buyerPayoutAmountInputTextField.setText(HavenoUtils.formatXmr(disputeResult.getBuyerPayoutAmountBeforeCost()));
         sellerPayoutAmountInputTextField.setText(HavenoUtils.formatXmr(disputeResult.getSellerPayoutAmountBeforeCost()));

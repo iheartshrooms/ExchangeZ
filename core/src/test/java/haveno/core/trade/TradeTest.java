@@ -29,6 +29,7 @@ import haveno.common.crypto.Sig;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.network.MessageState;
@@ -1680,6 +1681,11 @@ public class TradeTest {
         ruling.setSellerPayoutAmountBeforeCost(BigInteger.valueOf(400));
         seller.setSwapPeerData(new SwapPeerData(key, key, null, "BTC"));
         assertThrows(IllegalStateException.class, () -> SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+
+        // a ruling for one side of a swap gives it both deposits: the trader who did not hold up its end loses its deposit
+        assertEquals(CoreDisputesService.PayoutSuggestion.BUYER_GETS_ALL, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.BUYER_GETS_TRADE_AMOUNT));
+        assertEquals(CoreDisputesService.PayoutSuggestion.SELLER_GETS_ALL, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.SELLER_GETS_TRADE_AMOUNT));
+        assertEquals(CoreDisputesService.PayoutSuggestion.CUSTOM, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.CUSTOM));
 
         // a trader whose lock is out keeps watching the chains, and cannot complete the trade, until it claims or refunds
         Offer offer = mock(Offer.class);
