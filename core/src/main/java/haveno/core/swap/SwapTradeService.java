@@ -422,7 +422,34 @@ public class SwapTradeService {
             saveLock(trade, lock);
         }
         if (!lock.isSent()) sendSwapCoinLock(trade, node, lock);
+        if (maybeRefundSwapCoin(trade, node)) return;
         maybeClaimBtcz(trade);
+    }
+
+    /**
+     * The buyer takes back its lock of the swap coin once its refund height is reached, if it
+     * never claimed the seller's BTCZ: the seller did not lock, or the buyer did not claim in
+     * time. Once the buyer has claimed, the swap coin is the seller's, so it never refunds.
+     *
+     * @return whether the buyer has refunded, so it must not claim the BTCZ
+     */
+    private boolean maybeRefundSwapCoin(Trade trade, SwapNodeService node) {
+        TradePeer self = trade.getSelf();
+        if (self.getSwapRefundTxHex() != null) {
+            rebroadcast(trade, node, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+            return true;
+        }
+        SwapLock lock = self.getSwapLock();
+        if (self.getSwapClaimTxHex() != null || node.getBlockCount() < lock.getRefundHeight()) return false;
+        JsonObject txOut = node.getTxOut(lock.getTxid(), lock.getVout());
+        if (txOut == null) return false; // spent: claimed by the seller, which is the swap done, or already refunded
+        long amount = SwapCoin.toSatoshis(txOut.get("value"));
+        String payTo = node.getNewAddress();
+        String refundHex = SwapSpend.createRefund(getCoin(trade).getChain(), getBuyerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(),
+                amount, node.getScriptPubKey(payTo), node.getSwapSpendFee(), trade.getProcessModel().getSwapSecrets().getSwapKey(), 0);
+        saveRefund(trade, node.decodeTransaction(refundHex).get("txid").getAsString(), refundHex, amount, lock.getCoin(), payTo);
+        rebroadcast(trade, node, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+        return true;
     }
 
     // the buyer claims the seller's BTCZ lock, revealing its secret
@@ -533,7 +560,53 @@ public class SwapTradeService {
             saveLock(trade, lock);
         }
         if (!lock.isSent()) sendBtczLock(trade, lock);
+        if (maybeRefundBtcz(trade)) return;
         maybeClaimSwapCoin(trade);
+    }
+
+    /**
+     * The seller takes back its BTCZ lock once its refund height is reached, if the buyer never
+     * claimed it (so the secret never came out).
+     *
+     * @return whether the seller has refunded
+     */
+    private boolean maybeRefundBtcz(Trade trade) {
+        TradePeer self = trade.getSelf();
+        if (self.getSwapRefundTxHex() != null) {
+            rebroadcast(trade, null, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+            return true;
+        }
+        SwapLock lock = self.getSwapLock();
+        if (btczWallet.getHeight() < lock.getRefundHeight()) return false;
+        JsonObject txOut = btczWallet.getTxOut(lock.getTxid(), lock.getVout());
+        if (txOut == null) return false; // spent: claimed by the buyer, which reveals the secret
+        long amount = SwapCoin.toSatoshis(txOut.get("value"));
+        String payTo = btczWallet.getNewAddress();
+        String refundHex = SwapSpend.createRefund(SwapChain.BTCZ, getSellerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(), amount,
+                btczWallet.getScriptPubKey(payTo), BtczFees.DEFAULT_FEE.longValueExact(), trade.getProcessModel().getSwapSecrets().getSwapKey(), btczWallet.getNextBlockBranchId());
+        saveRefund(trade, btczWallet.decodeRawTransaction(refundHex).get("txid").getAsString(), refundHex, amount, lock.getCoin(), payTo);
+        rebroadcast(trade, null, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+        return true;
+    }
+
+    // saves a refund before it is broadcast, so a restart broadcasts the same refund again
+    private void saveRefund(Trade trade, String txid, String hex, long amount, String coin, String payTo) {
+        trade.getSelf().setSwapRefundTxId(txid);
+        trade.getSelf().setSwapRefundTxHex(hex);
+        persistNow(trade);
+        log.info("Refunding {} {} of this trader's lock for {} {} to {}, its refund height reached: {}", SwapCoin.toCoinString(amount), coin,
+                trade.getClass().getSimpleName(), trade.getShortId(), payTo, txid);
+    }
+
+    // broadcasts a refund until it confirms, on the swap coin's chain if a node is given, else on BitcoinZ
+    private void rebroadcast(Trade trade, @Nullable SwapNodeService node, String txid, String hex) {
+        if ((node != null ? node.getConfirmations(txid) : btczWallet.getConfirmations(txid)) > 0) return;
+        try {
+            if (node != null) node.broadcast(hex);
+            else btczWallet.sendRawTransaction(hex);
+        } catch (RuntimeException e) {
+            if (!isAlreadyKnown(e)) throw e;
+        }
     }
 
     // the seller reads the secret from the buyer's claim of its BTCZ lock and claims the buyer's lock of the swap coin
