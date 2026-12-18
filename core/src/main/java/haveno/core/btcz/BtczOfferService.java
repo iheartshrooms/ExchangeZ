@@ -145,8 +145,8 @@ public class BtczOfferService {
     public static double getMakerFeePct(String paymentMethodId, String counterCurrencyCode, boolean noDepositOffer) {
         PaymentGroup group = getFeeGroup(paymentMethodId, counterCurrencyCode);
         checkNoDepositAllowed(group, noDepositOffer);
-        if (noDepositOffer) return BtczTradeRules.MAKER_FEE_PCT.add(BtczTradeRules.getTakerFeePct(group)).doubleValue();
-        return BtczTradeRules.MAKER_FEE_PCT.doubleValue();
+        if (noDepositOffer) return BtczTradeRules.getMakerFeePct(group).add(BtczTradeRules.getTakerFeePct(group)).doubleValue();
+        return BtczTradeRules.getMakerFeePct(group).doubleValue();
     }
 
     public static double getTakerFeePct(String paymentMethodId, String counterCurrencyCode, boolean noDepositOffer) {
