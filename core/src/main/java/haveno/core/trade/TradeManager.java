@@ -75,6 +75,7 @@ import haveno.core.trade.failed.FailedTradesManager;
 import haveno.core.trade.handlers.TradeResultHandler;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
+import haveno.core.trade.messages.SwapLockMessage;
 import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
@@ -204,6 +205,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         private static List<Class<? extends MailboxMessage>> messageOrder = Arrays.asList(
             AckMessage.class,
             DepositsConfirmedMessage.class,
+            SwapLockMessage.class,
             CancelTradeMessage.class,
             PaymentSentMessage.class,
             PaymentReceivedMessage.class,

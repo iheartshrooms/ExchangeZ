@@ -577,6 +577,16 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
+     * An unspent transaction output from the node's chain state, counting spends in the mempool:
+     * its amount, confirmations and output script. Null if it is spent or does not exist.
+     */
+    @Nullable
+    public JsonObject getTxOut(String txid, int vout) {
+        JsonElement txOut = nodeClient.call("gettxout", txid, vout, true);
+        return txOut == null || txOut.isJsonNull() ? null : txOut.getAsJsonObject();
+    }
+
+    /**
      * The addresses a transaction pays, in output order.
      */
     public List<String> getOutputAddresses(String txHex) {

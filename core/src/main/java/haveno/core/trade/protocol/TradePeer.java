@@ -26,6 +26,7 @@ import haveno.common.proto.persistable.PersistablePayload;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.network.MessageState;
 import haveno.core.payment.payload.PaymentAccountPayload;
+import haveno.core.swap.SwapLock;
 import haveno.core.swap.SwapPeerData;
 import haveno.core.proto.CoreProtoResolver;
 import haveno.core.support.dispute.messages.DisputeClosedMessage;
@@ -188,7 +189,10 @@ public final class TradePeer implements PersistablePayload {
     @Nullable
     private SwapPeerData swapPeerData; // ExchangeZ atomic swaps: this party's public swap data
     @Nullable
-    private String reserveCoin; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
+    private String reserveCoin;
+    @Nullable
+    private SwapLock swapLock; // ExchangeZ atomic swaps: this trader's swap lock
+    private boolean swapLockMessageAcked; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
 
     public TradePeer() {
     }
@@ -421,6 +425,8 @@ public final class TradePeer implements PersistablePayload {
         Optional.ofNullable(cancelTradeMessage).ifPresent(e -> builder.setCancelTradeMessage(e.toProtoNetworkEnvelope().getCancelTradeMessage()));
         Optional.ofNullable(swapPeerData).ifPresent(e -> builder.setSwapPeerData(swapPeerData.toProtoMessage()));
         Optional.ofNullable(reserveCoin).ifPresent(e -> builder.setReserveCoin(reserveCoin));
+        Optional.ofNullable(swapLock).ifPresent(e -> builder.setSwapLock(swapLock.toProtoMessage()));
+        builder.setSwapLockMessageAcked(swapLockMessageAcked);
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -497,6 +503,8 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setCancelTradeMessage(proto.hasCancelTradeMessage() ? CancelTradeMessage.fromProto(proto.getCancelTradeMessage()) : null);
             tradePeer.setSwapPeerData(proto.hasSwapPeerData() ? SwapPeerData.fromProto(proto.getSwapPeerData()) : null);
             tradePeer.setReserveCoin(ProtoUtil.stringOrNullFromProto(proto.getReserveCoin()));
+            tradePeer.setSwapLock(proto.hasSwapLock() ? SwapLock.fromProto(proto.getSwapLock()) : null);
+            tradePeer.setSwapLockMessageAcked(proto.getSwapLockMessageAcked());
 
             return tradePeer;
         }

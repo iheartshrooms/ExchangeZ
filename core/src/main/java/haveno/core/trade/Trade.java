@@ -4847,6 +4847,15 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             if (isDepositsConfirmed() && !isDepositsConfirmedAcked()) getProtocol().maybeSendDepositsConfirmedMessages();
         }
 
+        // ExchangeZ atomic swaps: take the next swap step this trader can, once the deposits are unlocked
+        if (SwapTradeService.isSwap(this) && isDepositsUnlocked() && !isPayoutPublished()) {
+            try {
+                processModel.getSwapTradeService().advance(this);
+            } catch (Exception e) {
+                log.warn("Swap step failed for {} {}, will try again: {}", getClass().getSimpleName(), getShortId(), e.toString());
+            }
+        }
+
         // a payout this app did not broadcast itself, as the arbitrator sees a dispute payout the traders signed
         if (payoutTxId == null && isDepositsUnlocked() && (isArbitrator() || getDisputeState().isDisputed()) && !SwapTradeService.isSwap(this)) {
             Optional<String> spend = tradeService.findEscrowSpend(getBtczDepositTxids(), processModel.getMultisigAddress());

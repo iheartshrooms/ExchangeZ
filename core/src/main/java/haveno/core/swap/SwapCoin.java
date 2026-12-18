@@ -19,6 +19,7 @@ package haveno.core.swap;
 
 import com.google.gson.JsonElement;
 import haveno.common.config.Config;
+import haveno.core.swap.script.SwapChain;
 import haveno.core.trade.Trade;
 import java.math.BigDecimal;
 
@@ -56,6 +57,17 @@ public enum SwapCoin {
      * The chain name the node reports in getblockchaininfo on the given BitcoinZ network: test
      * builds use the coin's testnet or regtest, never its mainnet.
      */
+    /**
+     * The chain's target time between blocks, in seconds: 10 minutes for Bitcoin, 2.5 for Litecoin.
+     */
+    public long getBlockSeconds() {
+        return this == BTC ? 600 : 150;
+    }
+
+    public SwapChain getChain() {
+        return SwapChain.valueOf(name());
+    }
+
     /**
      * A deposit's confirmations on this coin's chain counted as BitcoinZ confirmations, so a
      * trade's deposit rules (confirmed at 1, unlocked at 5, finalized at 10) take about as long on

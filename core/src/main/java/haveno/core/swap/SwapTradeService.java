@@ -17,23 +17,35 @@
 
 package haveno.core.swap;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczUnspentOutput;
+import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.offer.Offer;
 import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
+import haveno.core.swap.script.SwapChain;
 import haveno.core.swap.script.SwapEscrow;
+import haveno.core.swap.script.SwapScript;
 import haveno.core.swap.script.SwapSecret;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.MakerTrade;
 import haveno.core.trade.Trade;
 import haveno.core.trade.protocol.TradePeer;
 import haveno.core.user.User;
+import java.math.BigInteger;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.bitcoinj.core.ECKey;
@@ -57,11 +69,20 @@ public class SwapTradeService {
 
     private final SwapNodes swapNodes;
     private final User user;
+    @Nullable
+    private final BtczWalletService btczWallet;
+    private final Map<String, Long> lockMessageSentTimes = new ConcurrentHashMap<>();
+    private final Map<String, String> lastWaits = new ConcurrentHashMap<>();
+
+    public SwapTradeService(SwapNodes swapNodes, User user) {
+        this(swapNodes, user, null);
+    }
 
     @Inject
-    public SwapTradeService(SwapNodes swapNodes, User user) {
+    public SwapTradeService(SwapNodes swapNodes, User user, @Nullable BtczWalletService btczWallet) {
         this.swapNodes = swapNodes;
         this.user = user;
+        this.btczWallet = btczWallet;
     }
 
     /**
@@ -286,5 +307,268 @@ public class SwapTradeService {
         SwapSecrets secrets = trade.getProcessModel().getSwapSecrets();
         byte[] hash = getSecretHash(trade);
         return secrets != null && secrets.getSecretBytes() != null && hash != null && Arrays.equals(SwapSecret.hash(secrets.getSecretBytes()), hash);
+    }
+
+    // ------------------------------------------- swap steps -------------------------------------------
+
+    /**
+     * How long each lock lasts before it refunds (decided for ExchangeZ): the BTCZ buyer's lock
+     * of the swap coin 12 hours, since it is made first and Bitcoin's blocks are slow, and the
+     * seller's BTCZ lock 6 hours.
+     */
+    public static final Duration BUYER_LOCK_TIME = Duration.ofHours(12);
+    public static final Duration SELLER_LOCK_TIME = Duration.ofHours(6);
+
+    /**
+     * The seller locks its BTCZ only while the buyer's lock has at least this long left: its own
+     * lock's 6 hours, and 3 more to claim the swap coin once the buyer's claim reveals the secret.
+     */
+    public static final Duration SELLER_LOCK_MIN_BUYER_TIME_LEFT = SELLER_LOCK_TIME.plusHours(3);
+
+    public static final long BTCZ_BLOCK_SECONDS = 150;
+
+    // what a lock's network fee may come to on top of its amount, in the coin's smallest units
+    private static final long SWAP_COIN_LOCK_FEE_MARGIN = 10_000;
+    private static final BigInteger BTCZ_LOCK_FEE_MARGIN = BigInteger.valueOf(100_000);
+
+    private static final long LOCK_MESSAGE_RESEND_MS = TimeUnit.MINUTES.toMillis(10);
+
+    /**
+     * The number of blocks that take about the given time.
+     */
+    public static long toBlocks(Duration time, long blockSeconds) {
+        return (time.getSeconds() + blockSeconds - 1) / blockSeconds;
+    }
+
+    /**
+     * The BTCZ buyer's lock of the swap coin: the seller claims it with the buyer's secret, or it
+     * refunds to the buyer at the refund height.
+     */
+    public static SwapScript getBuyerLockScript(Trade trade, long refundHeight) {
+        return new SwapScript(getSecretHash(trade), getSwapPubKey(trade.getSeller()), getSwapPubKey(trade.getBuyer()), refundHeight);
+    }
+
+    /**
+     * The BTCZ seller's lock of its BTCZ: the buyer claims it with its secret, which reveals the
+     * secret to the seller, or it refunds to the seller at the refund height.
+     */
+    public static SwapScript getSellerLockScript(Trade trade, long refundHeight) {
+        return new SwapScript(getSecretHash(trade), getSwapPubKey(trade.getBuyer()), getSwapPubKey(trade.getSeller()), refundHeight);
+    }
+
+    private static byte[] getSwapPubKey(TradePeer trader) {
+        SwapPeerData data = trader.getSwapPeerData();
+        if (data == null || data.getSwapPubKey() == null) throw new IllegalStateException("A trader's swap key is missing");
+        return Utils.HEX.decode(data.getSwapPubKey());
+    }
+
+    /**
+     * Takes the next swap step this trader can, once the deposits are unlocked: the buyer locks
+     * the swap coin; the seller, once that lock is on the chain with enough confirmations and
+     * time left, locks its BTCZ. Each trader then tells the other and the arbitrator where its
+     * lock is, until they acknowledge it. Called as the trade watches the chains; a step that has
+     * to wait logs why, once.
+     */
+    public void advance(Trade trade) {
+        if (!isSwap(trade) || trade instanceof ArbitratorTrade || !trade.isDepositsUnlocked() || trade.isPayoutPublished() || !hasAllPeerData(trade)) return;
+        synchronized (trade.getLock()) {
+            if (trade.isBuyer()) advanceBuyer(trade);
+            else advanceSeller(trade);
+        }
+        maybeSendLockMessages(trade);
+    }
+
+    private void advanceBuyer(Trade trade) {
+        TradePeer self = trade.getSelf();
+        SwapNodeService node = getNode(trade);
+        if (node == null || !node.isReady()) {
+            waitFor(trade, getCoin(trade).getDisplayName() + " node is not ready to lock the swap coin");
+            return;
+        }
+        SwapLock lock = self.getSwapLock();
+        if (lock == null) {
+            long amount = trade.getVolume().getValue();
+            if (node.getAvailableBalance() < amount + SWAP_COIN_LOCK_FEE_MARGIN) {
+                waitFor(trade, "Not enough " + getCoin(trade).getDisplayName() + " in the app wallet to lock " + SwapCoin.toCoinString(amount));
+                return;
+            }
+            long refundHeight = node.getBlockCount() + toBlocks(BUYER_LOCK_TIME, getCoin(trade).getBlockSeconds());
+            lock = SwapLock.pending(getCoin(trade).name(), amount, refundHeight);
+            saveLock(trade, lock);
+        }
+        if (!lock.isSent()) sendSwapCoinLock(trade, node, lock);
+    }
+
+    private void advanceSeller(Trade trade) {
+        TradePeer self = trade.getSelf();
+        SwapLock lock = self.getSwapLock();
+        if (lock == null) {
+            SwapLock buyerLock = trade.getBuyer().getSwapLock();
+            if (buyerLock == null || !buyerLock.isSent()) {
+                waitFor(trade, "Waiting for the buyer's swap lock");
+                return;
+            }
+            SwapNodeService node = getNode(trade);
+            if (node == null || !node.isReady()) {
+                waitFor(trade, getCoin(trade).getDisplayName() + " node is not ready to check the buyer's lock");
+                return;
+            }
+            String problem = checkBuyerLock(trade, node, buyerLock);
+            if (problem != null) {
+                waitFor(trade, problem);
+                return;
+            }
+            long blocksLeft = buyerLock.getRefundHeight() - node.getBlockCount();
+            if (blocksLeft * getCoin(trade).getBlockSeconds() < SELLER_LOCK_MIN_BUYER_TIME_LEFT.getSeconds()) {
+                waitFor(trade, "The buyer's lock refunds in " + blocksLeft + " blocks, too soon to lock BTCZ safely, so this trader does not lock");
+                return;
+            }
+            if (btczWallet == null) throw new IllegalStateException("No BitcoinZ wallet");
+            BigInteger amount = trade.getAmount();
+            if (btczWallet.getAvailableBalance().compareTo(amount.add(BTCZ_LOCK_FEE_MARGIN)) < 0) {
+                waitFor(trade, "Not enough BTCZ available to lock " + amount);
+                return;
+            }
+            long refundHeight = btczWallet.getHeight() + toBlocks(SELLER_LOCK_TIME, BTCZ_BLOCK_SECONDS);
+            lock = SwapLock.pending(AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ, amount.longValueExact(), refundHeight);
+            saveLock(trade, lock);
+        }
+        if (!lock.isSent()) sendBtczLock(trade, lock);
+    }
+
+    /**
+     * Checks the buyer's lock on the swap coin's chain, as the seller does before locking BTCZ:
+     * an unspent output at the place the buyer named, paying the lock with the trade's keys and
+     * secret hash at the buyer's refund height, of at least the trade's volume, with the coin's
+     * lock confirmations (2 Bitcoin, 6 Litecoin).
+     *
+     * @return null if it is good, else why not (yet)
+     */
+    @Nullable
+    public static String checkBuyerLock(Trade trade, SwapNodeService node, SwapLock buyerLock) {
+        SwapCoin coin = getCoin(trade);
+        JsonObject txOut = node.getTxOut(buyerLock.getTxid(), buyerLock.getVout());
+        if (txOut == null) return "The buyer's lock " + buyerLock.getTxid() + ":" + buyerLock.getVout() + " is not on the " + coin.getDisplayName() + " chain, or is spent";
+        byte[] expected = getBuyerLockScript(trade, buyerLock.getRefundHeight()).getScriptPubKey(coin.getChain());
+        if (!Utils.HEX.encode(expected).equalsIgnoreCase(txOut.getAsJsonObject("scriptPubKey").get("hex").getAsString())) {
+            return "The buyer's lock does not pay the swap lock of this trade";
+        }
+        long amount = SwapCoin.toSatoshis(txOut.get("value"));
+        if (amount < trade.getVolume().getValue()) return "The buyer's lock holds " + amount + ", less than the trade's " + trade.getVolume().getValue();
+        long confirmations = txOut.get("confirmations").getAsLong();
+        if (confirmations < coin.getLockConfirmations()) return "The buyer's lock has " + confirmations + " of " + coin.getLockConfirmations() + " confirmations";
+        return null;
+    }
+
+    // saves the lock before its coins are sent, so a restart finds the lock instead of sending again
+    private void saveLock(Trade trade, SwapLock lock) {
+        trade.getSelf().setSwapLock(lock);
+        trade.getSelf().setSwapLockMessageAcked(false);
+        trade.getTradePeer().setSwapLockMessageAcked(false);
+        trade.getArbitrator().setSwapLockMessageAcked(false);
+        persistNow(trade);
+    }
+
+    private void sendSwapCoinLock(Trade trade, SwapNodeService node, SwapLock lock) {
+        String address = node.getWitnessScriptAddress(getBuyerLockScript(trade, lock.getRefundHeight()).getScript());
+        node.watchAddress(address);
+        String txid = null;
+        int vout = -1;
+        for (SwapOutput output : node.getWatchedOutputs(address, 0)) {
+            if (output.getSatoshis() == lock.getAmount()) {
+                txid = output.getTxid();
+                vout = output.getVout();
+                log.info("Found the {} swap lock already sent for {} {}: {}:{}", lock.getCoin(), trade.getClass().getSimpleName(), trade.getShortId(), txid, vout);
+            }
+        }
+        if (txid == null) {
+            txid = node.send(address, lock.getAmount());
+            vout = findOutput(node.getOutputAddresses(node.getTransactionHex(txid)), address);
+        }
+        sent(trade, lock.sent(txid, vout), address);
+    }
+
+    private void sendBtczLock(Trade trade, SwapLock lock) {
+        SwapScript script = getSellerLockScript(trade, lock.getRefundHeight());
+        String address = btczWallet.getScriptHashAddress(script.getScript());
+        btczWallet.watchAddress(address);
+        String txid = null;
+        int vout = -1;
+        for (BtczUnspentOutput output : btczWallet.listUnspent(0, List.of(address))) {
+            if (output.getAmount().longValueExact() == lock.getAmount()) {
+                txid = output.getTxid();
+                vout = output.getVout();
+                log.info("Found the BTCZ swap lock already sent for {} {}: {}:{}", trade.getClass().getSimpleName(), trade.getShortId(), txid, vout);
+            }
+        }
+        if (txid == null) {
+            txid = btczWallet.send(address, BigInteger.valueOf(lock.getAmount()));
+            String scriptPubKey = Utils.HEX.encode(script.getScriptPubKey(SwapChain.BTCZ));
+            JsonArray outputs = btczWallet.decodeRawTransaction(btczWallet.getTransactionHex(txid)).getAsJsonArray("vout");
+            for (int i = 0; i < outputs.size(); i++) {
+                if (scriptPubKey.equalsIgnoreCase(outputs.get(i).getAsJsonObject().getAsJsonObject("scriptPubKey").get("hex").getAsString())) vout = i;
+            }
+        }
+        sent(trade, lock.sent(txid, vout), address);
+    }
+
+    private static int findOutput(List<String> outputAddresses, String address) {
+        int vout = outputAddresses.indexOf(address);
+        if (vout < 0) throw new IllegalStateException("The lock transaction does not pay the lock address " + address);
+        return vout;
+    }
+
+    private void sent(Trade trade, SwapLock lock, String address) {
+        if (lock.getVout() < 0) throw new IllegalStateException("Could not find the swap lock's output in " + lock.getTxid());
+        trade.getSelf().setSwapLock(lock);
+        persistNow(trade);
+        lastWaits.remove(trade.getId());
+        log.info("Locked {} {} for {} {} at {} ({}:{}), refundable from height {}", SwapCoin.toCoinString(lock.getAmount()), lock.getCoin(),
+                trade.getClass().getSimpleName(), trade.getShortId(), address, lock.getTxid(), lock.getVout(), lock.getRefundHeight());
+        lockMessageSentTimes.remove(trade.getId());
+    }
+
+    // tells the other trader and the arbitrator about this trader's lock, until they acknowledge it
+    private void maybeSendLockMessages(Trade trade) {
+        SwapLock lock = trade.getSelf().getSwapLock();
+        if (lock == null || !lock.isSent()) return;
+        if (trade.getTradePeer().isSwapLockMessageAcked() && trade.getArbitrator().isSwapLockMessageAcked()) return;
+        Long sent = lockMessageSentTimes.get(trade.getId());
+        if (sent != null && System.currentTimeMillis() - sent < LOCK_MESSAGE_RESEND_MS) return;
+        lockMessageSentTimes.put(trade.getId(), System.currentTimeMillis());
+        trade.getProtocol().sendSwapLockMessages();
+    }
+
+    /**
+     * Keeps the other trader's swap lock, as the other trader and the arbitrator do when told of
+     * it: the buyer's lock is of the swap coin and at least the trade's volume, the seller's of
+     * BTCZ and at least the trade's amount. Whether it is really on the chain is checked before
+     * relying on it. A lock cannot change once known.
+     */
+    public void applyPeerLock(Trade trade, TradePeer sender, SwapLock lock) {
+        if (!isSwap(trade)) throw new IllegalArgumentException("Not a swap trade");
+        boolean fromBuyer = sender == trade.getBuyer();
+        if (!fromBuyer && sender != trade.getSeller()) throw new IllegalArgumentException("Swap lock not from a trader");
+        String expectedCoin = fromBuyer ? getCoin(trade).name() : AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ;
+        if (!expectedCoin.equals(lock.getCoin())) throw new IllegalArgumentException("The " + (fromBuyer ? "buyer's" : "seller's") + " swap lock must be in " + expectedCoin);
+        if (lock.getTxid() == null || !lock.getTxid().matches("[0-9a-fA-F]{64}")) throw new IllegalArgumentException("Swap lock has no valid transaction id");
+        if (lock.getVout() < 0) throw new IllegalArgumentException("Swap lock has no valid output");
+        if (lock.getRefundHeight() <= 0 || lock.getRefundHeight() >= SwapScript.MAX_HEIGHT) throw new IllegalArgumentException("Swap lock has no valid refund height");
+        long minAmount = fromBuyer ? trade.getVolume().getValue() : trade.getAmount().longValueExact();
+        if (lock.getAmount() < minAmount) throw new IllegalArgumentException("Swap lock of " + lock.getAmount() + " is less than the trade's " + minAmount);
+        if (sender.getSwapLock() != null && !sender.getSwapLock().equals(lock)) throw new IllegalArgumentException("A trader's swap lock cannot change");
+        sender.setSwapLock(lock);
+        log.info("Got the {} swap lock of the {} for {} {}: {}:{}, refundable from height {}", lock.getCoin(), fromBuyer ? "buyer" : "seller",
+                trade.getClass().getSimpleName(), trade.getShortId(), lock.getTxid(), lock.getVout(), lock.getRefundHeight());
+    }
+
+    // logs why a step waits, once per reason
+    private void waitFor(Trade trade, String reason) {
+        if (!reason.equals(lastWaits.put(trade.getId(), reason))) log.info("{} {}: {}", trade.getClass().getSimpleName(), trade.getShortId(), reason);
+    }
+
+    private static void persistNow(Trade trade) {
+        trade.requestPersistence();
+        if (trade.getProcessModel().getTradeManager() != null) trade.getProcessModel().getTradeManager().persistNowAndWait();
     }
 }
