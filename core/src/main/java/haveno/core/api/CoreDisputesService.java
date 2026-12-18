@@ -38,6 +38,7 @@ import haveno.core.support.dispute.DisputeSummaryVerification;
 import haveno.core.support.dispute.DisputeResult.SubtractFeeFrom;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.messages.ChatMessage;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -224,14 +225,27 @@ public class CoreDisputesService {
      * Sets payout amounts given a payout type. If custom is selected, the winner gets a custom amount, and the peer
      * receives the remaining amount minus the mining fee.
      */
+    /**
+     * ExchangeZ atomic swaps: a ruling for the buyer or seller gives the winner both deposits,
+     * since a swap's escrows hold no trade amount to award.
+     */
+    public static PayoutSuggestion toSwapPayoutSuggestion(PayoutSuggestion payoutSuggestion) {
+        if (payoutSuggestion == PayoutSuggestion.BUYER_GETS_TRADE_AMOUNT) return PayoutSuggestion.BUYER_GETS_ALL;
+        if (payoutSuggestion == PayoutSuggestion.SELLER_GETS_TRADE_AMOUNT) return PayoutSuggestion.SELLER_GETS_ALL;
+        return payoutSuggestion;
+    }
+
     public void applyPayoutAmountsToDisputeResult(PayoutSuggestion payoutSuggestion, Dispute dispute, DisputeResult disputeResult, long customWinnerAmount) {
         Contract contract = dispute.getContract();
         Trade trade = tradeManager.getTrade(dispute.getTradeId());
         BigInteger buyerSecurityDeposit = trade.getBuyer().getSecurityDeposit();
         BigInteger sellerSecurityDeposit = trade.getSeller().getSecurityDeposit();
-        BigInteger tradeAmount = contract.getTradeAmount();
+        // a swap's escrows hold only the deposits, the coins it trades being in its locks, so its rulings count the deposits alone
+        BigInteger tradeAmount = SwapTradeService.isSwap(trade) ? BigInteger.ZERO : contract.getTradeAmount();
         BigInteger tradeWalletBalance = trade.isPayoutPublished() ? null : trade.getWalletBalance();
         disputeResult.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.BUYER_AND_SELLER);
+        // a swap's escrows hold no trade amount, so a ruling for one side gives it both deposits: a trader who does not hold up its end loses its deposit
+        if (SwapTradeService.isSwap(trade)) payoutSuggestion = toSwapPayoutSuggestion(payoutSuggestion);
         if (payoutSuggestion == PayoutSuggestion.BUYER_GETS_TRADE_AMOUNT) {
             disputeResult.setBuyerPayoutAmountBeforeCost(tradeAmount.add(buyerSecurityDeposit));
             disputeResult.setSellerPayoutAmountBeforeCost(sellerSecurityDeposit);

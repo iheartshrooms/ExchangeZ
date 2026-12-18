@@ -72,6 +72,7 @@ import haveno.core.support.dispute.mediation.MediationResultState;
 import haveno.core.support.dispute.refund.RefundResultState;
 import haveno.core.support.messages.ChatMessage;
 import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapPayoutOffer;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.messages.TradeMessage;
 import haveno.core.trade.protocol.ProcessModel;
@@ -901,7 +902,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
 
         // done if deposit not requested or payout finalized
-        if (!isDepositRequested() || isPayoutFinalized()) {
+        if (!isDepositRequested() || (isPayoutFinalized() && !SwapTradeService.hasUnsettledLock(this))) {
             isInitialized = true;
             isFullyInitialized = true;
             return;
@@ -1149,6 +1150,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
 
     public BigInteger getWalletBalance() {
+        if (BtczOfferService.isBitcoinZ() && SwapTradeService.isSwap(this)) return getSwapDepositsValue();
         if (BtczOfferService.isBitcoinZ()) return getBtczEscrowBalance();
         synchronized (walletLock) {
             return getWallet().getBalance();
@@ -1870,7 +1872,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     public void processDisputePayoutTx() {
         if (BtczOfferService.isBitcoinZ()) {
-            processBtczDisputePayoutTx();
+            if (SwapTradeService.isSwap(this)) processSwapDisputePayouts();
+            else processBtczDisputePayoutTx();
             return;
         }
         synchronized (walletLock) {
@@ -4772,7 +4775,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
     private void startBtczPolling() {
         synchronized (btczPollLock) {
-            if (isShutDownStarted || btczPollLooper != null || !isDepositRequested() || isPayoutFinalized()) return;
+            if (isShutDownStarted || btczPollLooper != null || !isDepositRequested() || (isPayoutFinalized() && !SwapTradeService.hasUnsettledLock(this))) return;
             log.info("Starting to watch BitcoinZ deposits and payout for {} {}", getClass().getSimpleName(), getId());
             btczPollLooper = new TaskLooper(() -> {
                 try {
@@ -4848,7 +4851,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
 
         // ExchangeZ atomic swaps: take the next swap step this trader can, once the deposits are unlocked
-        if (SwapTradeService.isSwap(this) && isDepositsUnlocked() && !isPayoutPublished()) {
+        // (and after the deposits are paid out, as by a dispute ruling, while this trader's own lock is unsettled)
+        if (SwapTradeService.isSwap(this) && isDepositsUnlocked() && (!isPayoutPublished() || SwapTradeService.hasUnsettledLock(this))) {
             try {
                 processModel.getSwapTradeService().advance(this);
             } catch (Exception e) {
@@ -4866,7 +4870,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                     if (confirmations >= BTCZ_DEPOSIT_CONFIRMATIONS) setPayoutStateUnlocked();
                     if (confirmations >= NUM_BLOCKS_PAYOUT_FINALIZED) {
                         setPayoutStateFinalized();
-                        stopBtczPolling();
+                        if (!SwapTradeService.hasUnsettledLock(this)) stopBtczPolling();
                     }
                 }
             } catch (Exception e) {
@@ -5039,6 +5043,34 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         } catch (IllegalArgumentException | IllegalStateException e) {
             return false;
         }
+    }
+
+    /**
+     * ExchangeZ atomic swaps: what the escrows hold, counted in BTCZ: the two security deposits,
+     * whichever chain each is on, since the coins the swap trades are in its locks, not the escrows.
+     */
+    private BigInteger getSwapDepositsValue() {
+        if (isPayoutPublished()) return BigInteger.ZERO;
+        return BtczOfferService.getSecurityDeposit(getOffer().getOfferPayload(), getAmount(), true)
+                .add(BtczOfferService.getSecurityDeposit(getOffer().getOfferPayload(), getAmount(), false));
+    }
+
+    // ExchangeZ atomic swaps: checks the arbitrator's payout of each escrow against the ruling, adds this trader's signatures and broadcasts them
+    private void processSwapDisputePayouts() {
+        Dispute dispute = HavenoUtils.arbitrationManager.findDispute(getId()).orElseThrow(() -> new IllegalArgumentException("Trader has no dispute when signing dispute payouts for trade " + getId()));
+        if (!getContract().equals(dispute.getContract())) throw new IllegalArgumentException("Dispute contract does not match trade contract for trade " + getId());
+        DisputeResult disputeResult = dispute.getDisputeResultProperty().get();
+        SwapPayoutOffer payouts = getArbitrator().getDisputeClosedMessage().getSwapPayoutOffer();
+        if (payouts == null) throw new IllegalArgumentException("The ruling has no swap payouts for trade " + getId());
+        List<String> ids = processModel.getSwapTradeService().completeDisputePayouts(this, disputeResult, payouts);
+        if (ids.isEmpty()) {
+            log.info("The dispute payouts of {} {} were already published, following them", getClass().getSimpleName(), getShortId());
+            return;
+        }
+        setPayoutStatePublished();
+        dispute.setDisputePayoutTxId(ids.get(0));
+        HavenoUtils.arbitrationManager.requestPersistence(this);
+        requestPersistence();
     }
 
     // checks the arbitrator's dispute payout against the ruling, adds this trader's signature and broadcasts it

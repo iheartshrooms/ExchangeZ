@@ -36,6 +36,32 @@ public class SwapPeerData implements NetworkPayload, PersistablePayload {
     String secretHash;
     @Nullable
     String depositCoin;
+    @Nullable
+    String btczAddress; // a trader's, for a dispute ruling that pays it from the BitcoinZ escrow
+    @Nullable
+    String swapCoinAddress; // a trader's, for a ruling that pays it from the swap coin's escrow
+
+    public SwapPeerData(@Nullable String swapPubKey, String escrowPubKey, @Nullable String secretHash, @Nullable String depositCoin) {
+        this(swapPubKey, escrowPubKey, secretHash, depositCoin, null, null);
+    }
+
+    public SwapPeerData(@Nullable String swapPubKey, String escrowPubKey, @Nullable String secretHash, @Nullable String depositCoin,
+                        @Nullable String btczAddress, @Nullable String swapCoinAddress) {
+        this.swapPubKey = swapPubKey;
+        this.escrowPubKey = escrowPubKey;
+        this.secretHash = secretHash;
+        this.depositCoin = depositCoin;
+        this.btczAddress = btczAddress;
+        this.swapCoinAddress = swapCoinAddress;
+    }
+
+    /**
+     * This trader's address on a chain: BTCZ, or the swap coin.
+     */
+    @Nullable
+    public String getAddress(String coin) {
+        return "BTCZ".equals(coin) ? btczAddress : swapCoinAddress;
+    }
 
     @Override
     public protobuf.SwapPeerData toProtoMessage() {
@@ -43,13 +69,16 @@ public class SwapPeerData implements NetworkPayload, PersistablePayload {
         if (swapPubKey != null) builder.setSwapPubKey(swapPubKey);
         if (secretHash != null) builder.setSecretHash(secretHash);
         if (depositCoin != null) builder.setDepositCoin(depositCoin);
+        if (btczAddress != null) builder.setBtczAddress(btczAddress);
+        if (swapCoinAddress != null) builder.setSwapCoinAddress(swapCoinAddress);
         return builder.build();
     }
 
     @Nullable
     public static SwapPeerData fromProto(protobuf.SwapPeerData proto) {
         if (proto.getEscrowPubKey().isEmpty()) return null;
-        return new SwapPeerData(emptyToNull(proto.getSwapPubKey()), proto.getEscrowPubKey(), emptyToNull(proto.getSecretHash()), emptyToNull(proto.getDepositCoin()));
+        return new SwapPeerData(emptyToNull(proto.getSwapPubKey()), proto.getEscrowPubKey(), emptyToNull(proto.getSecretHash()), emptyToNull(proto.getDepositCoin()),
+                emptyToNull(proto.getBtczAddress()), emptyToNull(proto.getSwapCoinAddress()));
     }
 
     private static String emptyToNull(String value) {

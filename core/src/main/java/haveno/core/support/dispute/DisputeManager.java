@@ -48,6 +48,8 @@ import haveno.common.util.Tuple2;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.swap.SwapPayoutOffer;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.offer.OfferPayload;
@@ -1050,7 +1052,12 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
             String unsignedPayoutTxHex = receiver.getUnsignedPayoutTxHex();
             // (BitcoinZ escrows have no multisig state to wait for, so the payout can always be created)
             boolean isBitcoinZ = BtczOfferService.isBitcoinZ();
-            if (!trade.isPayoutPublished() && (isBitcoinZ || receiver.getUpdatedMultisigHex() != null) && (unsignedPayoutTxHex == null || !trade.isDisputePayoutTxFor(unsignedPayoutTxHex, disputeResult))) {
+            boolean isSwap = SwapTradeService.isSwap(trade);
+            SwapPayoutOffer swapPayouts = null;
+            if (isSwap) {
+                unsignedPayoutTxHex = null; // a swap's escrows are paid out by the payouts below
+                if (!trade.isPayoutPublished()) swapPayouts = trade.getProcessModel().getSwapTradeService().createDisputePayouts(trade, disputeResult);
+            } else if (!trade.isPayoutPublished() && (isBitcoinZ || receiver.getUpdatedMultisigHex() != null) && (unsignedPayoutTxHex == null || !trade.isDisputePayoutTxFor(unsignedPayoutTxHex, disputeResult))) {
                 if (isBitcoinZ) unsignedPayoutTxHex = trade.createBtczDisputePayoutTx(dispute.getContract(), disputeResult);
                 else unsignedPayoutTxHex = trade.createDisputePayoutTx(dispute.getContract(), disputeResult, true).getTxSet().getMultisigTxHex();
             }
@@ -1065,6 +1072,7 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                     trade.getSelf().getUpdatedMultisigHex(),
                     unsignedPayoutTxHex, // include dispute payout tx if arbitrator has their updated multisig info
                     deferPublishPayout); // instruct trader to defer publishing payout tx because peer is expected to publish imminently
+            disputeClosedMessage.setSwapPayoutOffer(swapPayouts);
             receiverPeer.setDisputeClosedMessage(disputeClosedMessage);
 
             // send dispute closed message

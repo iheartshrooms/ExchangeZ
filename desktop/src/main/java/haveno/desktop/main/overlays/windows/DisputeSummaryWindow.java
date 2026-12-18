@@ -37,6 +37,7 @@ import haveno.core.support.dispute.DisputeManager;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.dispute.mediation.MediationManager;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -357,6 +358,11 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
                 sellerGetsTradeAmountRadioButton, sellerGetsAllRadioButton,
                 customRadioButton);
 
+        // a swap's escrows hold no trade amount, so the arbitrator chooses who gets both deposits, or a custom split
+        if (SwapTradeService.isSwap(trade)) {
+            radioButtonPane.getChildren().removeAll(buyerGetsTradeAmountRadioButton, sellerGetsTradeAmountRadioButton);
+        }
+
         addTopLabelWithVBox(gridPane, ++rowIndex, Res.get("disputeSummaryWindow.payout"), radioButtonPane, 0);
 
         tradeAmountToggleGroup = new ToggleGroup();
@@ -399,7 +405,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
         if (buyerAmount == null || sellerAmount == null || buyerAmount.signum() < 0 || sellerAmount.signum() < 0) return false;
         if (trade.isPayoutPublished()) return true; // the stored ruling can spend less than the expected deposits
         Contract contract = dispute.getContract();
-        BigInteger tradeAmount = contract.getTradeAmount();
+        BigInteger tradeAmount = SwapTradeService.isSwap(trade) ? BigInteger.ZERO : contract.getTradeAmount(); // a swap's escrows hold only the deposits
         BigInteger expected = tradeAmount
                 .add(trade.getBuyer().getSecurityDeposit())
                 .add(trade.getSeller().getSecurityDeposit());
@@ -798,6 +804,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
             // should not happen
             throw new IllegalStateException("Unknown radio button");
         }
+        if (SwapTradeService.isSwap(trade)) payoutSuggestion = CoreDisputesService.toSwapPayoutSuggestion(payoutSuggestion); // a swap's winner gets both deposits
         disputesService.applyPayoutAmountsToDisputeResult(payoutSuggestion, dispute, disputeResult, -1);
         buyerPayoutAmountInputTextField.setText(HavenoUtils.formatXmr(disputeResult.getBuyerPayoutAmountBeforeCost()));
         sellerPayoutAmountInputTextField.setText(HavenoUtils.formatXmr(disputeResult.getSellerPayoutAmountBeforeCost()));

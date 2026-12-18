@@ -1254,6 +1254,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     public void onTradeCompleted(Trade trade) {
         synchronized (trade) {
             if (trade.isCompleted()) return; // already completed, e.g. automatically
+            if (SwapTradeService.hasUnsettledLock(trade)) throw new IllegalStateException("The swap lock of trade " + trade.getShortId() + " is not claimed or refunded yet, so the trade cannot be completed");
             // Mark completed BEFORE adding: add() synchronously appends a snapshot to the closed log,
             // so this persisted flag must already be set. Do not reorder.
             trade.setCompleted(true);
@@ -1271,7 +1272,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         for (Trade trade : getOpenTrades()) {
             boolean isSettled = trade.isCanceled() || (trade.isBuyer() ? trade.isPaymentReceivedMessageProcessed() : trade.isPaymentReceived()); // buyer awaits the seller's message
             if (SwapTradeService.isSwap(trade)) isSettled = true; // a swap's deposits are paid back only once both traders have claimed
-            if (!isSettled || !trade.isPayoutUnlocked() || trade.getDisputeState().isDisputed()) continue;
+            if (!isSettled || !trade.isPayoutUnlocked() || trade.getDisputeState().isDisputed() || SwapTradeService.hasUnsettledLock(trade)) continue;
             log.info("Completing {} {} automatically", trade.getClass().getSimpleName(), trade.getShortId());
             onTradeCompleted(trade);
         }

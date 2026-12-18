@@ -29,6 +29,7 @@ import haveno.common.crypto.Sig;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.network.MessageState;
@@ -41,6 +42,8 @@ import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.payload.ZelleAccountPayload;
 import haveno.core.support.dispute.Dispute;
+import haveno.core.support.SupportType;
+import haveno.core.support.dispute.messages.DisputeClosedMessage;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.DisputeResult.Winner;
 import haveno.core.trade.messages.CancelTradeMessage;
@@ -1333,7 +1336,10 @@ public class TradeTest {
         SwapNodeService node = mock(SwapNodeService.class);
         when(node.getCoin()).thenReturn(SwapCoin.BTC);
         SwapNodes nodes = new SwapNodes(List.of(node));
-        SwapTradeService service = new SwapTradeService(nodes, user);
+        BtczWalletService payoutWallet = mock(BtczWalletService.class);
+        when(payoutWallet.getNewAddress()).thenReturn("t1buyer");
+        when(node.getNewAddress()).thenReturn("bcrt1qbuyer");
+        SwapTradeService service = new SwapTradeService(nodes, user, payoutWallet);
 
         // without a ready Bitcoin node the buyer cannot start
         assertThrows(IllegalStateException.class, () -> service.prepareSelf(trade));
@@ -1357,12 +1363,14 @@ public class TradeTest {
         String hash = own.getSecretHash();
         assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getArbitrator(), new SwapPeerData(key, key, null, null)));
         assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, hash, "BTCZ")));
-        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTC"))); // not the offer's
-        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData("02ab", key, null, "BTCZ")));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTC", "t1a", "bcrt1qa"))); // not the offer's
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData("02ab", key, null, "BTCZ", "t1a", "bcrt1qa")));
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTCZ"))); // no payout addresses
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getArbitrator(), new SwapPeerData(null, key, null, null, "t1a", "bcrt1qa")));
         assertNull(SwapTradeService.getDepositEscrow(trade));
-        SwapPeerData seller = new SwapPeerData(key, Utils.HEX.encode(new ECKey().getPubKey()), null, "BTCZ");
+        SwapPeerData seller = new SwapPeerData(key, Utils.HEX.encode(new ECKey().getPubKey()), null, "BTCZ", "t1seller", "bcrt1qseller");
         service.applyPeerData(trade, trade.getSeller(), seller);
-        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTCZ"))); // changed
+        assertThrows(IllegalArgumentException.class, () -> service.applyPeerData(trade, trade.getSeller(), new SwapPeerData(key, key, null, "BTCZ", "t1seller", "bcrt1qseller"))); // changed
         service.applyPeerData(trade, trade.getArbitrator(), new SwapPeerData(null, Utils.HEX.encode(new ECKey().getPubKey()), null, null));
         assertFalse(SwapTradeService.isDepositOnSwapChain(trade, trade.getSeller()));
 
@@ -1370,6 +1378,9 @@ public class TradeTest {
         SwapEscrow escrow = SwapTradeService.getDepositEscrow(trade);
         assertNotNull(escrow);
         assertTrue(escrow.hasKey(Utils.HEX.decode(own.getEscrowPubKey())));
+        assertEquals("t1buyer", own.getAddress("BTCZ")); // own payout addresses, for dispute payouts
+        assertEquals("bcrt1qbuyer", own.getAddress("BTC"));
+        assertEquals("bcrt1qseller", trade.getSeller().getSwapPeerData().getAddress("BTC"));
         assertTrue(escrow.hasKey(Utils.HEX.decode(seller.getEscrowPubKey())));
         assertTrue(Arrays.equals(SwapTradeService.getSecretHash(trade), Utils.HEX.decode(hash)));
     }
@@ -1626,6 +1637,82 @@ public class TradeTest {
         BigInteger deposit = BtczOfferService.getSecurityDeposit(payload, trade.getAmount(), true);
         BigInteger halfFee = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
         assertEquals(Map.of("bcrt1qbuyer", deposit.subtract(halfFee), "bcrt1qseller", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    @Test
+    public void testSwapDisputeRulingsSplitEachEscrowInProportion() {
+        Trade trade = mock(Trade.class);
+        TradePeer buyer = new TradePeer();
+        TradePeer seller = new TradePeer();
+        String key = Utils.HEX.encode(new ECKey().getPubKey());
+        buyer.setSwapPeerData(new SwapPeerData(key, key, null, "BTC", "t1buyer", "bcrt1qbuyer"));
+        seller.setSwapPeerData(new SwapPeerData(key, key, null, "BTC", "t1seller", "bcrt1qseller"));
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+
+        // the ruling gives the buyer 3 parts in 4 of the deposits, the fee split evenly
+        DisputeResult ruling = new DisputeResult("tradeId", 0);
+        ruling.setBuyerPayoutAmountBeforeCost(BigInteger.valueOf(300));
+        ruling.setSellerPayoutAmountBeforeCost(BigInteger.valueOf(100));
+        ruling.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.BUYER_AND_SELLER);
+        assertEquals(Map.of("bcrt1qbuyer", 5_475L, "bcrt1qseller", 1_425L), SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+        assertEquals(Map.of("t1buyer", 74_999_500L, "t1seller", 24_999_500L), SwapTradeService.getDisputePayoutOutputs(trade, "BTCZ", 100_000_000, 1_000, ruling));
+
+        // the side the ruling names pays the fee
+        ruling.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.BUYER_ONLY);
+        assertEquals(Map.of("bcrt1qbuyer", 4_875L, "bcrt1qseller", 2_025L), SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+        ruling.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.SELLER_ONLY);
+        assertEquals(Map.of("bcrt1qbuyer", 6_075L, "bcrt1qseller", 825L), SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+
+        // a share too small to send goes to the other trader
+        ruling.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.BUYER_AND_SELLER);
+        ruling.setBuyerPayoutAmountBeforeCost(BigInteger.valueOf(390));
+        ruling.setSellerPayoutAmountBeforeCost(BigInteger.valueOf(10));
+        assertEquals(Map.of("bcrt1qbuyer", 6_900L), SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+
+        // all to one side, which pays the whole fee
+        ruling.setBuyerPayoutAmountBeforeCost(BigInteger.ZERO);
+        ruling.setSellerPayoutAmountBeforeCost(BigInteger.valueOf(400));
+        assertEquals(Map.of("bcrt1qseller", 6_900L), SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+
+        // a ruling paying nothing, or a trader without an address, is refused
+        ruling.setSellerPayoutAmountBeforeCost(BigInteger.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+        ruling.setSellerPayoutAmountBeforeCost(BigInteger.valueOf(400));
+        seller.setSwapPeerData(new SwapPeerData(key, key, null, "BTC"));
+        assertThrows(IllegalStateException.class, () -> SwapTradeService.getDisputePayoutOutputs(trade, "BTC", 8_100, 1_200, ruling));
+
+        // a ruling for one side of a swap gives it both deposits: the trader who did not hold up its end loses its deposit
+        assertEquals(CoreDisputesService.PayoutSuggestion.BUYER_GETS_ALL, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.BUYER_GETS_TRADE_AMOUNT));
+        assertEquals(CoreDisputesService.PayoutSuggestion.SELLER_GETS_ALL, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.SELLER_GETS_TRADE_AMOUNT));
+        assertEquals(CoreDisputesService.PayoutSuggestion.CUSTOM, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.CUSTOM));
+
+        // a trader whose lock is out keeps watching the chains, and cannot complete the trade, until it claims or refunds
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        when(trade.getOffer()).thenReturn(offer);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        when(trade.getSelf()).thenReturn(buyer);
+        assertFalse(SwapTradeService.hasUnsettledLock(trade));
+        buyer.setSwapLock(SwapLock.pending("BTC", 10_800, 500));
+        assertFalse(SwapTradeService.hasUnsettledLock(trade)); // not out yet
+        buyer.setSwapLock(buyer.getSwapLock().sent("cc".repeat(32), 0));
+        assertTrue(SwapTradeService.hasUnsettledLock(trade));
+        buyer.setSwapRefundTxId("dd".repeat(32));
+        assertFalse(SwapTradeService.hasUnsettledLock(trade));
+        buyer.setSwapRefundTxId(null);
+        buyer.setSwapClaimTxId("ee".repeat(32));
+        assertFalse(SwapTradeService.hasUnsettledLock(trade));
+
+        // the arbitrator's payouts travel with its ruling
+        DisputeClosedMessage message = new DisputeClosedMessage(ruling, new NodeAddress("arbitrator.onion", 9999), "uid", SupportType.ARBITRATION, null, null, false);
+        assertFalse(message.hasPayout());
+        SwapPayoutOffer payouts = new SwapPayoutOffer("btczpayout", 1_200, List.of(new byte[] {1, 2}));
+        message.setSwapPayoutOffer(payouts);
+        message = DisputeClosedMessage.fromProto(message.toProtoNetworkEnvelope().getDisputeClosedMessage(), "1");
+        assertTrue(message.hasPayout());
+        assertTrue(payouts.sameAs(message.getSwapPayoutOffer()));
     }
 
     // a deposit paying 4,050 satoshis to the escrow at the given output
