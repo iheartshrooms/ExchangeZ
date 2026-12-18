@@ -19,7 +19,10 @@ package haveno.desktop.main.funds;
 
 import com.google.inject.Inject;
 import haveno.common.config.Config;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodes;
 import haveno.desktop.Navigation;
 import haveno.desktop.util.Accessibility;
 import haveno.desktop.common.view.ActivatableView;
@@ -30,6 +33,8 @@ import haveno.desktop.common.view.ViewLoader;
 import haveno.desktop.main.MainView;
 import haveno.desktop.main.funds.btcz.BtczWalletView;
 import haveno.desktop.main.funds.deposit.DepositView;
+import haveno.desktop.main.funds.swapcoin.BtcWalletView;
+import haveno.desktop.main.funds.swapcoin.LtcWalletView;
 import haveno.desktop.main.funds.transactions.TransactionsView;
 import haveno.desktop.main.funds.withdrawal.WithdrawalView;
 import javafx.beans.value.ChangeListener;
@@ -58,7 +63,7 @@ public class FundsView extends ActivatableView<VBox, Void> {
     @FXML
     Separator headerSeparator;
     @FXML
-    Tab depositTab, withdrawalTab, transactionsTab, btczTab;
+    Tab depositTab, withdrawalTab, transactionsTab, btczTab, btcTab, ltcTab;
 
     private Navigation.Listener navigationListener;
     private ChangeListener<Tab> tabChangeListener;
@@ -66,11 +71,13 @@ public class FundsView extends ActivatableView<VBox, Void> {
 
     private final ViewLoader viewLoader;
     private final Navigation navigation;
+    private final SwapNodes swapNodes;
 
     @Inject
-    public FundsView(CachingViewLoader viewLoader, Navigation navigation) {
+    public FundsView(CachingViewLoader viewLoader, Navigation navigation, SwapNodes swapNodes) {
         this.viewLoader = viewLoader;
         this.navigation = navigation;
+        this.swapNodes = swapNodes;
     }
 
     @Override
@@ -80,9 +87,14 @@ public class FundsView extends ActivatableView<VBox, Void> {
         withdrawalTab.setText(Res.get("funds.tab.withdrawal"));
         transactionsTab.setText(Res.get("funds.tab.transactions"));
         btczTab.setText(Res.get("funds.tab.btcz"));
+        btcTab.setText(SwapCoin.BTC.getDisplayName());
+        ltcTab.setText(SwapCoin.LTC.getDisplayName());
 
         // on a BitcoinZ network the Monero wallet does not run, so only the BitcoinZ tab is shown
         if (!Config.baseCurrencyNetwork().isMonero()) tabPane.getTabs().removeAll(depositTab, withdrawalTab, transactionsTab);
+        // the wallets of the atomic swap coins, each only when its node is set up
+        if (!BtczOfferService.isBitcoinZ() || !swapNodes.get(SwapCoin.BTC).isConfigured()) tabPane.getTabs().remove(btcTab);
+        if (!BtczOfferService.isBitcoinZ() || !swapNodes.get(SwapCoin.LTC).isConfigured()) tabPane.getTabs().remove(ltcTab);
 
         // preserve the tab content's clipping when a view exceeds the available space
         Rectangle contentClip = new Rectangle();
@@ -122,6 +134,10 @@ public class FundsView extends ActivatableView<VBox, Void> {
                 navigation.navigateTo(MainView.class, FundsView.class, TransactionsView.class);
             else if (newValue == btczTab)
                 navigation.navigateTo(MainView.class, FundsView.class, BtczWalletView.class);
+            else if (newValue == btcTab)
+                navigation.navigateTo(MainView.class, FundsView.class, BtcWalletView.class);
+            else if (newValue == ltcTab)
+                navigation.navigateTo(MainView.class, FundsView.class, LtcWalletView.class);
         };
     }
 
@@ -142,6 +158,10 @@ public class FundsView extends ActivatableView<VBox, Void> {
             navigation.navigateTo(MainView.class, FundsView.class, TransactionsView.class);
         else if (tabPane.getSelectionModel().getSelectedItem() == btczTab)
             navigation.navigateTo(MainView.class, FundsView.class, BtczWalletView.class);
+        else if (tabPane.getSelectionModel().getSelectedItem() == btcTab)
+            navigation.navigateTo(MainView.class, FundsView.class, BtcWalletView.class);
+        else if (tabPane.getSelectionModel().getSelectedItem() == ltcTab)
+            navigation.navigateTo(MainView.class, FundsView.class, LtcWalletView.class);
     }
 
     @Override
@@ -153,7 +173,8 @@ public class FundsView extends ActivatableView<VBox, Void> {
 
     private void loadView(Class<? extends View> viewClass) {
         // links to the Monero wallet's screens open the BitcoinZ wallet on a BitcoinZ network
-        if (!Config.baseCurrencyNetwork().isMonero()) viewClass = BtczWalletView.class;
+        boolean swapCoinWallet = viewClass == BtcWalletView.class || viewClass == LtcWalletView.class;
+        if (!Config.baseCurrencyNetwork().isMonero() && !swapCoinWallet) viewClass = BtczWalletView.class;
         View view = viewLoader.load(viewClass);
 
         if (view instanceof DepositView)
@@ -164,6 +185,10 @@ public class FundsView extends ActivatableView<VBox, Void> {
             currentTab = transactionsTab;
         else if (view instanceof BtczWalletView)
             currentTab = btczTab;
+        else if (view instanceof BtcWalletView)
+            currentTab = btcTab;
+        else if (view instanceof LtcWalletView)
+            currentTab = ltcTab;
 
         Region controls = view instanceof TransactionsView transactionsView ? transactionsView.getHeaderControls() : null;
         if (controls == null) headerControls.getChildren().clear();
