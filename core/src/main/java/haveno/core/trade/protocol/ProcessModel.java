@@ -42,6 +42,7 @@ import haveno.common.proto.persistable.PersistablePayload;
 import haveno.common.taskrunner.Model;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.btcz.BtczTradeService;
+import haveno.core.swap.SwapPayoutOffer;
 import haveno.core.swap.SwapSecrets;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.filter.FilterManager;
@@ -81,6 +82,7 @@ import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.ArrayList;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // Fields marked as transient are only used during protocol execution which are based on directMessages so we do not
@@ -172,6 +174,19 @@ public class ProcessModel implements Model, PersistablePayload {
     @Getter
     @Setter
     private SwapSecrets swapSecrets; // ExchangeZ atomic swaps: this party's own keys and the buyer's secret
+    @Nullable
+    @Getter
+    @Setter
+    private SwapPayoutOffer swapPayoutOffer; // ExchangeZ atomic swaps: the deposits' payouts the seller signed, as sent or received
+    @Getter
+    @Setter
+    private boolean swapPayoutMessageAcked; // ExchangeZ atomic swaps: whether the buyer acknowledged the seller's payouts
+    @Getter
+    @Setter
+    private List<String> swapPayoutTxIds = new ArrayList<>(); // ExchangeZ atomic swaps: the deposits' payouts, BitcoinZ's first, once published or found
+    @Getter
+    @Setter
+    private List<String> swapPayoutTxHexes = new ArrayList<>();
     @Getter
     @Setter
     private long tradeProtocolErrorHeight;
@@ -266,6 +281,10 @@ public class ProcessModel implements Model, PersistablePayload {
         Optional.ofNullable(tradeFeeAddress).ifPresent(e -> builder.setTradeFeeAddress(tradeFeeAddress));
         Optional.ofNullable(multisigAddress).ifPresent(e -> builder.setMultisigAddress(multisigAddress));
         Optional.ofNullable(swapSecrets).ifPresent(e -> builder.setSwapSecrets(swapSecrets.toProtoMessage()));
+        Optional.ofNullable(swapPayoutOffer).ifPresent(e -> builder.setSwapPayoutOffer(swapPayoutOffer.toProtoMessage()));
+        builder.setSwapPayoutMessageAcked(swapPayoutMessageAcked);
+        builder.addAllSwapPayoutTxIds(swapPayoutTxIds);
+        builder.addAllSwapPayoutTxHexes(swapPayoutTxHexes);
         return builder.build();
     }
 
@@ -292,6 +311,10 @@ public class ProcessModel implements Model, PersistablePayload {
         processModel.setTradeFeeAddress(ProtoUtil.stringOrNullFromProto(proto.getTradeFeeAddress()));
         processModel.setMultisigAddress(ProtoUtil.stringOrNullFromProto(proto.getMultisigAddress()));
         processModel.setSwapSecrets(proto.hasSwapSecrets() ? SwapSecrets.fromProto(proto.getSwapSecrets()) : null);
+        processModel.setSwapPayoutOffer(proto.hasSwapPayoutOffer() ? SwapPayoutOffer.fromProto(proto.getSwapPayoutOffer()) : null);
+        processModel.setSwapPayoutMessageAcked(proto.getSwapPayoutMessageAcked());
+        processModel.setSwapPayoutTxIds(new ArrayList<>(proto.getSwapPayoutTxIdsList()));
+        processModel.setSwapPayoutTxHexes(new ArrayList<>(proto.getSwapPayoutTxHexesList()));
 
         // deprecated fields need to be read in order to migrate to new fields
         String paymentSentMessageStateSellerString = ProtoUtil.stringOrNullFromProto(proto.getPaymentSentMessageStateSeller());

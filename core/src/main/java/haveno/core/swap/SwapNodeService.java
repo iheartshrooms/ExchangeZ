@@ -40,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -354,6 +355,29 @@ public class SwapNodeService implements ReserveWallet {
             }
         }
         return -1;
+    }
+
+    // how many recent transactions of each app wallet findSpendingTransaction() looks through
+    private static final int SPEND_SEARCH_DEPTH = 500;
+
+    /**
+     * The transaction that spends an output of a watched address, such as an escrow payout or
+     * a lock's claim, as its raw hex, if either app wallet has it.
+     */
+    public Optional<String> findSpendingTransaction(String txid, int vout) {
+        Set<String> checked = new HashSet<>();
+        for (BtczRpcClient client : List.of(watchClient, walletClient)) {
+            for (JsonElement element : client.call("listtransactions", "*", SPEND_SEARCH_DEPTH, 0, true).getAsJsonArray()) {
+                String candidate = element.getAsJsonObject().get("txid").getAsString();
+                if (candidate.equalsIgnoreCase(txid) || !checked.add(candidate)) continue;
+                String hex = client.call("gettransaction", candidate, true).getAsJsonObject().get("hex").getAsString();
+                for (JsonElement input : decodeTransaction(hex).getAsJsonArray("vin")) {
+                    JsonObject in = input.getAsJsonObject();
+                    if (in.has("txid") && txid.equalsIgnoreCase(in.get("txid").getAsString()) && in.get("vout").getAsInt() == vout) return Optional.of(hex);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**

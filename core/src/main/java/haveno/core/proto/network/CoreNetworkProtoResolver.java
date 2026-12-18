@@ -54,6 +54,7 @@ import haveno.core.trade.messages.PaymentSentMessage;
 import haveno.core.trade.messages.SignContractRequest;
 import haveno.core.trade.messages.SignContractResponse;
 import haveno.core.trade.messages.SwapLockMessage;
+import haveno.core.trade.messages.SwapPayoutMessage;
 import haveno.network.p2p.AckMessage;
 import haveno.network.p2p.BundleOfEnvelopes;
 import haveno.network.p2p.CloseConnectionMessage;
@@ -146,6 +147,8 @@ public class CoreNetworkProtoResolver extends CoreProtoResolver implements Netwo
                     return DepositsConfirmedMessage.fromProto(proto.getDepositsConfirmedMessage(), this, messageVersion);
                 case SWAP_LOCK_MESSAGE:
                     return SwapLockMessage.fromProto(proto.getSwapLockMessage(), messageVersion);
+                case SWAP_PAYOUT_MESSAGE:
+                    return SwapPayoutMessage.fromProto(proto.getSwapPayoutMessage(), messageVersion);
 
                 case PAYMENT_SENT_MESSAGE:
                     return PaymentSentMessage.fromProto(proto.getPaymentSentMessage(), messageVersion);

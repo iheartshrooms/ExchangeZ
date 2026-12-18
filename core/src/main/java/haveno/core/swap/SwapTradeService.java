@@ -23,6 +23,8 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.core.btcz.BtczFees;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeService;
+import haveno.core.btcz.model.BtczSignResult;
 import haveno.core.btcz.model.BtczUnspentOutput;
 import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.wallet.BtczWalletService;
@@ -33,20 +35,25 @@ import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.swap.script.SwapChain;
 import haveno.core.swap.script.SwapEscrow;
+import haveno.core.swap.script.SwapEscrowPayout;
 import haveno.core.swap.script.SwapScript;
 import haveno.core.swap.script.SwapSecret;
 import haveno.core.swap.script.SwapSpend;
 import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.MakerTrade;
 import haveno.core.trade.Trade;
+import haveno.core.trade.protocol.ProcessModel;
 import haveno.core.trade.protocol.TradePeer;
 import haveno.core.user.User;
 import java.math.BigInteger;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
@@ -423,6 +430,7 @@ public class SwapTradeService {
         TradePeer self = trade.getSelf();
         if (self.getSwapClaimTxHex() != null) {
             rebroadcastBtczClaim(trade);
+            maybeCompletePayouts(trade);
             return;
         }
         SwapLock sellerLock = trade.getSeller().getSwapLock();
@@ -538,6 +546,7 @@ public class SwapTradeService {
         }
         if (self.getSwapClaimTxHex() != null) {
             rebroadcastSwapCoinClaim(node, self);
+            maybeOfferPayouts(trade, node);
             return;
         }
         byte[] secret = findSecret(trade);
@@ -606,6 +615,288 @@ public class SwapTradeService {
             }
         }
         return null;
+    }
+
+    // ------------------------------------------- deposits back -------------------------------------------
+
+    /**
+     * The buyer accepts a swap coin payout fee of up to 3 times its own estimate for it, or 5,000
+     * of the coin's smallest units if that is more, since fee estimates differ between nodes.
+     */
+    public static final long MAX_PAYOUT_FEE_MULTIPLE = 3;
+    public static final long MIN_PAYOUT_FEE_ALLOWANCE = 5_000;
+
+    private static final long PAYOUT_MESSAGE_RESEND_MS = TimeUnit.MINUTES.toMillis(10);
+    private final Map<String, Long> payoutMessageSentTimes = new ConcurrentHashMap<>();
+
+    /**
+     * The traders whose deposits are in a coin (BTCZ, or the swap coin), maker first.
+     */
+    public static List<TradePeer> getDepositors(Trade trade, String coin) {
+        List<TradePeer> depositors = new ArrayList<>();
+        for (TradePeer trader : List.of(trade.getMaker(), trade.getTaker())) {
+            if (coin.equals(getDepositCoin(trader))) depositors.add(trader);
+        }
+        return depositors;
+    }
+
+    // where a trader's deposit comes back: its payout address in the contract, in its deposit coin
+    private static String getPayoutAddress(Trade trade, TradePeer trader) {
+        return trader == trade.getBuyer() ? trade.getContract().getBuyerPayoutAddressString() : trade.getContract().getSellerPayoutAddressString();
+    }
+
+    // each depositor's escrow amount less an even share of the payout's network fee, the first depositor paying any remainder
+    private static List<Long> getPayoutAmounts(Trade trade, List<TradePeer> depositors, String coin, long fee) {
+        List<Long> amounts = new ArrayList<>();
+        long share = fee / depositors.size();
+        for (int i = 0; i < depositors.size(); i++) {
+            TradePeer depositor = depositors.get(i);
+            long escrowAmount = BtczTradeService.getSwapEscrowAmount(trade.getOffer().getOfferPayload(), trade.getAmount(), trade.getPrice(),
+                    depositor == trade.getBuyer(), coin).longValueExact();
+            long amount = escrowAmount - share - (i == 0 ? fee % depositors.size() : 0);
+            if (amount <= 0 || (!AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin) && SwapAmounts.isDust(BigInteger.valueOf(amount)))) {
+                throw new IllegalStateException("A deposit of " + escrowAmount + " cannot pay its share of a " + fee + " payout fee");
+            }
+            amounts.add(amount);
+        }
+        return amounts;
+    }
+
+    /**
+     * The BitcoinZ escrow's payout: each trader whose deposit is in BTCZ gets it back, less an
+     * even share of the network fee.
+     */
+    public static Map<String, BigInteger> getBtczPayoutOutputs(Trade trade) {
+        List<TradePeer> depositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        List<Long> amounts = getPayoutAmounts(trade, depositors, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ, BtczFees.DEFAULT_FEE.longValueExact());
+        Map<String, BigInteger> outputs = new LinkedHashMap<>();
+        for (int i = 0; i < depositors.size(); i++) outputs.merge(getPayoutAddress(trade, depositors.get(i)), BigInteger.valueOf(amounts.get(i)), BigInteger::add);
+        return outputs;
+    }
+
+    private static List<String> getDepositTxids(List<TradePeer> depositors) {
+        List<String> txids = new ArrayList<>();
+        for (TradePeer depositor : depositors) txids.add(Objects.requireNonNull(depositor.getDepositTxHash(), "A deposit's id is unknown"));
+        return txids;
+    }
+
+    /**
+     * The swap coin escrow's payout, as every party builds it from the trade's data and the fee:
+     * it spends each deposit's escrow output, maker's first, and pays each trader whose deposit is
+     * in the swap coin its deposit back, less an even share of the fee.
+     */
+    public SwapEscrowPayout getSwapCoinPayout(Trade trade, SwapNodeService node, long fee) {
+        String coin = getCoin(trade).name();
+        List<TradePeer> depositors = getDepositors(trade, coin);
+        SwapEscrow escrow = Objects.requireNonNull(getDepositEscrow(trade), "No deposit escrow");
+        List<Long> amounts = getPayoutAmounts(trade, depositors, coin, fee);
+        List<SwapEscrowPayout.Output> outputs = new ArrayList<>();
+        for (int i = 0; i < depositors.size(); i++) outputs.add(new SwapEscrowPayout.Output(node.getScriptPubKey(getPayoutAddress(trade, depositors.get(i))), amounts.get(i)));
+        return new SwapEscrowPayout(escrow, getSwapCoinEscrowOutputs(trade, node), outputs);
+    }
+
+    // each swap coin deposit's escrow output, maker's first
+    private List<SwapOutput> getSwapCoinEscrowOutputs(Trade trade, SwapNodeService node) {
+        String coin = getCoin(trade).name();
+        SwapEscrow escrow = Objects.requireNonNull(getDepositEscrow(trade), "No deposit escrow");
+        String escrowScript = Utils.HEX.encode(escrow.getScriptPubKey());
+        List<SwapOutput> escrowOutputs = new ArrayList<>();
+        for (TradePeer depositor : getDepositors(trade, coin)) {
+            String hex = depositor.getDepositTxHex() != null ? depositor.getDepositTxHex() : node.getTransactionHex(depositor.getDepositTxHash());
+            JsonArray outputs = node.decodeTransaction(hex).getAsJsonArray("vout");
+            SwapOutput escrowOutput = null;
+            for (int i = 0; i < outputs.size(); i++) {
+                JsonObject output = outputs.get(i).getAsJsonObject();
+                String script = output.getAsJsonObject("scriptPubKey").get("hex").getAsString();
+                if (escrowScript.equalsIgnoreCase(script)) escrowOutput = new SwapOutput(depositor.getDepositTxHash(), i, script, SwapCoin.toSatoshis(output.get("value")), 0);
+            }
+            if (escrowOutput == null) throw new IllegalStateException("A " + coin + " deposit does not pay the escrow");
+            escrowOutputs.add(escrowOutput);
+        }
+        return escrowOutputs;
+    }
+
+    // a fee for the swap coin escrow's payout: about one claim's fee per input and output
+    private static long estimatePayoutFee(SwapNodeService node, int depositors) {
+        return node.getSwapSpendFee() * (depositors + 1);
+    }
+
+    // the seller, once its claim of the swap coin confirms, signs the deposits' payouts and sends them to the buyer
+    private void maybeOfferPayouts(Trade trade, SwapNodeService node) {
+        ProcessModel processModel = trade.getProcessModel();
+        if (processModel.getSwapPayoutOffer() == null) {
+            if (node.getConfirmations(trade.getSelf().getSwapClaimTxId()) < 1) {
+                waitFor(trade, "Waiting for this trader's claim of the swap coin to confirm before paying the deposits back");
+                return;
+            }
+            String btczPayoutHex = null;
+            List<TradePeer> btczDepositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+            if (!btczDepositors.isEmpty()) {
+                btczPayoutHex = processModel.getBtczTradeService().createAndSignPayout(getDepositTxids(btczDepositors), processModel.getMultisigAddress(),
+                        getBtczPayoutOutputs(trade), BtczFees.DEFAULT_FEE).getHex();
+            }
+            long fee = 0;
+            List<byte[]> signatures = new ArrayList<>();
+            List<TradePeer> coinDepositors = getDepositors(trade, getCoin(trade).name());
+            if (!coinDepositors.isEmpty()) {
+                fee = estimatePayoutFee(node, coinDepositors.size());
+                signatures = getSwapCoinPayout(trade, node, fee).sign(processModel.getSwapSecrets().getEscrowKey());
+            }
+            processModel.setSwapPayoutOffer(new SwapPayoutOffer(btczPayoutHex, fee, signatures));
+            persistNow(trade);
+            log.info("Signed the deposits' payouts of {} {} for the buyer: BitcoinZ {}, {} {}", trade.getClass().getSimpleName(), trade.getShortId(),
+                    btczPayoutHex != null, getCoin(trade).name(), !signatures.isEmpty());
+        }
+        if (processModel.isSwapPayoutMessageAcked()) return;
+        Long sent = payoutMessageSentTimes.get(trade.getId());
+        if (sent != null && System.currentTimeMillis() - sent < PAYOUT_MESSAGE_RESEND_MS) return;
+        payoutMessageSentTimes.put(trade.getId(), System.currentTimeMillis());
+        trade.getProtocol().sendSwapPayoutMessage();
+    }
+
+    /**
+     * Keeps the deposits' payouts the seller signed, as the buyer does when they arrive: a
+     * BitcoinZ payout if a deposit is in BTCZ, swap coin signatures if one is in the swap coin.
+     * They are checked when the buyer signs them.
+     */
+    public void applyPayoutOffer(Trade trade, SwapPayoutOffer offer) {
+        if (!isSwap(trade)) throw new IllegalArgumentException("Not a swap trade");
+        boolean btczDeposits = !getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ).isEmpty();
+        boolean coinDeposits = !getDepositors(trade, getCoin(trade).name()).isEmpty();
+        if (btczDeposits != (offer.getBtczPayoutTxHex() != null)) throw new IllegalArgumentException("The payouts do not match the BTCZ deposits");
+        if (coinDeposits == offer.getSwapCoinPayoutSignatures().isEmpty()) throw new IllegalArgumentException("The payouts do not match the " + getCoin(trade).name() + " deposits");
+        ProcessModel processModel = trade.getProcessModel();
+        if (!processModel.getSwapPayoutTxIds().isEmpty()) {
+            log.info("Already paid the deposits of {} {} back, ignoring the seller's payouts", trade.getClass().getSimpleName(), trade.getShortId());
+            return;
+        }
+        processModel.setSwapPayoutOffer(offer);
+        log.info("Got the deposits' payouts of {} {} from the seller", trade.getClass().getSimpleName(), trade.getShortId());
+    }
+
+    // the buyer, once its claim of the BTCZ confirms, checks and adds its signature to the seller's payouts and broadcasts them
+    private void maybeCompletePayouts(Trade trade) {
+        ProcessModel processModel = trade.getProcessModel();
+        if (!processModel.getSwapPayoutTxIds().isEmpty()) return;
+        SwapPayoutOffer offer = processModel.getSwapPayoutOffer();
+        if (offer == null) {
+            waitFor(trade, "Waiting for the seller's payouts of the deposits");
+            return;
+        }
+        if (btczWallet.getConfirmations(trade.getSelf().getSwapClaimTxId()) < 1) {
+            waitFor(trade, "Waiting for this trader's claim of the BTCZ to confirm before paying the deposits back");
+            return;
+        }
+        List<String> ids = new ArrayList<>();
+        List<String> hexes = new ArrayList<>();
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        List<TradePeer> btczDepositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        if (!btczDepositors.isEmpty()) {
+            BtczSignResult signed = tradeService.checkAndSignPayout(offer.getBtczPayoutTxHex(), getDepositTxids(btczDepositors), processModel.getMultisigAddress(),
+                    getBtczPayoutOutputs(trade), BtczFees.DEFAULT_FEE);
+            if (!signed.isComplete()) throw new IllegalArgumentException("The BitcoinZ payout is not complete with this trader's signature: " + signed.getErrors());
+            ids.add(tradeService.getTxid(signed.getHex()));
+            hexes.add(signed.getHex());
+        }
+        List<TradePeer> coinDepositors = getDepositors(trade, getCoin(trade).name());
+        SwapNodeService node = getNode(trade);
+        if (!coinDepositors.isEmpty()) {
+            if (node == null || !node.isReady()) {
+                waitFor(trade, getCoin(trade).getDisplayName() + " node is not ready to pay the deposits back");
+                return;
+            }
+            long maxFee = Math.max(MAX_PAYOUT_FEE_MULTIPLE * estimatePayoutFee(node, coinDepositors.size()), MIN_PAYOUT_FEE_ALLOWANCE);
+            if (offer.getSwapCoinPayoutFee() <= 0 || offer.getSwapCoinPayoutFee() > maxFee) {
+                throw new IllegalArgumentException("The seller's " + getCoin(trade).name() + " payout fee of " + offer.getSwapCoinPayoutFee() + " is not between 1 and " + maxFee);
+            }
+            SwapEscrowPayout payout = getSwapCoinPayout(trade, node, offer.getSwapCoinPayoutFee());
+            byte[] sellerKey = Utils.HEX.decode(trade.getSeller().getSwapPeerData().getEscrowPubKey());
+            if (!payout.verify(sellerKey, offer.getSwapCoinPayoutSignatures())) throw new IllegalArgumentException("The seller's signatures do not sign the expected " + getCoin(trade).name() + " payout");
+            ECKey ownKey = processModel.getSwapSecrets().getEscrowKey();
+            Map<byte[], List<byte[]>> signatures = new LinkedHashMap<>();
+            signatures.put(ownKey.getPubKey(), payout.sign(ownKey));
+            signatures.put(sellerKey, offer.getSwapCoinPayoutSignatures());
+            String hex = payout.complete(signatures);
+            ids.add(node.decodeTransaction(hex).get("txid").getAsString());
+            hexes.add(hex);
+        }
+
+        // saved before they are broadcast, then broadcast until they confirm (getPayoutConfirmations())
+        processModel.setSwapPayoutTxIds(ids);
+        processModel.setSwapPayoutTxHexes(hexes);
+        persistNow(trade);
+        log.info("Paying the deposits of {} {} back: {}", trade.getClass().getSimpleName(), trade.getShortId(), ids);
+        broadcastPayouts(trade);
+    }
+
+    // broadcasts the known payouts each on its chain, BitcoinZ's first; a payout a node already has is fine
+    private void broadcastPayouts(Trade trade) {
+        ProcessModel processModel = trade.getProcessModel();
+        List<String> hexes = processModel.getSwapPayoutTxHexes();
+        boolean btczFirst = !getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ).isEmpty();
+        for (int i = 0; i < hexes.size(); i++) {
+            try {
+                if (i == 0 && btczFirst) processModel.getBtczTradeService().broadcast(hexes.get(i));
+                else getNode(trade).broadcast(hexes.get(i));
+            } catch (RuntimeException e) {
+                if (!isAlreadyKnown(e)) throw e;
+            }
+        }
+    }
+
+    /**
+     * How far the deposits' payouts are confirmed, as every party follows them: the fewest
+     * confirmations among them, counted as BitcoinZ confirmations as for deposits
+     * (SwapCoin.toBtczConfirmations()). A party that did not broadcast them finds them as spends
+     * of the escrows it watches. Null until all are found; one a node no longer knows is broadcast again.
+     */
+    @Nullable
+    public Long getPayoutConfirmations(Trade trade) {
+        ProcessModel processModel = trade.getProcessModel();
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        List<TradePeer> btczDepositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        List<TradePeer> coinDepositors = getDepositors(trade, getCoin(trade).name());
+        SwapNodeService node = getNode(trade);
+        if (!coinDepositors.isEmpty() && (node == null || !node.isReady())) return null;
+
+        // find payouts this party did not broadcast; a trader looks only once it has claimed, since payouts come after both claims
+        if (processModel.getSwapPayoutTxIds().isEmpty()) {
+            if (!(trade instanceof ArbitratorTrade) && trade.getSelf().getSwapClaimTxId() == null) return null;
+            List<String> ids = new ArrayList<>();
+            List<String> hexes = new ArrayList<>();
+            if (!btczDepositors.isEmpty()) {
+                Optional<String> spend = tradeService.findEscrowSpend(getDepositTxids(btczDepositors), processModel.getMultisigAddress());
+                if (spend.isEmpty()) return null;
+                ids.add(tradeService.getTxid(spend.get()));
+                hexes.add(spend.get());
+            }
+            if (!coinDepositors.isEmpty()) {
+                SwapOutput escrowOutput = getSwapCoinEscrowOutputs(trade, node).get(0);
+                if (node.getTxOut(escrowOutput.getTxid(), escrowOutput.getVout()) != null) return null;
+                Optional<String> spend = node.findSpendingTransaction(escrowOutput.getTxid(), escrowOutput.getVout());
+                if (spend.isEmpty()) return null;
+                ids.add(node.decodeTransaction(spend.get()).get("txid").getAsString());
+                hexes.add(spend.get());
+            }
+            processModel.setSwapPayoutTxIds(ids);
+            processModel.setSwapPayoutTxHexes(hexes);
+            trade.requestPersistence();
+            log.info("Found the deposits' payouts of {} {}: {}", trade.getClass().getSimpleName(), trade.getShortId(), ids);
+        }
+
+        // their confirmations, broadcasting again one a node no longer knows
+        List<String> ids = processModel.getSwapPayoutTxIds();
+        long confirmations = Long.MAX_VALUE;
+        for (int i = 0; i < ids.size(); i++) {
+            boolean onBtcz = i == 0 && !btczDepositors.isEmpty();
+            long txConfirmations = onBtcz ? tradeService.getConfirmations(ids.get(i)) : node.getConfirmations(ids.get(i));
+            if (txConfirmations < 0) {
+                broadcastPayouts(trade);
+                txConfirmations = onBtcz ? tradeService.getConfirmations(ids.get(i)) : node.getConfirmations(ids.get(i));
+            }
+            confirmations = Math.min(confirmations, onBtcz ? txConfirmations : getCoin(trade).toBtczConfirmations(txConfirmations));
+        }
+        return confirmations;
     }
 
     // a node refusing a transaction it already has, in its mempool or chain

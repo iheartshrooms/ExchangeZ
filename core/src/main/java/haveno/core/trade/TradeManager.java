@@ -75,7 +75,9 @@ import haveno.core.trade.failed.FailedTradesManager;
 import haveno.core.trade.handlers.TradeResultHandler;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.messages.SwapLockMessage;
+import haveno.core.trade.messages.SwapPayoutMessage;
 import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
@@ -206,6 +208,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             AckMessage.class,
             DepositsConfirmedMessage.class,
             SwapLockMessage.class,
+            SwapPayoutMessage.class,
             CancelTradeMessage.class,
             PaymentSentMessage.class,
             PaymentReceivedMessage.class,
@@ -1267,6 +1270,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         if (!p2PService.getMailboxMessageService().getIsInitializedProperty().get()) return; // a mailbox message from before startup can still open a dispute
         for (Trade trade : getOpenTrades()) {
             boolean isSettled = trade.isCanceled() || (trade.isBuyer() ? trade.isPaymentReceivedMessageProcessed() : trade.isPaymentReceived()); // buyer awaits the seller's message
+            if (SwapTradeService.isSwap(trade)) isSettled = true; // a swap's deposits are paid back only once both traders have claimed
             if (!isSettled || !trade.isPayoutUnlocked() || trade.getDisputeState().isDisputed()) continue;
             log.info("Completing {} {} automatically", trade.getClass().getSimpleName(), trade.getShortId());
             onTradeCompleted(trade);
