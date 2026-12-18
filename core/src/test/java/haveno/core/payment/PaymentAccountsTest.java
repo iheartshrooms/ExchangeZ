@@ -17,6 +17,7 @@
 
 package haveno.core.payment;
 
+import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczTradeRules;
 import haveno.core.swap.SwapAmounts;
@@ -131,11 +132,20 @@ public class PaymentAccountsTest {
         assertTrue(PaymentMethod.ATOMIC_SWAP.isAtomicSwap());
         assertFalse(PaymentMethod.ATOMIC_SWAP.isBlockchain());
 
-        // fee document: maker 0.1%, taker 0.25%, deposits 15% each, at most $2,000, no offers without a buyer deposit
+        // fee document: maker 0%, taker 0.2%, deposits 15% each, at most $2,000, no offers without a buyer deposit
         PaymentGroup group = BtczTradeRules.getPaymentGroup(PaymentMethod.ATOMIC_SWAP_ID);
         assertEquals(PaymentGroup.SWAP, group);
-        assertEquals(0.001, BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
-        assertEquals(0.0025, BtczOfferService.getTakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0d, BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0.002, BtczOfferService.getTakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
+        assertEquals(0.001, BtczOfferService.getMakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", false)); // other trades keep the 0.1% maker fee
+        // at $0.00003 per BTCZ: 3,000,000 BTCZ ($90) pays the taker's 0.2%, 100,000 BTCZ ($3) the $0.05 minimum, all from the taker
+        BigDecimal usdPerBtcz = new BigDecimal("0.00003");
+        BtczTradeRules.TradeFees fees = BtczTradeRules.getTradeFees(BtczAmounts.toAtomicUnits(new BigDecimal("3000000")), group, false, usdPerBtcz);
+        assertEquals(BigInteger.ZERO, fees.getMakerFee());
+        assertEquals(BtczAmounts.toAtomicUnits(new BigDecimal("6000")), fees.getTakerFee());
+        fees = BtczTradeRules.getTradeFees(BtczAmounts.toAtomicUnits(new BigDecimal("100000")), group, false, usdPerBtcz);
+        assertEquals(BigInteger.ZERO, fees.getMakerFee());
+        assertEquals(new BigInteger("166666666667"), fees.getTakerFee());
         assertEquals(0.005, BtczOfferService.getTakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", false));
         assertEquals(0.15, BtczOfferService.getBuyerSecurityDepositPct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", false));
         assertEquals(0.15, BtczOfferService.getSellerSecurityDepositPct(PaymentMethod.ATOMIC_SWAP_ID, "BTC"));

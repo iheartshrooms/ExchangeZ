@@ -56,10 +56,12 @@ public final class BtczTradeRules {
 
     // trade fees, as shares of the trade amount
     public static final BigDecimal MAKER_FEE_PCT = new BigDecimal("0.001");
+    // atomic swaps inside ExchangeZ: no maker fee, so posting swap offers costs nothing (decided for ExchangeZ)
+    public static final BigDecimal MAKER_FEE_PCT_EXCHANGEZ_CRYPTO = BigDecimal.ZERO;
     public static final BigDecimal TAKER_FEE_PCT_FIAT = new BigDecimal("0.015");
     public static final BigDecimal TAKER_FEE_PCT_CRYPTO = new BigDecimal("0.005");
     // for atomic swaps inside ExchangeZ (fee document: "Crypto within ExchangeZ")
-    public static final BigDecimal TAKER_FEE_PCT_EXCHANGEZ_CRYPTO = new BigDecimal("0.0025");
+    public static final BigDecimal TAKER_FEE_PCT_EXCHANGEZ_CRYPTO = new BigDecimal("0.002");
 
     // limits on the maker and taker fees together, in US dollars
     public static final BigDecimal MIN_TOTAL_FEE_USD = new BigDecimal("0.05");
@@ -136,6 +138,10 @@ public final class BtczTradeRules {
 
     // ------------------------------- trade fees -------------------------------
 
+    public static BigDecimal getMakerFeePct(PaymentGroup group) {
+        return group.isSwap() ? MAKER_FEE_PCT_EXCHANGEZ_CRYPTO : MAKER_FEE_PCT;
+    }
+
     public static BigDecimal getTakerFeePct(PaymentGroup group) {
         if (group.isSwap()) return TAKER_FEE_PCT_EXCHANGEZ_CRYPTO;
         return group.isCrypto() ? TAKER_FEE_PCT_CRYPTO : TAKER_FEE_PCT_FIAT;
@@ -151,7 +157,7 @@ public final class BtczTradeRules {
     public static TradeFees getTradeFees(BigInteger tradeAmount, PaymentGroup group, boolean noDepositOffer, BigDecimal usdPerBtcz) {
         checkTradeAmount(tradeAmount);
         if (noDepositOffer && !allowsNoDeposit(group)) throw new IllegalArgumentException("No-deposit offers are only allowed for crypto trades outside swaps");
-        BigDecimal makerPct = MAKER_FEE_PCT;
+        BigDecimal makerPct = getMakerFeePct(group);
         BigDecimal takerPct = getTakerFeePct(group);
         BigInteger makerFee = percentOf(tradeAmount, makerPct);
         BigInteger takerFee = percentOf(tradeAmount, takerPct);

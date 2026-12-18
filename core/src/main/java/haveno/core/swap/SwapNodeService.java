@@ -21,10 +21,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import haveno.common.UserThread;
+import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.model.BtczChainInfo;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczNodeStatus;
+import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
@@ -49,6 +51,7 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javax.annotation.Nullable;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.bitcoinj.core.Utils;
 
@@ -305,6 +308,106 @@ public class SwapNodeService implements ReserveWallet {
      */
     public String send(String address, long satoshis) {
         return walletClient.call("sendtoaddress", address, SwapCoin.toCoinString(satoshis)).getAsString();
+    }
+
+    /**
+     * The app wallet's coins set aside for offers and trades (outputs locked by their reserve
+     * transactions), in the coin's smallest units: they stay in the wallet but cannot be sent.
+     */
+    public long getReservedBalance() {
+        long total = 0;
+        for (BtczOutpoint outpoint : listLockedOutputs()) {
+            JsonObject output = getTxOut(outpoint.getTxid(), outpoint.getVout());
+            if (output != null) total += SwapCoin.toSatoshis(output.get("value"));
+        }
+        return total;
+    }
+
+    /**
+     * What the app wallet can send now: its spendable balance less what offers and trades have
+     * set aside, in the coin's smallest units.
+     */
+    public long getSendableBalance() {
+        return Math.max(0, getAvailableBalance() - getReservedBalance());
+    }
+
+    /**
+     * A transaction from the app wallet, built and signed but not yet broadcast, so its exact
+     * network fee can be shown before it is sent.
+     */
+    @Value
+    public static class PreparedSend {
+        String address;
+        long amount; // what the address receives
+        long fee;
+        String txHex;
+    }
+
+    /**
+     * Builds and signs a payment from the app wallet without broadcasting it, the node choosing
+     * the fee from its estimate. With sendAll the whole sendable balance (getSendableBalance())
+     * goes, the fee taken from it; otherwise the fee comes on top of the amount. Coins set aside
+     * for offers and trades are never spent. Send it with send(PreparedSend).
+     */
+    public PreparedSend prepareSend(String address, long satoshis, boolean sendAll) {
+        long amount = sendAll ? getSendableBalance() : satoshis;
+        if (amount <= 0) throw new IllegalArgumentException("Nothing to send");
+        if (!isValidAddress(address)) throw new IllegalArgumentException("Not a valid " + coin.getDisplayName() + " address: " + address);
+        JsonObject rawOutputs = new JsonObject();
+        rawOutputs.addProperty(address, SwapCoin.toCoinString(amount));
+        String unfunded = walletClient.call("createrawtransaction", new JsonArray(), rawOutputs).getAsString();
+        JsonObject options = new JsonObject();
+        options.addProperty("change_type", "bech32");
+        if (sendAll) {
+            JsonArray subtractFrom = new JsonArray();
+            subtractFrom.add(0);
+            options.add("subtractFeeFromOutputs", subtractFrom);
+        }
+        JsonObject funded;
+        try {
+            funded = walletClient.call("fundrawtransaction", unfunded, options).getAsJsonObject();
+        } catch (BtczRpcException e) {
+            if (e.getMessage() != null && e.getMessage().contains("Insufficient funds")) {
+                throw new IllegalStateException("Not enough " + coin.getDisplayName() + " to send " + SwapCoin.toCoinString(amount) + " plus the network fee", e);
+            }
+            throw e;
+        }
+        long fee = SwapCoin.toSatoshis(funded.get("fee"));
+        JsonObject signed = walletClient.call("signrawtransactionwithwallet", funded.get("hex").getAsString()).getAsJsonObject();
+        if (!signed.get("complete").getAsBoolean()) throw new IllegalStateException(coin.getDisplayName() + " wallet could not sign the payment: " + signed.get("errors"));
+        long received = sendAll ? amount - fee : amount;
+        return new PreparedSend(address, received, fee, signed.get("hex").getAsString());
+    }
+
+    /**
+     * Broadcasts a payment from prepareSend() and returns its transaction id.
+     */
+    public String send(PreparedSend payment) {
+        String txid = broadcast(payment.getTxHex());
+        log.info("Sent {} {} to {} with a fee of {}: {}", SwapCoin.toCoinString(payment.getAmount()), coin.name(), payment.getAddress(),
+                SwapCoin.toCoinString(payment.getFee()), txid);
+        return txid;
+    }
+
+    /**
+     * The app wallet's most recent transactions, newest last, as for the BitcoinZ wallet (the
+     * node's amounts have the same 8 decimals).
+     */
+    public List<BtczWalletTx> listTransactions(int count) {
+        if (count <= 0) throw new IllegalArgumentException("Invalid count: " + count);
+        List<BtczWalletTx> txs = new ArrayList<>();
+        for (JsonElement element : walletClient.call("listtransactions", "*", count, 0, false).getAsJsonArray()) {
+            JsonObject tx = element.getAsJsonObject();
+            txs.add(new BtczWalletTx(
+                    tx.get("txid").getAsString(),
+                    tx.get("category").getAsString(),
+                    tx.has("address") && !tx.get("address").isJsonNull() ? tx.get("address").getAsString() : null,
+                    BtczAmounts.fromJson(tx.get("amount")),
+                    tx.has("fee") ? BtczAmounts.fromJson(tx.get("fee")) : null,
+                    tx.has("confirmations") ? tx.get("confirmations").getAsLong() : 0,
+                    tx.get("time").getAsLong()));
+        }
+        return txs;
     }
 
     /**
