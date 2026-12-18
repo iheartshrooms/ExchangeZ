@@ -131,7 +131,7 @@ public class AtomicSwapForm extends PaymentMethodForm {
     protected void autoFillNameTextField() {
         if (useCustomAccountNameToggleButton != null && !useCustomAccountNameToggleButton.isSelected()) {
             TradeCurrency coin = account.getSingleTradeCurrency();
-            accountNameTextField.setText(coin == null ? "" : Res.get("payment.atomicSwap.accountName", coin.getCode(), account.getDepositCoin()));
+            accountNameTextField.setText(coin == null ? "" : Res.get("payment.atomicSwap.accountName", coin.getCode()));
         }
     }
 

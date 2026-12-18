@@ -93,6 +93,8 @@ import haveno.core.swap.SwapSecrets;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.swap.script.SwapEscrow;
 import haveno.core.user.User;
+import haveno.core.swap.SwapFees;
+import haveno.core.btcz.BtczAmounts;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Utils;
 import haveno.network.p2p.mailbox.MailboxMessageService;
@@ -1341,6 +1343,17 @@ public class TradeTest {
         when(node.getNewAddress()).thenReturn("bcrt1qbuyer");
         SwapTradeService service = new SwapTradeService(nodes, user, payoutWallet);
 
+        // the taker's trade bond coin is the one on its payment method until it reserves its funds, then the one reserved in
+        assertEquals("BTC", service.getOwnDepositCoin(trade));
+        trade.getSelf().setReserveTxHash("reserve");
+        trade.getSelf().setReserveCoin("BTC");
+        account.setDepositCoin("BTCZ"); // picked for another trade since
+        assertEquals("BTC", service.getOwnDepositCoin(trade));
+        trade.getSelf().setReserveCoin(null);
+        assertEquals("BTCZ", service.getOwnDepositCoin(trade));
+        trade.getSelf().setReserveTxHash(null);
+        account.setDepositCoin("BTC");
+
         // without a ready Bitcoin node the buyer cannot start
         assertThrows(IllegalStateException.class, () -> service.prepareSelf(trade));
         when(node.isConfigured()).thenReturn(true);
@@ -1637,6 +1650,36 @@ public class TradeTest {
         BigInteger deposit = BtczOfferService.getSecurityDeposit(payload, trade.getAmount(), true);
         BigInteger halfFee = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
         assertEquals(Map.of("bcrt1qbuyer", deposit.subtract(halfFee), "bcrt1qseller", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    @Test
+    public void testSwapFeesShownToATrader() {
+        BigDecimal usdPerBtcz = new BigDecimal("0.00003");
+        BigInteger amount = BtczAmounts.toAtomicUnits(new BigDecimal("3000000")); // $90
+        Price price = Price.parse("BTC", "0.00000027");
+
+        // a BTCZ buyer taking the offer with its bond in BTCZ: 0.2% taker fee, 15% bond, BitcoinZ fees for the bond and its claim, Bitcoin's for its lock
+        SwapFees fees = SwapFees.estimate(true, false, amount, price, "BTCZ", 400, usdPerBtcz);
+        assertEquals(BtczAmounts.toAtomicUnits(new BigDecimal("6000")), fees.getTradeFee());
+        assertEquals(BtczAmounts.toAtomicUnits(new BigDecimal("450000")), fees.getBond());
+        assertEquals(BtczFees.DEFAULT_FEE.multiply(BigInteger.TWO), fees.getBondNetworkFee());
+        assertEquals(400, fees.getSwapCoinNetworkFee());
+        assertEquals(BtczFees.DEFAULT_FEE, fees.getBtczNetworkFee());
+        assertFalse(fees.isSmallBond());
+
+        // the maker pays no trade fee
+        assertEquals(BigInteger.ZERO, SwapFees.estimate(false, true, amount, price, "BTCZ", 400, usdPerBtcz).getTradeFee());
+
+        // with its bond in Bitcoin, fee and bond are converted, and the bond's three Bitcoin transactions are counted
+        fees = SwapFees.estimate(true, false, amount, price, "BTC", 400, usdPerBtcz);
+        assertEquals(SwapAmounts.toCoinPayment(BtczAmounts.toAtomicUnits(new BigDecimal("6000")), price), fees.getTradeFee());
+        assertEquals(SwapAmounts.toCoin(BtczAmounts.toAtomicUnits(new BigDecimal("450000")), price), fees.getBond());
+        assertEquals(BigInteger.valueOf(1200), fees.getBondNetworkFee());
+
+        // a bond whose fees would take more than 10% of it is small, so BTCZ is offered instead
+        long justUnder = fees.getBond().longValueExact() / 30;
+        assertFalse(SwapFees.estimate(true, false, amount, price, "BTC", justUnder, usdPerBtcz).isSmallBond());
+        assertTrue(SwapFees.estimate(true, false, amount, price, "BTC", justUnder + 1, usdPerBtcz).isSmallBond());
     }
 
     @Test

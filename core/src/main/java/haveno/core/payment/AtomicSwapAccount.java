@@ -26,6 +26,9 @@ import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import java.util.List;
 import lombok.NonNull;
+import haveno.core.locale.Res;
+import java.util.ArrayList;
+import java.util.Collection;
 
 /**
  * An ExchangeZ atomic swap account: trades BTCZ for another coin inside the app, both coins
@@ -47,6 +50,33 @@ public final class AtomicSwapAccount extends PaymentAccount {
 
     public AtomicSwapAccount() {
         super(PaymentMethod.ATOMIC_SWAP);
+    }
+
+    /**
+     * A new atomic swap account for a coin, named "Atomic swap using <coin>", with its trade bond
+     * in BTCZ until the trader picks another coin for a trade.
+     */
+    public static AtomicSwapAccount create(TradeCurrency coin) {
+        AtomicSwapAccount account = new AtomicSwapAccount();
+        account.init();
+        account.setSingleTradeCurrency(coin);
+        account.setAccountName(Res.get("payment.atomicSwap.accountName", coin.getCode()));
+        return account;
+    }
+
+    /**
+     * The atomic swap accounts to add so there is one for each of the given coins, as the app does
+     * at startup for each coin whose node is set up, so nobody has to make one by hand.
+     */
+    public static List<AtomicSwapAccount> getMissing(Collection<? extends PaymentAccount> existing, Collection<String> coinCodes) {
+        List<AtomicSwapAccount> missing = new ArrayList<>();
+        for (TradeCurrency coin : SUPPORTED_CURRENCIES) {
+            if (!coinCodes.contains(coin.getCode())) continue;
+            boolean exists = existing.stream().anyMatch(account -> account instanceof AtomicSwapAccount
+                    && account.getSingleTradeCurrency() != null && coin.getCode().equals(account.getSingleTradeCurrency().getCode()));
+            if (!exists) missing.add(create(coin));
+        }
+        return missing;
     }
 
     @Override

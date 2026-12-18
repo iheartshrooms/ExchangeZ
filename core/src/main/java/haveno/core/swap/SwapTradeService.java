@@ -172,11 +172,15 @@ public class SwapTradeService {
     }
 
     /**
-     * The coin this trader's security deposit is in: the maker's is the one its offer names, the
-     * taker's comes from its own atomic swap account.
+     * The coin this trader's security deposit (trade bond) is in: the maker's is the one its offer
+     * names; the taker's is the one it reserved its funds in, chosen for this trade on its atomic
+     * swap account just before taking the offer (the account keeps it only as the next default).
      */
     public String getOwnDepositCoin(Trade trade) {
         if (trade instanceof MakerTrade) return BtczOfferService.getMakerSwapDepositCoin(trade.getOffer().getOfferPayload());
+        if (trade.getSelf().getReserveTxHash() != null) {
+            return trade.getSelf().getReserveCoin() == null ? AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ : trade.getSelf().getReserveCoin();
+        }
         PaymentAccount account = user.getPaymentAccount(trade.getSelf().getPaymentAccountId());
         if (!(account instanceof AtomicSwapAccount)) throw new IllegalStateException("Atomic swap trade " + trade.getShortId() + " is not taken with a swap account");
         return ((AtomicSwapAccount) account).getDepositCoin();

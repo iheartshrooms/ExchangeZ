@@ -52,6 +52,8 @@ import haveno.core.util.coin.CoinUtil;
 import haveno.core.xmr.model.XmrAddressEntry;
 import haveno.core.xmr.wallet.Restrictions;
 import haveno.core.xmr.wallet.XmrWalletService;
+import haveno.core.payment.AtomicSwapAccount;
+import haveno.core.swap.SwapNodes;
 import haveno.desktop.Navigation;
 import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.P2PService;
@@ -106,6 +108,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
     protected final StringProperty tradeCurrencyCode = new SimpleStringProperty();
     protected final BooleanProperty useMarketBasedPrice = new SimpleBooleanProperty();
     protected final ObjectProperty<BigInteger> amount = new SimpleObjectProperty<>();
+    private SwapNodes swapNodes;
     protected final ObjectProperty<BigInteger> minAmount = new SimpleObjectProperty<>();
     protected final ObjectProperty<Price> price = new SimpleObjectProperty<>();
     protected final ObjectProperty<Volume> volume = new SimpleObjectProperty<>();
@@ -431,6 +434,21 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
 
     protected TradeCurrency getTradeCurrency() {
         return tradeCurrency;
+    }
+
+    // set by injection, so the offer screens' data models keep their constructors
+    @Inject
+    public void setSwapNodes(SwapNodes swapNodes) {
+        this.swapNodes = swapNodes;
+    }
+
+    public SwapNodes getSwapNodes() {
+        return swapNodes;
+    }
+
+    // the trade bond coin picked for a swap offer is kept on its payment method, which the offer takes it from
+    public void onSwapBondCoinChanged(AtomicSwapAccount account) {
+        user.requestPersistence();
     }
 
     protected PaymentAccount getPaymentAccount() {
