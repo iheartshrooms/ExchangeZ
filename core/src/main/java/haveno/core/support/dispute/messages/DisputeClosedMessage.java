@@ -22,8 +22,11 @@ import haveno.common.proto.ProtoUtil;
 import haveno.core.support.SupportType;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.network.p2p.NodeAddress;
+import haveno.core.swap.SwapPayoutOffer;
 import lombok.EqualsAndHashCode;
+import lombok.Setter;
 import lombok.Value;
+import lombok.experimental.NonFinal;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
@@ -40,6 +43,10 @@ public final class DisputeClosedMessage extends DisputeMessage {
     @Nullable
     private final String unsignedPayoutTxHex;
     private final boolean deferPublishPayout;
+    @Nullable
+    @NonFinal
+    @Setter
+    private SwapPayoutOffer swapPayoutOffer; // ExchangeZ atomic swaps: the ruling's payout of each escrow, signed by the arbitrator
 
     public DisputeClosedMessage(DisputeResult disputeResult,
                                 NodeAddress senderNodeAddress,
@@ -88,13 +95,14 @@ public final class DisputeClosedMessage extends DisputeMessage {
                 .setType(SupportType.toProtoMessage(supportType))
                 .setDeferPublishPayout(deferPublishPayout);
         Optional.ofNullable(unsignedPayoutTxHex).ifPresent(e -> builder.setUnsignedPayoutTxHex(unsignedPayoutTxHex));
+        Optional.ofNullable(swapPayoutOffer).ifPresent(e -> builder.setSwapPayoutOffer(swapPayoutOffer.toProtoMessage()));
         Optional.ofNullable(updatedMultisigHex).ifPresent(e -> builder.setUpdatedMultisigHex(updatedMultisigHex));
         return getNetworkEnvelopeBuilder().setDisputeClosedMessage(builder).build();
     }
 
     public static DisputeClosedMessage fromProto(protobuf.DisputeClosedMessage proto, String messageVersion) {
         checkArgument(proto.hasDisputeResult(), "DisputeResult must be set");
-        return new DisputeClosedMessage(DisputeResult.fromProto(proto.getDisputeResult()),
+        DisputeClosedMessage message = new DisputeClosedMessage(DisputeResult.fromProto(proto.getDisputeResult()),
                 NodeAddress.fromProto(proto.getSenderNodeAddress()),
                 proto.getUid(),
                 messageVersion,
@@ -102,6 +110,16 @@ public final class DisputeClosedMessage extends DisputeMessage {
                 ProtoUtil.stringOrNullFromProto(proto.getUpdatedMultisigHex()),
                 ProtoUtil.stringOrNullFromProto(proto.getUnsignedPayoutTxHex()),
                 proto.getDeferPublishPayout());
+        if (proto.hasSwapPayoutOffer()) message.setSwapPayoutOffer(SwapPayoutOffer.fromProto(proto.getSwapPayoutOffer()));
+        return message;
+    }
+
+    /**
+     * Whether the message carries the ruling's payout: a payout transaction, or for an ExchangeZ
+     * atomic swap the payout of each escrow.
+     */
+    public boolean hasPayout() {
+        return unsignedPayoutTxHex != null || swapPayoutOffer != null;
     }
 
     @Override

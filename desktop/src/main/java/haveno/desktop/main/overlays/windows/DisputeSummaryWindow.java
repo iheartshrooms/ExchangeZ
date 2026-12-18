@@ -37,6 +37,7 @@ import haveno.core.support.dispute.DisputeManager;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.dispute.mediation.MediationManager;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -399,7 +400,7 @@ public class DisputeSummaryWindow extends Overlay<DisputeSummaryWindow> {
         if (buyerAmount == null || sellerAmount == null || buyerAmount.signum() < 0 || sellerAmount.signum() < 0) return false;
         if (trade.isPayoutPublished()) return true; // the stored ruling can spend less than the expected deposits
         Contract contract = dispute.getContract();
-        BigInteger tradeAmount = contract.getTradeAmount();
+        BigInteger tradeAmount = SwapTradeService.isSwap(trade) ? BigInteger.ZERO : contract.getTradeAmount(); // a swap's escrows hold only the deposits
         BigInteger expected = tradeAmount
                 .add(trade.getBuyer().getSecurityDeposit())
                 .add(trade.getSeller().getSecurityDeposit());

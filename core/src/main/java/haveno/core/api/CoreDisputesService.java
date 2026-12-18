@@ -38,6 +38,7 @@ import haveno.core.support.dispute.DisputeSummaryVerification;
 import haveno.core.support.dispute.DisputeResult.SubtractFeeFrom;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.messages.ChatMessage;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
@@ -229,7 +230,8 @@ public class CoreDisputesService {
         Trade trade = tradeManager.getTrade(dispute.getTradeId());
         BigInteger buyerSecurityDeposit = trade.getBuyer().getSecurityDeposit();
         BigInteger sellerSecurityDeposit = trade.getSeller().getSecurityDeposit();
-        BigInteger tradeAmount = contract.getTradeAmount();
+        // a swap's escrows hold only the deposits, the coins it trades being in its locks, so its rulings count the deposits alone
+        BigInteger tradeAmount = SwapTradeService.isSwap(trade) ? BigInteger.ZERO : contract.getTradeAmount();
         BigInteger tradeWalletBalance = trade.isPayoutPublished() ? null : trade.getWalletBalance();
         disputeResult.setSubtractFeeFrom(DisputeResult.SubtractFeeFrom.BUYER_AND_SELLER);
         if (payoutSuggestion == PayoutSuggestion.BUYER_GETS_TRADE_AMOUNT) {

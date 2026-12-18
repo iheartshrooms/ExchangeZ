@@ -279,6 +279,8 @@ message SwapPeerData {
     string escrow_pub_key = 2;  // the party's key in the deposit escrow on the swap coin's chain (hex)
     string secret_hash = 3;     // the buyer's SHA-256 of the swap secret (hex), empty for the others
     string deposit_coin = 4;    // the coin of a trader's security deposit, empty for the arbitrator
+    string btcz_address = 5;    // a trader's BitcoinZ address, for a dispute ruling that pays it from the BitcoinZ escrow, empty for the arbitrator
+    string swap_coin_address = 6; // a trader's address of the swap coin, for a ruling that pays it from that escrow, empty for the arbitrator
 }
 
 // ExchangeZ atomic swaps: this party's own keys and the buyer's secret, never sent
@@ -464,6 +466,7 @@ message DisputeClosedMessage {
     string updated_multisig_hex = 5;
     string unsigned_payout_tx_hex = 6;
     bool defer_publish_payout = 7;
+    SwapPayoutOffer swap_payout_offer = 8; // ExchangeZ atomic swaps: the ruling's payout of each escrow, signed by the arbitrator
 }
 
 message PrivateNotificationMessage {

@@ -33,6 +33,7 @@ import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
+import haveno.core.support.dispute.DisputeResult;
 import haveno.core.swap.script.SwapChain;
 import haveno.core.swap.script.SwapEscrow;
 import haveno.core.swap.script.SwapEscrowPayout;
@@ -138,11 +139,22 @@ public class SwapTradeService {
         }
         SwapSecrets secrets = trade.getProcessModel().getSwapSecrets();
         byte[] secret = secrets.getSecretBytes();
+
+        // a trader's addresses on both chains, for a dispute ruling that pays it from either escrow, made once
+        SwapPeerData existing = trade.getSelf().getSwapPeerData();
+        String btczAddress = null;
+        String swapCoinAddress = null;
+        if (isTrader) {
+            btczAddress = existing != null && existing.getBtczAddress() != null ? existing.getBtczAddress() : Objects.requireNonNull(btczWallet, "No BitcoinZ wallet").getNewAddress();
+            swapCoinAddress = existing != null && existing.getSwapCoinAddress() != null ? existing.getSwapCoinAddress() : getNode(trade).getNewAddress();
+        }
         SwapPeerData data = new SwapPeerData(
                 secrets.getSwapKey() == null ? null : Utils.HEX.encode(secrets.getSwapKey().getPubKey()),
                 Utils.HEX.encode(secrets.getEscrowKey().getPubKey()),
                 secret == null ? null : Utils.HEX.encode(SwapSecret.hash(secret)),
-                isTrader ? getOwnDepositCoin(trade) : null);
+                isTrader ? getOwnDepositCoin(trade) : null,
+                btczAddress,
+                swapCoinAddress);
         trade.getSelf().setSwapPeerData(data);
         trade.requestPersistence();
         return data;
@@ -183,8 +195,8 @@ public class SwapTradeService {
         boolean fromBuyer = sender == trade.getBuyer();
         checkPubKey(data.getEscrowPubKey(), "escrow key");
         if (fromArbitrator) {
-            if (data.getSwapPubKey() != null || data.getSecretHash() != null || data.getDepositCoin() != null) {
-                throw new IllegalArgumentException("The arbitrator holds no swap lock key, secret or deposit");
+            if (data.getSwapPubKey() != null || data.getSecretHash() != null || data.getDepositCoin() != null || data.getBtczAddress() != null || data.getSwapCoinAddress() != null) {
+                throw new IllegalArgumentException("The arbitrator holds no swap lock key, secret, deposit or payout address");
             }
         } else {
             checkPubKey(data.getSwapPubKey(), "swap key");
@@ -194,6 +206,7 @@ public class SwapTradeService {
                 throw new IllegalArgumentException("Only the buyer holds the swap secret");
             }
             if (data.getDepositCoin() == null) throw new IllegalArgumentException("A trader's deposit coin is missing");
+            if (data.getBtczAddress() == null || data.getSwapCoinAddress() == null) throw new IllegalArgumentException("A trader's addresses for dispute payouts are missing");
             BtczOfferService.checkSwapDepositCoin(data.getDepositCoin(), trade.getOffer().getCounterCurrencyCode());
             if (sender == trade.getMaker() && !data.getDepositCoin().equals(BtczOfferService.getMakerSwapDepositCoin(trade.getOffer().getOfferPayload()))) {
                 throw new IllegalArgumentException("The maker's deposit coin differs from its offer's");
@@ -395,12 +408,30 @@ public class SwapTradeService {
      * to wait logs why, once.
      */
     public void advance(Trade trade) {
-        if (!isSwap(trade) || trade instanceof ArbitratorTrade || !trade.isDepositsUnlocked() || trade.isPayoutPublished() || !hasAllPeerData(trade)) return;
+        if (!isSwap(trade) || trade instanceof ArbitratorTrade || !trade.isDepositsUnlocked() || !hasAllPeerData(trade)) return;
+        if (trade.isPayoutPublished() && !hasUnsettledLock(trade)) return;
         synchronized (trade.getLock()) {
             if (trade.isBuyer()) advanceBuyer(trade);
             else advanceSeller(trade);
         }
         maybeSendLockMessages(trade);
+    }
+
+    /**
+     * Whether this trader still has a swap lock to settle: its lock is out and it has neither
+     * claimed the other side's nor refunded its own. Until then the trade keeps watching the chains,
+     * whatever happened to the deposits, and is not filed as complete.
+     */
+    public static boolean hasUnsettledLock(Trade trade) {
+        if (!isSwap(trade) || trade instanceof ArbitratorTrade) return false;
+        TradePeer self = trade.getSelf();
+        SwapLock lock = self.getSwapLock();
+        return lock != null && lock.isSent() && self.getSwapClaimTxId() == null && self.getSwapRefundTxId() == null;
+    }
+
+    // once a dispute is open or the deposits are paid out, a trader makes no new lock; locks already out are still claimed or refunded
+    private static boolean isNewLockAllowed(Trade trade) {
+        return !trade.isPayoutPublished() && !trade.getDisputeState().isDisputed();
     }
 
     private void advanceBuyer(Trade trade) {
@@ -411,6 +442,10 @@ public class SwapTradeService {
             return;
         }
         SwapLock lock = self.getSwapLock();
+        if (lock == null && !isNewLockAllowed(trade)) {
+            waitFor(trade, "The trade is in dispute or settled, so this trader does not lock");
+            return;
+        }
         if (lock == null) {
             long amount = trade.getVolume().getValue();
             if (node.getAvailableBalance() < amount + SWAP_COIN_LOCK_FEE_MARGIN) {
@@ -528,6 +563,10 @@ public class SwapTradeService {
     private void advanceSeller(Trade trade) {
         TradePeer self = trade.getSelf();
         SwapLock lock = self.getSwapLock();
+        if (lock == null && !isNewLockAllowed(trade)) {
+            waitFor(trade, "The trade is in dispute or settled, so this trader does not lock");
+            return;
+        }
         if (lock == null) {
             SwapLock buyerLock = trade.getBuyer().getSwapLock();
             if (buyerLock == null || !buyerLock.isSent()) {
@@ -934,7 +973,8 @@ public class SwapTradeService {
 
         // find payouts this party did not broadcast; a trader looks only once it has claimed, since payouts come after both claims
         if (processModel.getSwapPayoutTxIds().isEmpty()) {
-            if (!(trade instanceof ArbitratorTrade) && trade.getSelf().getSwapClaimTxId() == null) return null;
+            boolean disputed = trade.getDisputeState().ordinal() >= Trade.DisputeState.DISPUTE_OPENED.ordinal();
+            if (!(trade instanceof ArbitratorTrade) && trade.getSelf().getSwapClaimTxId() == null && !disputed) return null;
             List<String> ids = new ArrayList<>();
             List<String> hexes = new ArrayList<>();
             if (!btczDepositors.isEmpty()) {
@@ -970,6 +1010,175 @@ public class SwapTradeService {
             confirmations = Math.min(confirmations, onBtcz ? txConfirmations : getCoin(trade).toBtczConfirmations(txConfirmations));
         }
         return confirmations;
+    }
+
+    // ------------------------------------------- disputes -------------------------------------------
+
+    /**
+     * What a dispute ruling pays from one escrow: the escrow's balance split between the traders
+     * in the ruling's proportion (a swap's escrows hold only the deposits, so a ruling counts
+     * the deposits alone, see CoreDisputesService), each to its address on that chain from its
+     * swap data, less the network fee, paid by the side the ruling names (or half each, the other
+     * side paying what a share cannot). A share too small to send goes to the other trader.
+     *
+     * @throws IllegalArgumentException if the ruling pays nothing, or a share cannot pay its fee
+     */
+    public static Map<String, Long> getDisputePayoutOutputs(Trade trade, String coin, long escrowTotal, long fee, DisputeResult result) {
+        BigInteger buyerRuling = result.getBuyerPayoutAmountBeforeCost();
+        BigInteger sellerRuling = result.getSellerPayoutAmountBeforeCost();
+        BigInteger rulingTotal = buyerRuling.add(sellerRuling);
+        if (rulingTotal.signum() <= 0) throw new IllegalArgumentException("The ruling pays nothing");
+        long buyerShare = BigInteger.valueOf(escrowTotal).multiply(buyerRuling).divide(rulingTotal).longValueExact();
+        long sellerShare = escrowTotal - buyerShare;
+        long buyerFee;
+        if (buyerShare == 0) buyerFee = 0;
+        else if (sellerShare == 0) buyerFee = fee;
+        else if (result.getSubtractFeeFrom() == DisputeResult.SubtractFeeFrom.BUYER_ONLY) buyerFee = Math.min(fee, buyerShare);
+        else if (result.getSubtractFeeFrom() == DisputeResult.SubtractFeeFrom.SELLER_ONLY) buyerFee = fee - Math.min(fee, sellerShare);
+        else buyerFee = Math.min(Math.max(fee / 2, fee - sellerShare), buyerShare); // half each, or what the smaller share cannot pay
+        long buyerAmount = buyerShare - buyerFee;
+        long sellerAmount = sellerShare - (fee - buyerFee);
+        if (buyerAmount < 0 || sellerAmount < 0) throw new IllegalArgumentException("A share of the " + coin + " escrow cannot pay its part of the " + fee + " fee");
+        boolean btcz = AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin);
+        if (buyerAmount > 0 && (btcz ? BtczFees.isDust(BigInteger.valueOf(buyerAmount)) : SwapAmounts.isDust(BigInteger.valueOf(buyerAmount))) && sellerAmount > 0) {
+            sellerAmount += buyerAmount;
+            buyerAmount = 0;
+        }
+        if (sellerAmount > 0 && (btcz ? BtczFees.isDust(BigInteger.valueOf(sellerAmount)) : SwapAmounts.isDust(BigInteger.valueOf(sellerAmount))) && buyerAmount > 0) {
+            buyerAmount += sellerAmount;
+            sellerAmount = 0;
+        }
+        Map<String, Long> outputs = new LinkedHashMap<>();
+        if (buyerAmount > 0) outputs.put(getDisputePayoutAddress(trade.getBuyer(), coin), buyerAmount);
+        if (sellerAmount > 0) outputs.merge(getDisputePayoutAddress(trade.getSeller(), coin), sellerAmount, Long::sum);
+        return outputs;
+    }
+
+    private static String getDisputePayoutAddress(TradePeer trader, String coin) {
+        String address = trader.getSwapPeerData() == null ? null : trader.getSwapPeerData().getAddress(coin);
+        if (address == null) throw new IllegalStateException("A trader has no " + coin + " address for a dispute payout");
+        return address;
+    }
+
+    // the BTCZ deposits' total in the BitcoinZ escrow
+    private static long getBtczEscrowTotal(Trade trade) {
+        long total = 0;
+        for (TradePeer depositor : getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ)) {
+            total += BtczTradeService.getSwapEscrowAmount(trade.getOffer().getOfferPayload(), trade.getAmount(), trade.getPrice(),
+                    depositor == trade.getBuyer(), AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ).longValueExact();
+        }
+        return total;
+    }
+
+    private static Map<String, BigInteger> toBigIntegers(Map<String, Long> amounts) {
+        Map<String, BigInteger> converted = new LinkedHashMap<>();
+        amounts.forEach((address, amount) -> converted.put(address, BigInteger.valueOf(amount)));
+        return converted;
+    }
+
+    // the ruling's payout of the swap coin's escrow, as the arbitrator and the trader both build it
+    private SwapEscrowPayout getSwapCoinDisputePayout(Trade trade, SwapNodeService node, long fee, DisputeResult result) {
+        List<SwapOutput> inputs = getSwapCoinEscrowOutputs(trade, node);
+        long total = 0;
+        for (SwapOutput input : inputs) total += input.getSatoshis();
+        List<SwapEscrowPayout.Output> outputs = new ArrayList<>();
+        for (Map.Entry<String, Long> output : getDisputePayoutOutputs(trade, getCoin(trade).name(), total, fee, result).entrySet()) {
+            outputs.add(new SwapEscrowPayout.Output(node.getScriptPubKey(output.getKey()), output.getValue()));
+        }
+        return new SwapEscrowPayout(Objects.requireNonNull(getDepositEscrow(trade), "No deposit escrow"), inputs, outputs);
+    }
+
+    /**
+     * The payouts of a swap's escrows a dispute ruling calls for, signed by the arbitrator: the
+     * BitcoinZ escrow's as a transaction, the swap coin escrow's as signatures with its fee. The
+     * trader who receives them adds its signatures and broadcasts them.
+     */
+    public SwapPayoutOffer createDisputePayouts(Trade trade, DisputeResult result) {
+        ProcessModel processModel = trade.getProcessModel();
+        String btczHex = null;
+        List<TradePeer> btczDepositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        if (!btczDepositors.isEmpty()) {
+            Map<String, Long> outputs = getDisputePayoutOutputs(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ, getBtczEscrowTotal(trade),
+                    BtczFees.DEFAULT_FEE.longValueExact(), result);
+            btczHex = processModel.getBtczTradeService().createAndSignDisputePayout(getDepositTxids(btczDepositors), processModel.getMultisigAddress(),
+                    toBigIntegers(outputs), BtczFees.DEFAULT_FEE).getHex();
+        }
+        long fee = 0;
+        List<byte[]> signatures = new ArrayList<>();
+        List<TradePeer> coinDepositors = getDepositors(trade, getCoin(trade).name());
+        if (!coinDepositors.isEmpty()) {
+            SwapNodeService node = getNode(trade);
+            if (node == null || !node.isReady()) throw new IllegalStateException(getCoin(trade).getDisplayName() + " node is not ready to pay out the " + getCoin(trade).name() + " deposits");
+            fee = estimatePayoutFee(node, coinDepositors.size());
+            signatures = getSwapCoinDisputePayout(trade, node, fee, result).sign(processModel.getSwapSecrets().getEscrowKey());
+        }
+        log.info("Signed the dispute payouts of {} {}: BitcoinZ {}, {} {}", trade.getClass().getSimpleName(), trade.getShortId(), btczHex != null,
+                getCoin(trade).name(), !signatures.isEmpty());
+        return new SwapPayoutOffer(btczHex, fee, signatures);
+    }
+
+    /**
+     * Checks the arbitrator's payouts of a swap's escrows against its ruling, adds this trader's
+     * signatures and broadcasts them, as the trader does when the dispute closes. Payouts already
+     * published (by the other trader) are found and followed instead (getPayoutConfirmations()).
+     *
+     * @return the payouts' ids, BitcoinZ's first, or empty if they were already published
+     */
+    public List<String> completeDisputePayouts(Trade trade, DisputeResult result, SwapPayoutOffer offer) {
+        ProcessModel processModel = trade.getProcessModel();
+        if (!processModel.getSwapPayoutTxIds().isEmpty()) {
+            broadcastPayouts(trade);
+            return processModel.getSwapPayoutTxIds();
+        }
+        BtczTradeService tradeService = processModel.getBtczTradeService();
+        List<TradePeer> btczDepositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        List<TradePeer> coinDepositors = getDepositors(trade, getCoin(trade).name());
+        SwapNodeService node = getNode(trade);
+        if (!coinDepositors.isEmpty() && (node == null || !node.isReady())) throw new IllegalStateException(getCoin(trade).getDisplayName() + " node is not ready");
+
+        // the other trader may have published the ruling's payouts already
+        if (!btczDepositors.isEmpty() && tradeService.findEscrowSpend(getDepositTxids(btczDepositors), processModel.getMultisigAddress()).isPresent()) return List.of();
+        if (!coinDepositors.isEmpty()) {
+            SwapOutput escrowOutput = getSwapCoinEscrowOutputs(trade, node).get(0);
+            if (node.getTxOut(escrowOutput.getTxid(), escrowOutput.getVout()) == null) return List.of();
+        }
+
+        List<String> ids = new ArrayList<>();
+        List<String> hexes = new ArrayList<>();
+        if (!btczDepositors.isEmpty()) {
+            if (offer.getBtczPayoutTxHex() == null) throw new IllegalArgumentException("The ruling has no BitcoinZ payout");
+            Map<String, Long> outputs = getDisputePayoutOutputs(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ, getBtczEscrowTotal(trade),
+                    BtczFees.DEFAULT_FEE.longValueExact(), result);
+            BtczSignResult signed = tradeService.checkAndSignDisputePayout(offer.getBtczPayoutTxHex(), getDepositTxids(btczDepositors), processModel.getMultisigAddress(),
+                    toBigIntegers(outputs), BtczFees.DEFAULT_FEE);
+            if (!signed.isComplete()) throw new IllegalArgumentException("The BitcoinZ dispute payout is not complete with this trader's signature: " + signed.getErrors());
+            ids.add(tradeService.getTxid(signed.getHex()));
+            hexes.add(signed.getHex());
+        }
+        if (!coinDepositors.isEmpty()) {
+            long maxFee = Math.max(MAX_PAYOUT_FEE_MULTIPLE * estimatePayoutFee(node, coinDepositors.size()), MIN_PAYOUT_FEE_ALLOWANCE);
+            if (offer.getSwapCoinPayoutFee() <= 0 || offer.getSwapCoinPayoutFee() > maxFee) {
+                throw new IllegalArgumentException("The arbitrator's " + getCoin(trade).name() + " payout fee of " + offer.getSwapCoinPayoutFee() + " is not between 1 and " + maxFee);
+            }
+            SwapEscrowPayout payout = getSwapCoinDisputePayout(trade, node, offer.getSwapCoinPayoutFee(), result);
+            byte[] arbitratorKey = Utils.HEX.decode(trade.getArbitrator().getSwapPeerData().getEscrowPubKey());
+            if (!payout.verify(arbitratorKey, offer.getSwapCoinPayoutSignatures())) {
+                throw new IllegalArgumentException("The arbitrator's signatures do not sign the " + getCoin(trade).name() + " payout its ruling calls for");
+            }
+            ECKey ownKey = processModel.getSwapSecrets().getEscrowKey();
+            Map<byte[], List<byte[]>> signatures = new LinkedHashMap<>();
+            signatures.put(ownKey.getPubKey(), payout.sign(ownKey));
+            signatures.put(arbitratorKey, offer.getSwapCoinPayoutSignatures());
+            String hex = payout.complete(signatures);
+            ids.add(node.decodeTransaction(hex).get("txid").getAsString());
+            hexes.add(hex);
+        }
+        processModel.setSwapPayoutTxIds(ids);
+        processModel.setSwapPayoutTxHexes(hexes);
+        persistNow(trade);
+        log.info("Paying out the deposits of {} {} as the dispute ruling says: {}", trade.getClass().getSimpleName(), trade.getShortId(), ids);
+        broadcastPayouts(trade);
+        return ids;
     }
 
     // a node refusing a transaction it already has, in its mempool or chain

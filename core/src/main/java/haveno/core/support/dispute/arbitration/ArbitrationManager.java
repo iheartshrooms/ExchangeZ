@@ -309,7 +309,7 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
                     return;
                 }
                 // at equal closeDate, a replayed message without a payout tx must not displace one carrying it
-                if (pendingCloseDate.equals(incomingCloseDate) && pendingMsg.getUnsignedPayoutTxHex() != null && disputeClosedMessage.getUnsignedPayoutTxHex() == null) {
+                if (pendingCloseDate.equals(incomingCloseDate) && pendingMsg.hasPayout() && !disputeClosedMessage.hasPayout()) {
                     log.warn("Ignoring DisputeClosedMessage without a payout tx because the pending message with the same closeDate has one for {} {}", trade.getClass().getSimpleName(), trade.getId());
                     return;
                 }
@@ -449,7 +449,7 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
                             if (trade.walletExists() || !trade.isPayoutPublished()) trade.updateWallet();
 
                             // attempt to sign and publish dispute payout tx if given and not already published
-                            if (!trade.isPayoutPublished() && disputeClosedMessage.getUnsignedPayoutTxHex() != null) {
+                            if (!trade.isPayoutPublished() && disputeClosedMessage.hasPayout()) {
 
                                 // wait to sign and publish payout tx if defer flag set
                                 if (disputeClosedMessage.isDeferPublishPayout()) {
@@ -490,7 +490,7 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
                                 }
                             } else {
                                 if (trade.isPayoutPublished()) log.info("Dispute payout tx already published for {} {}", trade.getClass().getSimpleName(), trade.getId());
-                                else if (disputeClosedMessage.getUnsignedPayoutTxHex() == null) log.info("{} did not receive unsigned dispute payout tx for trade {} because the arbitrator did not have their updated multisig info (can happen if trader went offline after trade started)", trade.getClass().getSimpleName(), trade.getId());
+                                else if (!disputeClosedMessage.hasPayout()) log.info("{} did not receive unsigned dispute payout tx for trade {} because the arbitrator did not have their updated multisig info (can happen if trader went offline after trade started)", trade.getClass().getSimpleName(), trade.getId());
                             }
 
                             // complete disputed trade
@@ -662,7 +662,7 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
             synchronized (trade.getLock()) {
 
                 // skip if no need to reprocess
-                if (trade.isArbitrator() || trade.getArbitrator().getDisputeClosedMessage() == null || trade.getArbitrator().getDisputeClosedMessage().getUnsignedPayoutTxHex() == null || trade.getDisputeState().ordinal() >= Trade.DisputeState.DISPUTE_CLOSED.ordinal()) {
+                if (trade.isArbitrator() || trade.getArbitrator().getDisputeClosedMessage() == null || !trade.getArbitrator().getDisputeClosedMessage().hasPayout() || trade.getDisputeState().ordinal() >= Trade.DisputeState.DISPUTE_CLOSED.ordinal()) {
                     return;
                 }
 

@@ -443,7 +443,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             synchronized (trade.getLock()) {
 
                 // skip if no need to reprocess
-                if (trade.isShutDownStarted() || trade.isArbitrator() || trade.getArbitrator().getDisputeClosedMessage() == null || trade.getArbitrator().getDisputeClosedMessage().getUnsignedPayoutTxHex() == null || trade.getDisputeState().ordinal() >= Trade.DisputeState.DISPUTE_CLOSED.ordinal()) {
+                if (trade.isShutDownStarted() || trade.isArbitrator() || trade.getArbitrator().getDisputeClosedMessage() == null || !trade.getArbitrator().getDisputeClosedMessage().hasPayout() || trade.getDisputeState().ordinal() >= Trade.DisputeState.DISPUTE_CLOSED.ordinal()) {
                     return;
                 }
 
