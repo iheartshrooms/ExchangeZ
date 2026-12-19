@@ -17,6 +17,7 @@
 
 package haveno.cli.table.builder;
 
+import haveno.cli.CurrencyFormat;
 import haveno.cli.table.Table;
 import haveno.proto.grpc.OfferInfo;
 
@@ -29,7 +30,7 @@ import java.util.function.Predicate;
  */
 abstract class AbstractTableBuilder {
 
-    protected final Predicate<OfferInfo> isTraditionalOffer = (o) -> o.getBaseCurrencyCode().equals("XMR");
+    protected final Predicate<OfferInfo> isTraditionalOffer = (o) -> o.getBaseCurrencyCode().equals(CurrencyFormat.baseCurrencyCode());
 
     // a custom name is shown after the method, as "Custom: Orange Money"
     protected final Function<OfferInfo, String> toPaymentMethod = (o) -> o.getCustomPaymentMethodName().isEmpty()

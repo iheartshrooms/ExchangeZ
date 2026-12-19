@@ -23,6 +23,8 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.CoreApi;
+import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -75,6 +77,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -749,9 +752,12 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
         var percentage = FormattingUtils.formatToRoundedPercentWithSymbol(HavenoUtils.divide(deposit, BigInteger.valueOf(amount)));
         if (deposit.signum() == 0) return percentage;
 
-        // the minimum deposit is a set amount for any trade amount
-        if (deposit.compareTo(Restrictions.getMinSecurityDeposit()) <= 0) return HavenoUtils.formatXmr(deposit);
-        return (isRange ? "<= " : "") + HavenoUtils.formatXmr(deposit) + " (" + percentage + ")";
+        // BitcoinZ bonds are large numbers of coins, so whole cents of a coin are enough here
+        String amountText = BtczOfferService.isBitcoinZ() ? BtczAmounts.toBtcz(deposit).setScale(2, RoundingMode.HALF_UP).toPlainString() : HavenoUtils.formatXmr(deposit);
+
+        // the minimum deposit is a set amount for any trade amount, so it is labelled as the minimum
+        if (deposit.compareTo(Restrictions.getMinSecurityDeposit()) <= 0) return amountText + " (" + Res.get("offerbook.deposit.minimum") + ")";
+        return (isRange ? "<= " : "") + amountText + " (" + percentage + ")";
     }
 
     PaymentMethod getShowAllEntryForPaymentMethod() {

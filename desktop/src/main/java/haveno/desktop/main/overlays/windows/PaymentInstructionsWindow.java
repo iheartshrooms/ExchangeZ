@@ -18,6 +18,7 @@
 package haveno.desktop.main.overlays.windows;
 
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.payment.payload.AmazonGiftCardAccountPayload;
@@ -109,7 +110,9 @@ public class PaymentInstructionsWindow extends ReviewInfoWindow<PaymentInstructi
         MaterialDesignIcon icon = account instanceof AssetAccountPayload ? MaterialDesignIcon.WALLET : !sending ? MaterialDesignIcon.CASH_MULTIPLE :
                 account instanceof CashDepositAccountPayload ? MaterialDesignIcon.CASH : MaterialDesignIcon.BANK;
         addReview(sending ? ACCENT_PRIMARY : ACCENT_GREEN,
-                createHeader(icon, headLine, text(sending ? "send.subtitle" : "received.subtitle", trade.getShortId(), Trade.getNumDepositConfirmationsToPay())),
+                createHeader(icon, headLine, text(sending ? "send.subtitle" : "received.subtitle", trade.getShortId(),
+                        // ExchangeZ: on BitcoinZ the buyer is told to pay once the recommended confirmations are in
+                        sending && BtczOfferService.isBitcoinZ() ? Trade.getRecommendedDepositConfirmations() : Trade.getNumDepositConfirmationsToPay())),
                 strip, HeroWindowComponents.rows(rows.toArray(new Node[0])));
     }
 

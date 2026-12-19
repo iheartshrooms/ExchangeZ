@@ -17,6 +17,7 @@
 
 package haveno.cli.table.builder;
 
+import haveno.cli.CurrencyFormat;
 import haveno.cli.table.column.CryptoVolumeColumn;
 import haveno.cli.table.column.DoubleColumn;
 import haveno.cli.table.column.BooleanColumn;
@@ -95,7 +96,7 @@ class TradeTableColumnSupplier {
     private final Supplier<Boolean> isClosedTradeTblBuilder = () -> getTableType().equals(CLOSED_TRADES_TBL);
     private final Supplier<Boolean> isFailedTradeTblBuilder = () -> getTableType().equals(FAILED_TRADES_TBL);
     private final Supplier<TradeInfo> firstRow = () -> getTrades().get(0);
-    private final Predicate<OfferInfo> isTraditionalOffer = (o) -> o.getBaseCurrencyCode().equals("XMR");
+    private final Predicate<OfferInfo> isTraditionalOffer = (o) -> o.getBaseCurrencyCode().equals(CurrencyFormat.baseCurrencyCode());
     private final Predicate<TradeInfo> isTraditionalTrade = (t) -> isTraditionalOffer.test(t.getOffer());
     private final Predicate<TradeInfo> isTaker = (t) -> t.getRole().toLowerCase().contains("taker");
 

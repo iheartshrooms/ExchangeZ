@@ -224,9 +224,22 @@ public class BtczWalletService {
             boolean used = entry.has("txids") && entry.getAsJsonArray("txids").size() > 0;
             if (!used && BtczAmounts.fromJson(entry.get("amount")).signum() == 0) unused.add(entry.get("address").getAsString());
         }
-        if (unused.isEmpty()) return getNewAddress();
         Collections.sort(unused); // the node lists them in no fixed order
-        return unused.get(0);
+        for (String address : unused) {
+            if (isOwnKeyAddress(address)) return address;
+        }
+        return getNewAddress();
+    }
+
+    /**
+     * Whether the address is a key address of this wallet. The wallet's address list also holds
+     * the trades' escrow addresses (added with addmultisigaddress): those are script addresses,
+     * and coins sent to one can only leave it with the trade's signatures, so one must never be
+     * shown as the user's deposit address.
+     */
+    private boolean isOwnKeyAddress(String address) {
+        JsonObject result = rpc.call("validateaddress", address).getAsJsonObject();
+        return getBoolean(result, "isvalid") && getBoolean(result, "ismine") && !getBoolean(result, "isscript");
     }
 
     // ------------------------------- sending and history -------------------------------

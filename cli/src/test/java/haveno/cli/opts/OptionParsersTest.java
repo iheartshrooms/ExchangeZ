@@ -1,5 +1,6 @@
 package haveno.cli.opts;
 
+import haveno.cli.CurrencyFormat;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -357,6 +358,25 @@ public class OptionParsersTest {
         assertEquals("", new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--coin=btc", "--address="}).parse().getAddress());
         assertThrows(IllegalArgumentException.class, () -> new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--address=bcrt1q"}).parse());
         assertThrows(IllegalArgumentException.class, () -> new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--coin=btc"}).parse());
+    }
+
+    @Test
+    public void testAmountsUseTheDaemonsBaseCoin() {
+        // Monero: 1 XMR = 10^12 atomic units
+        assertEquals(2_000_000_000_000L, CurrencyFormat.toPiconeros("2"));
+        try {
+            // BitcoinZ: 1 BTCZ = 10^8 atomic units, so 20000 means 20000 BTCZ
+            CurrencyFormat.useBaseCoin("BTCZ", 8);
+            assertEquals("BTCZ", CurrencyFormat.baseCurrencyCode());
+            assertEquals(2_000_000_000_000L, CurrencyFormat.toPiconeros("20000"));
+            assertEquals(1L, CurrencyFormat.toPiconeros("0.00000001"));
+            assertThrows(IllegalArgumentException.class, () -> CurrencyFormat.toPiconeros("0.000000001"));
+            assertEquals("20,000.00000000", CurrencyFormat.formatPiconeros(2_000_000_000_000L));
+            assertEquals("20,000.0", CurrencyFormat.formatXmr(2_000_000_000_000L));
+        } finally {
+            CurrencyFormat.useBaseCoin("XMR", 12);
+        }
+        assertEquals("XMR", CurrencyFormat.baseCurrencyCode());
     }
 
 }

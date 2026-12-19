@@ -2962,6 +2962,11 @@ textfield */
     -fx-font-size: 1.077em;
 }
 
+/* ExchangeZ: an escrow address in the wallet history, which must never receive coins */
+.btcz-escrow-warning {
+    -fx-text-fill: -bs-rd-error-red;
+}
+
 .deposit-hero-title {
     -fx-font-size: 1.462em;
     -fx-font-family: "IBM Plex Sans Medium";

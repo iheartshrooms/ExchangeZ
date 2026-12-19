@@ -47,7 +47,7 @@ public class OfferViewModelUtil {
                                                                     CoinFormatter formatter) {
         String feeAsXmr = HavenoUtils.formatXmr(tradeFee, true);
         String percentage;
-        percentage = GUIUtil.getPercentage(tradeFee, tradeAmount) + " " + Res.get("guiUtil.ofTradeAmount");
+        percentage = GUIUtil.getPercentage(tradeFee, tradeAmount) + " " + GUIUtil.getOfTradeAmountText();
         return offerUtil.getFeeInUserFiatCurrency(tradeFee,
                 formatter)
                 .map(VolumeUtil::formatAverageVolumeWithCode)

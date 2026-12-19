@@ -984,7 +984,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         // the no-deposit option applies only to sell offers, but is shown alongside the private
         // toggle so both options are always visible at once
-        boolean showNoDeposit = model.isSellOffer();
+        boolean showNoDeposit = model.isSellOffer() && !BtczOfferService.isBitcoinZ(); // ExchangeZ: no offers without a buyer trade bond
         buyerAsTakerWithoutDepositSlider.setVisible(showNoDeposit);
         buyerAsTakerWithoutDepositSlider.setManaged(showNoDeposit);
 

@@ -45,10 +45,26 @@ public class CurrencyFormat {
     private static final DecimalFormat INTERNAL_FIAT_DECIMAL_FORMAT = new DecimalFormat("##############0.0000");
 
     // XMR amounts are held in atomic units (piconeros):  1 XMR = 10^12 piconeros.
-    static final BigDecimal PICONEROS_DIVISOR = new BigDecimal(1_000_000_000_000L);
-    static final DecimalFormat PICONEROS_FORMAT = new DecimalFormat("###,##0.000000000000", DECIMAL_FORMAT_SYMBOLS);
+    // ExchangeZ: on BitcoinZ networks the base coin is BTCZ, 1 BTCZ = 10^8 atomic units (see useBaseCoin)
+    static BigDecimal PICONEROS_DIVISOR = new BigDecimal(1_000_000_000_000L);
+    static DecimalFormat PICONEROS_FORMAT = new DecimalFormat("###,##0.000000000000", DECIMAL_FORMAT_SYMBOLS);
     // Always print at least one fraction digit so whole numbers can be zero padded safely.
-    static final DecimalFormat XMR_FORMAT = new DecimalFormat("###,##0.0###########", DECIMAL_FORMAT_SYMBOLS);
+    static DecimalFormat XMR_FORMAT = new DecimalFormat("###,##0.0###########", DECIMAL_FORMAT_SYMBOLS);
+    private static String baseCurrencyCode = "XMR";
+
+    /**
+     * Uses the given base coin for amounts: its code and how many decimals its atomic units have.
+     */
+    public static void useBaseCoin(String code, int decimals) {
+        baseCurrencyCode = code;
+        PICONEROS_DIVISOR = BigDecimal.TEN.pow(decimals);
+        PICONEROS_FORMAT = new DecimalFormat("###,##0." + "0".repeat(decimals), DECIMAL_FORMAT_SYMBOLS);
+        XMR_FORMAT = new DecimalFormat("###,##0.0" + "#".repeat(decimals - 1), DECIMAL_FORMAT_SYMBOLS);
+    }
+
+    public static String baseCurrencyCode() {
+        return baseCurrencyCode;
+    }
 
     public static String formatPiconeros(String piconeros) {
         //noinspection BigDecimalMethodWithoutRoundingCalled
@@ -106,7 +122,7 @@ public class CurrencyFormat {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(format("'%s' is not a number", xmr));
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException(format("'%s' cannot be represented as an XMR amount", xmr));
+            throw new IllegalArgumentException(format("'%s' cannot be represented as an %s amount", xmr, baseCurrencyCode));
         }
     }
 }

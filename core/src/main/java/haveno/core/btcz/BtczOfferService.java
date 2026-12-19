@@ -167,7 +167,7 @@ public class BtczOfferService {
 
     private static void checkNoDepositAllowed(PaymentGroup group, boolean noDepositOffer) {
         if (noDepositOffer && !BtczTradeRules.allowsNoDeposit(group)) {
-            throw new IllegalArgumentException("Offers without a buyer deposit are only allowed for crypto trades outside swaps");
+            throw new IllegalArgumentException("Offers without a buyer trade bond are not allowed");
         }
     }
 

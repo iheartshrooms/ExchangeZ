@@ -167,6 +167,7 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
         priceColumn.setGraphic(new AutoTooltipLabel(ColumnNames.PRICE.toString()));
         deviationColumn.setGraphic(new AutoTooltipTableColumn<>(ColumnNames.DEVIATION.toString(),
                 Res.get("portfolio.closedTrades.deviation.help")).getGraphic());
+        deviationColumn.setMinWidth(150); // ExchangeZ: room for "% from market price"
         triggerPriceColumn.setGraphic(new AutoTooltipLabel(ColumnNames.TRIGGER_PRICE.toString()));
         amountColumn.setGraphic(new AutoTooltipLabel(ColumnNames.AMOUNT.toString()));
         volumeColumn.setGraphic(new AutoTooltipLabel(ColumnNames.VOLUME.toString()));

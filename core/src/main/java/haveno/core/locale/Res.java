@@ -91,7 +91,8 @@ public class Res {
 
     public static void setBaseCurrencyName(String baseCurrencyName) {
         Res.baseCurrencyName = baseCurrencyName;
-        baseCurrencyNameLowerCase = baseCurrencyName.toLowerCase();
+        // ExchangeZ: "monero" is written in lower case, "BitcoinZ" never is
+        baseCurrencyNameLowerCase = "Monero".equals(baseCurrencyName) ? baseCurrencyName.toLowerCase() : baseCurrencyName;
     }
 
     public static String getBaseCurrencyCode() {
