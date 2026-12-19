@@ -30,8 +30,8 @@ class TableBuilderConstants {
     static final String COL_HEADER_PENDING_BALANCE = "Pending Balance";
     static final String COL_HEADER_RESERVED_OFFER_BALANCE = "Reserved for Offers";
     static final String COL_HEADER_RESERVED_TRADE_BALANCE = "Reserved for Trades";
-    static final String COL_HEADER_BUYER_DEPOSIT = "Buyer Deposit (%)";
-    static final String COL_HEADER_SELLER_DEPOSIT = "Seller Deposit (%)";
+    static final String COL_HEADER_BUYER_DEPOSIT = "Buyer Bond (%)";
+    static final String COL_HEADER_SELLER_DEPOSIT = "Seller Bond (%)";
     static final String COL_HEADER_CONFIRMATIONS = "Confirmations";
     static final String COL_HEADER_DEVIATION = "Deviation";
     static final String COL_HEADER_IS_USED_ADDRESS = "Is Used";
