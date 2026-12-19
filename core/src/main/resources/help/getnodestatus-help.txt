@@ -1,0 +1,22 @@
+getnodestatus
+
+NAME
+----
+getnodestatus - get the BitcoinZ, Bitcoin and Litecoin node statuses
+
+SYNOPSIS
+--------
+getnodestatus
+
+DESCRIPTION
+-----------
+Returns the state of the BitcoinZ node and of the Bitcoin and Litecoin nodes
+used for atomic swaps: not set up, connecting, starting, syncing, synced,
+wrong network, not reachable or error, with the block height, the wallet on a
+Bitcoin or Litecoin node that holds your coins, and any problem to fix (such
+as a wallet locked with a passphrase). Only on BitcoinZ networks.
+
+EXAMPLES
+--------
+Show the node statuses:
+$ ./haveno-cli --password=xyz --port=9998 getnodestatus

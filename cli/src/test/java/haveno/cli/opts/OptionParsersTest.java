@@ -22,6 +22,7 @@ import static haveno.cli.opts.OptLabel.OPT_PAYMENT_ACCOUNT_FORM;
 import static haveno.cli.opts.OptLabel.OPT_PAYMENT_ACCOUNT_ID;
 import static haveno.cli.opts.OptLabel.OPT_SECURITY_DEPOSIT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -322,6 +323,40 @@ public class OptionParsersTest {
 
         var help = new EditOfferOptionParser(new String[]{PASSWORD_OPT, "editoffer", "--help"}).parse();
         assertTrue(help.isForHelp());
+    }
+
+    @Test
+    public void testCoinWalletOptions() {
+        // the coin defaults to BTCZ, and getcointxs shows the last 20
+        var defaults = new CoinOptionParser(new String[]{PASSWORD_OPT, "getcoinbalance"}).parse();
+        assertEquals("BTCZ", defaults.getCoin());
+        assertEquals(20, defaults.getCount());
+        var txs = new CoinOptionParser(new String[]{PASSWORD_OPT, "getcointxs", "--coin=btc", "--count=5"}).parse();
+        assertEquals("btc", txs.getCoin());
+        assertEquals(5, txs.getCount());
+
+        // a payment needs an address, and either an amount or --send-all
+        var send = new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--address=t1abc", "--amount=1.5"}).parse();
+        assertEquals("BTCZ", send.getCoin());
+        assertEquals("1.5", send.getAmount());
+        assertFalse(send.isSendAll());
+        assertFalse(send.isDryRun());
+        var sendAll = new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--coin=ltc", "--address=rltc1q", "--send-all", "--dry-run"}).parse();
+        assertTrue(sendAll.isSendAll());
+        assertTrue(sendAll.isDryRun());
+        assertEquals("", sendAll.getAmount());
+        assertThrows(IllegalArgumentException.class, () -> new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--amount=1"}).parse());
+        assertThrows(IllegalArgumentException.class, () -> new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--address=t1abc"}).parse());
+        assertThrows(IllegalArgumentException.class, () -> new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--address=t1abc", "--amount=1", "--send-all"}).parse());
+        assertTrue(new SendCoinsOptionParser(new String[]{PASSWORD_OPT, "sendcoins", "--help"}).parse().isForHelp());
+
+        // a swap payout address names its coin; an empty address goes back to the app's wallet
+        var payout = new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--coin=btc", "--address=bcrt1q"}).parse();
+        assertEquals("btc", payout.getCoin());
+        assertEquals("bcrt1q", payout.getAddress());
+        assertEquals("", new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--coin=btc", "--address="}).parse().getAddress());
+        assertThrows(IllegalArgumentException.class, () -> new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--address=bcrt1q"}).parse());
+        assertThrows(IllegalArgumentException.class, () -> new SetSwapPayoutAddressOptionParser(new String[]{PASSWORD_OPT, "setswappayoutaddress", "--coin=btc"}).parse());
     }
 
 }

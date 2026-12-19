@@ -29,6 +29,7 @@ import haveno.common.crypto.Sig;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.core.api.CoreCoinWalletsService;
 import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
@@ -65,10 +66,13 @@ import haveno.network.p2p.SendMailboxMessageListener;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.BtczReservedFundsList;
 import haveno.core.btcz.BtczReservedFundsService;
+import haveno.core.btcz.model.BtczChainInfo;
+import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczReservedFunds;
 import haveno.common.config.Config;
+import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.common.persistence.PersistenceManager;
@@ -1679,6 +1683,81 @@ public class TradeTest {
         buyer.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(buyerEscrowKey.getPubKey()), Utils.HEX.encode(SwapSecret.hash(SwapSecret.create())), "BTCZ", "t1buyerown", "bcrt1qbuyerown"));
         seller.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(sellerEscrowKey.getPubKey()), null, "BTCZ", "t1sellerown", "bcrt1qsellerown"));
         assertEquals(Map.of("t1buyerown", deposit.subtract(halfFee), "t1sellerown", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    @Test
+    public void testCoinWalletsForTheApi() {
+        BtczWalletService btczWallet = mock(BtczWalletService.class);
+        BtczConnectionService btczConnection = mock(BtczConnectionService.class);
+        BtczNodeStatus synced = new BtczNodeStatus(BtczNodeStatus.State.SYNCED, new BtczChainInfo("regtest", 207, 207, 1), null);
+        when(btczConnection.getStatus()).thenReturn(synced);
+        when(btczConnection.isConfigured()).thenReturn(true);
+        SwapNodeService btcNode = mock(SwapNodeService.class);
+        when(btcNode.getCoin()).thenReturn(SwapCoin.BTC);
+        when(btcNode.isConfigured()).thenReturn(true);
+        when(btcNode.isReady()).thenReturn(true);
+        when(btcNode.getStatus()).thenReturn(synced);
+        when(btcNode.getWalletName()).thenReturn("savings");
+        Preferences preferences = mock(Preferences.class);
+        CoreCoinWalletsService wallets = new CoreCoinWalletsService(btczWallet, btczConnection, new SwapNodes(List.of(btcNode)), preferences);
+
+        // only on BitcoinZ networks
+        assertThrows(IllegalStateException.class, () -> wallets.getBalance("BTCZ"));
+        try (MockedStatic<BtczOfferService> offers = mockStatic(BtczOfferService.class, CALLS_REAL_METHODS)) {
+            offers.when(BtczOfferService::isBitcoinZ).thenReturn(true);
+
+            // what is confirmed but not spendable is reserved for offers and trades
+            when(btczWallet.getAvailableBalance()).thenReturn(BigInteger.valueOf(700));
+            when(btczWallet.getBalance(1)).thenReturn(BigInteger.valueOf(1_000));
+            when(btczWallet.getUnconfirmedBalance()).thenReturn(BigInteger.valueOf(50));
+            assertEquals(new CoreCoinWalletsService.CoinBalance("BTCZ", BigInteger.valueOf(700), BigInteger.valueOf(50), BigInteger.valueOf(300)), wallets.getBalance(null));
+            when(btcNode.getAvailableBalance()).thenReturn(900L);
+            when(btcNode.getReservedBalance()).thenReturn(200L);
+            when(btcNode.getPendingBalance()).thenReturn(10L);
+            assertEquals(new CoreCoinWalletsService.CoinBalance("BTC", BigInteger.valueOf(700), BigInteger.valueOf(10), BigInteger.valueOf(200)), wallets.getBalance("btc"));
+            assertThrows(IllegalArgumentException.class, () -> wallets.getBalance("DOGE"));
+            assertThrows(IllegalStateException.class, () -> wallets.getBalance("LTC")); // no Litecoin node
+
+            // newest transactions first
+            BtczWalletTx older = new BtczWalletTx("aa", "receive", "t1a", BigInteger.ONE, null, 2, 100);
+            BtczWalletTx newer = new BtczWalletTx("bb", "receive", "t1b", BigInteger.TWO, null, 1, 200);
+            when(btczWallet.listTransactions(20, 0, false)).thenReturn(List.of(older, newer));
+            assertEquals(List.of(newer, older), wallets.getTransactions("BTCZ", 20));
+            assertThrows(IllegalArgumentException.class, () -> wallets.getTransactions("BTCZ", 0));
+
+            // sending BTCZ: never more than is available, and a dry run sends nothing
+            when(btczWallet.isValidAddress("t1to")).thenReturn(true);
+            assertThrows(IllegalArgumentException.class, () -> wallets.send("BTCZ", "t1to", BigInteger.valueOf(701), false, false));
+            assertThrows(IllegalArgumentException.class, () -> wallets.send("BTCZ", "t1to", BigInteger.ONE, true, false));
+            assertEquals(new CoreCoinWalletsService.SentCoins(null, BigInteger.valueOf(500), null), wallets.send("BTCZ", "t1to", BigInteger.valueOf(500), false, true));
+            verify(btczWallet, never()).send(anyString(), any());
+            when(btczWallet.send("t1to", BigInteger.valueOf(500))).thenReturn("cc");
+            when(btczWallet.getWalletTxFee("cc")).thenReturn(BigInteger.valueOf(10));
+            assertEquals(new CoreCoinWalletsService.SentCoins("cc", BigInteger.valueOf(500), BigInteger.TEN), wallets.send("BTCZ", "t1to", BigInteger.valueOf(500), false, false));
+            // sending all: the receiver gets what is left after the fee
+            when(btczWallet.sendAll("t1to")).thenReturn("dd");
+            when(btczWallet.getWalletTxFee("dd")).thenReturn(BigInteger.valueOf(10));
+            assertEquals(new CoreCoinWalletsService.SentCoins("dd", BigInteger.valueOf(690), BigInteger.TEN), wallets.send("BTCZ", "t1to", null, true, false));
+
+            // sending Bitcoin: a dry run shows the node's fee without broadcasting
+            SwapNodeService.PreparedSend payment = new SwapNodeService.PreparedSend("bcrt1qto", 500, 141, "hex");
+            when(btcNode.prepareSend("bcrt1qto", 500, false)).thenReturn(payment);
+            assertEquals(new CoreCoinWalletsService.SentCoins(null, BigInteger.valueOf(500), BigInteger.valueOf(141)), wallets.send("BTC", "bcrt1qto", BigInteger.valueOf(500), false, true));
+            verify(btcNode, never()).send(any());
+
+            // node statuses, with the wallet a Bitcoin node uses
+            List<CoreCoinWalletsService.NodeInfo> statuses = wallets.getNodeStatuses();
+            assertEquals(new CoreCoinWalletsService.NodeInfo("BTCZ", true, "SYNCED", 207, 207, null, null), statuses.get(0));
+            assertEquals(new CoreCoinWalletsService.NodeInfo("BTC", true, "SYNCED", 207, 207, null, "savings"), statuses.get(1));
+
+            // a payout address is checked before it is saved; an empty one goes back to the app's wallet
+            when(btcNode.isValidAddress("bcrt1qmine")).thenReturn(true);
+            wallets.setSwapPayoutAddress("btc", " bcrt1qmine ");
+            verify(preferences).setSwapPayoutAddress("BTC", "bcrt1qmine");
+            assertThrows(IllegalArgumentException.class, () -> wallets.setSwapPayoutAddress("BTC", "nope"));
+            wallets.setSwapPayoutAddress("BTC", "");
+            verify(preferences).setSwapPayoutAddress("BTC", null);
+        }
     }
 
     @Test

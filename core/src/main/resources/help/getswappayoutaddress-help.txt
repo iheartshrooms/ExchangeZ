@@ -1,0 +1,28 @@
+getswappayoutaddress
+
+NAME
+----
+getswappayoutaddress - get your own address for atomic swap payouts
+
+SYNOPSIS
+--------
+getswappayoutaddress
+		--coin=<btcz|btc|ltc>
+
+DESCRIPTION
+-----------
+Returns your own address in a coin where the coins from your atomic swaps go
+(what you claim, what a refund gives back, and your returned trade bond), or
+says none is set, in which case they go to a new address of the app's wallet.
+Only on BitcoinZ networks.
+
+OPTIONS
+-------
+--coin
+		The coin: btcz (the default), btc or ltc. BTC and LTC need their node set
+		up in the app (btcNodeUsername, ltcNodeUsername).
+
+EXAMPLES
+--------
+Show your Bitcoin payout address:
+$ ./haveno-cli --password=xyz --port=9998 getswappayoutaddress --coin=btc

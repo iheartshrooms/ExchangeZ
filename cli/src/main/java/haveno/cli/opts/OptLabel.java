@@ -31,14 +31,17 @@ public class OptLabel {
     public final static String OPT_BOOTSTRAP_URL = "bootstrap-url";
     public final static String OPT_CATEGORY = "category";
     public final static String OPT_CHALLENGE = "challenge";
+    public final static String OPT_COIN = "coin";
     public final static String OPT_CONNECTION_PASSWORD = "connection-password";
     public final static String OPT_CONNECTION_USER = "connection-user";
+    public final static String OPT_COUNT = "count";
     public final static String OPT_CURRENCY_CODE = "currency-code";
     public final static String OPT_CUSTOM_PAYOUT_AMOUNT = "custom-payout-amount";
     public final static String OPT_DESTINATIONS = "destinations";
     public final static String OPT_DIRECTION = "direction";
     public final static String OPT_DISPUTE_AGENT_TYPE = "dispute-agent-type";
     public final static String OPT_DISPUTE_ID = "dispute-id";
+    public final static String OPT_DRY_RUN = "dry-run";
     public final static String OPT_EXTRA_INFO = "extra-info";
     public final static String OPT_FIXED_PRICE = "fixed-price";
     public final static String OPT_HELP = "help";
@@ -61,6 +64,7 @@ public class OptLabel {
     public final static String OPT_REGISTRATION_KEY = "registration-key";
     public final static String OPT_RESERVE_EXACT_AMOUNT = "reserve-exact-amount";
     public final static String OPT_SECURITY_DEPOSIT = "security-deposit";
+    public final static String OPT_SEND_ALL = "send-all";
     public final static String OPT_SHOW_CONTRACT = "show-contract";
     public final static String OPT_STARTUP_FLAGS = "startup-flags";
     public final static String OPT_SUMMARY_NOTES = "summary-notes";

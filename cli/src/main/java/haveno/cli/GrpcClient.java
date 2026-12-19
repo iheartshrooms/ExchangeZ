@@ -29,6 +29,8 @@ import haveno.cli.request.XmrNodeServiceRequest;
 import haveno.proto.grpc.AddressBalanceInfo;
 import haveno.proto.grpc.BackupAccountReply;
 import haveno.proto.grpc.BalancesInfo;
+import haveno.proto.grpc.CoinBalance;
+import haveno.proto.grpc.CoinTx;
 import haveno.proto.grpc.GetMethodHelpRequest;
 import haveno.proto.grpc.GetTradeStatisticsRequest;
 import haveno.proto.grpc.GetTradesRequest;
@@ -36,10 +38,12 @@ import haveno.proto.grpc.GetVersionRequest;
 import haveno.proto.grpc.GetWalletHeightReply;
 import haveno.proto.grpc.MarketDepthInfo;
 import haveno.proto.grpc.MarketPriceInfo;
+import haveno.proto.grpc.NodeStatus;
 import haveno.proto.grpc.NotificationMessage;
 import haveno.proto.grpc.OfferInfo;
 import haveno.proto.grpc.RegisterDisputeAgentRequest;
 import haveno.proto.grpc.RegisterNotificationListenerRequest;
+import haveno.proto.grpc.SendCoinsReply;
 import haveno.proto.grpc.StopRequest;
 import haveno.proto.grpc.TradeInfo;
 import haveno.proto.grpc.UnregisterDisputeAgentRequest;
@@ -138,6 +142,34 @@ public final class GrpcClient {
     }
 
     // Wallets
+
+    public CoinBalance getCoinBalance(String coin) {
+        return walletsServiceRequest.getCoinBalance(coin);
+    }
+
+    public String getCoinAddress(String coin) {
+        return walletsServiceRequest.getCoinAddress(coin);
+    }
+
+    public List<CoinTx> getCoinTxs(String coin, int count) {
+        return walletsServiceRequest.getCoinTxs(coin, count);
+    }
+
+    public SendCoinsReply sendCoins(String coin, String address, String amount, boolean sendAll, boolean dryRun) {
+        return walletsServiceRequest.sendCoins(coin, address, amount, sendAll, dryRun);
+    }
+
+    public List<NodeStatus> getNodeStatuses() {
+        return walletsServiceRequest.getNodeStatuses();
+    }
+
+    public String getSwapPayoutAddress(String coin) {
+        return walletsServiceRequest.getSwapPayoutAddress(coin);
+    }
+
+    public void setSwapPayoutAddress(String coin, String address) {
+        walletsServiceRequest.setSwapPayoutAddress(coin, address);
+    }
 
     public BalancesInfo getBalances() {
         return walletsServiceRequest.getBalances();
