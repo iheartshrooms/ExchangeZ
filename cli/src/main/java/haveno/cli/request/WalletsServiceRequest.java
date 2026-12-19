@@ -20,11 +20,18 @@ package haveno.cli.request;
 import haveno.cli.GrpcStubs;
 import haveno.proto.grpc.AddressBalanceInfo;
 import haveno.proto.grpc.BalancesInfo;
+import haveno.proto.grpc.CoinBalance;
+import haveno.proto.grpc.CoinTx;
 import haveno.proto.grpc.CreateXmrSweepTxsRequest;
 import haveno.proto.grpc.CreateXmrTxRequest;
 import haveno.proto.grpc.GetAddressBalanceRequest;
 import haveno.proto.grpc.GetBalancesRequest;
+import haveno.proto.grpc.GetCoinAddressRequest;
+import haveno.proto.grpc.GetCoinBalanceRequest;
+import haveno.proto.grpc.GetCoinTxsRequest;
 import haveno.proto.grpc.GetFundingAddressesRequest;
+import haveno.proto.grpc.GetNodeStatusesRequest;
+import haveno.proto.grpc.GetSwapPayoutAddressRequest;
 import haveno.proto.grpc.GetWalletHeightReply;
 import haveno.proto.grpc.GetWalletHeightRequest;
 import haveno.proto.grpc.GetXmrNewSubaddressRequest;
@@ -32,8 +39,12 @@ import haveno.proto.grpc.GetXmrPrimaryAddressRequest;
 import haveno.proto.grpc.GetXmrSeedRequest;
 import haveno.proto.grpc.GetXmrTxsRequest;
 import haveno.proto.grpc.LockWalletRequest;
+import haveno.proto.grpc.NodeStatus;
 import haveno.proto.grpc.RelayXmrTxsRequest;
 import haveno.proto.grpc.RemoveWalletPasswordRequest;
+import haveno.proto.grpc.SendCoinsReply;
+import haveno.proto.grpc.SendCoinsRequest;
+import haveno.proto.grpc.SetSwapPayoutAddressRequest;
 import haveno.proto.grpc.SetWalletPasswordRequest;
 import haveno.proto.grpc.UnlockWalletRequest;
 import haveno.proto.grpc.XmrBalanceInfo;
@@ -89,6 +100,43 @@ public class WalletsServiceRequest {
     public String getXmrNewSubaddress() {
         var request = GetXmrNewSubaddressRequest.newBuilder().build();
         return grpcStubs.walletsService.getXmrNewSubaddress(request).getSubaddress();
+    }
+
+    // ExchangeZ coin wallets (BTCZ, BTC, LTC) on BitcoinZ networks
+
+    public CoinBalance getCoinBalance(String coin) {
+        return grpcStubs.walletsService.getCoinBalance(GetCoinBalanceRequest.newBuilder().setCoin(coin).build()).getBalance();
+    }
+
+    public String getCoinAddress(String coin) {
+        return grpcStubs.walletsService.getCoinAddress(GetCoinAddressRequest.newBuilder().setCoin(coin).build()).getAddress();
+    }
+
+    public List<CoinTx> getCoinTxs(String coin, int count) {
+        return grpcStubs.walletsService.getCoinTxs(GetCoinTxsRequest.newBuilder().setCoin(coin).setCount(count).build()).getTxsList();
+    }
+
+    public SendCoinsReply sendCoins(String coin, String address, String amount, boolean sendAll, boolean dryRun) {
+        var request = SendCoinsRequest.newBuilder()
+                .setCoin(coin)
+                .setAddress(address)
+                .setAmount(amount)
+                .setSendAll(sendAll)
+                .setDryRun(dryRun)
+                .build();
+        return grpcStubs.walletsService.sendCoins(request);
+    }
+
+    public List<NodeStatus> getNodeStatuses() {
+        return grpcStubs.walletsService.getNodeStatuses(GetNodeStatusesRequest.newBuilder().build()).getStatusesList();
+    }
+
+    public String getSwapPayoutAddress(String coin) {
+        return grpcStubs.walletsService.getSwapPayoutAddress(GetSwapPayoutAddressRequest.newBuilder().setCoin(coin).build()).getAddress();
+    }
+
+    public void setSwapPayoutAddress(String coin, String address) {
+        grpcStubs.walletsService.setSwapPayoutAddress(SetSwapPayoutAddressRequest.newBuilder().setCoin(coin).setAddress(address).build());
     }
 
     public List<XmrTx> getXmrTxs() {

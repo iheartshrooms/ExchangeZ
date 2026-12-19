@@ -1,0 +1,49 @@
+sendcoins
+
+NAME
+----
+sendcoins - send coins from a coin wallet
+
+SYNOPSIS
+--------
+sendcoins
+		[--coin=<btcz|btc|ltc>]
+		--address=<address>
+		--amount=<amount> | --send-all
+		[--dry-run]
+
+DESCRIPTION
+-----------
+Sends coins from the app's BitcoinZ wallet, or from the Bitcoin or Litecoin
+node wallet, to an address, and returns the transaction id and the network
+fee. Coins reserved for open offers and trades are never sent. Only on
+BitcoinZ networks.
+
+OPTIONS
+-------
+--coin
+		The coin: btcz (the default), btc or ltc. BTC and LTC need their node set
+		up in the app (btcNodeUsername, ltcNodeUsername).
+
+--address
+		The address to send to, which must be valid on this network.
+
+--amount
+		The amount to send, in whole coins with at most 8 decimals (such as
+		1.5). The network fee is paid on top.
+
+--send-all
+		Send the whole available balance instead, the network fee taken from
+		it.
+
+--dry-run
+		Check the payment without sending it. For BTC and LTC it also shows the
+		network fee; BitcoinZ sets its fee when it sends.
+
+EXAMPLES
+--------
+Send 1,000 BTCZ:
+$ ./haveno-cli --password=xyz --port=9998 sendcoins --address=<btcz-address> --amount=1000
+
+See the fee of sending all available Bitcoin, without sending it:
+$ ./haveno-cli --password=xyz --port=9998 sendcoins --coin=btc --address=<btc-address> --send-all --dry-run

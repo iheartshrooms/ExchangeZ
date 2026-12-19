@@ -23,6 +23,7 @@ import haveno.cli.opts.ArgumentList;
 import haveno.cli.opts.BackupAccountOptionParser;
 import haveno.cli.opts.CancelOfferOptionParser;
 import haveno.cli.opts.ChangePasswordOptionParser;
+import haveno.cli.opts.CoinOptionParser;
 import haveno.cli.opts.CreateCryptoCurrencyPaymentAcctOptionParser;
 import haveno.cli.opts.CreateOfferOptionParser;
 import haveno.cli.opts.CreatePaymentAcctOptionParser;
@@ -43,9 +44,11 @@ import haveno.cli.opts.RelayXmrTxsOptionParser;
 import haveno.cli.opts.ResolveDisputeOptionParser;
 import haveno.cli.opts.RestoreAccountOptionParser;
 import haveno.cli.opts.SendChatMessageOptionParser;
+import haveno.cli.opts.SendCoinsOptionParser;
 import haveno.cli.opts.SendDisputeChatMessageOptionParser;
 import haveno.cli.opts.SendXmrOptionParser;
 import haveno.cli.opts.SetAutoSwitchOptionParser;
+import haveno.cli.opts.SetSwapPayoutAddressOptionParser;
 import haveno.cli.opts.SimpleMethodOptionParser;
 import haveno.cli.opts.StartXmrNodeOptionParser;
 import haveno.cli.opts.TakeOfferOptionParser;
@@ -61,6 +64,8 @@ import haveno.proto.grpc.UrlConnection;
 import haveno.proto.grpc.XmrDestination;
 import haveno.proto.grpc.XmrTx;
 import io.grpc.StatusRuntimeException;
+import java.util.Locale;
+import java.util.TimeZone;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import lombok.extern.slf4j.Slf4j;
@@ -114,6 +119,9 @@ import static haveno.cli.Method.getautoswitch;
 import static haveno.cli.Method.getbalance;
 import static haveno.cli.Method.getbestconnection;
 import static haveno.cli.Method.getchatmessages;
+import static haveno.cli.Method.getcoinaddress;
+import static haveno.cli.Method.getcoinbalance;
+import static haveno.cli.Method.getcointxs;
 import static haveno.cli.Method.getconnection;
 import static haveno.cli.Method.getconnections;
 import static haveno.cli.Method.getcryptopaymentmethods;
@@ -123,11 +131,13 @@ import static haveno.cli.Method.getfundingaddresses;
 import static haveno.cli.Method.getmarketdepth;
 import static haveno.cli.Method.getmyoffer;
 import static haveno.cli.Method.getmyoffers;
+import static haveno.cli.Method.getnodestatus;
 import static haveno.cli.Method.getoffer;
 import static haveno.cli.Method.getoffers;
 import static haveno.cli.Method.getpaymentacctform;
 import static haveno.cli.Method.getpaymentaccts;
 import static haveno.cli.Method.getpaymentmethods;
+import static haveno.cli.Method.getswappayoutaddress;
 import static haveno.cli.Method.gettrade;
 import static haveno.cli.Method.gettrades;
 import static haveno.cli.Method.gettradestatistics;
@@ -152,10 +162,12 @@ import static haveno.cli.Method.removeconnection;
 import static haveno.cli.Method.resolvedispute;
 import static haveno.cli.Method.restoreaccount;
 import static haveno.cli.Method.sendchatmessage;
+import static haveno.cli.Method.sendcoins;
 import static haveno.cli.Method.senddisputechatmessage;
 import static haveno.cli.Method.sendxmr;
 import static haveno.cli.Method.setautoswitch;
 import static haveno.cli.Method.setconnection;
+import static haveno.cli.Method.setswappayoutaddress;
 import static haveno.cli.Method.startxmrnode;
 import static haveno.cli.Method.stop;
 import static haveno.cli.Method.stopxmrnode;
@@ -496,6 +508,98 @@ public class CliMain {
                     else
                         new TableBuilder(XMR_TX_TBL, txs).build().print(out);
 
+                    return;
+                }
+                case getcoinbalance: {
+                    var opts = new CoinOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    var balance = client.getCoinBalance(opts.getCoin());
+                    out.println(formatCoins(balance.getAvailable(), balance.getCoin()) + " available");
+                    out.println(formatCoins(balance.getPending(), balance.getCoin()) + " pending");
+                    out.println(formatCoins(balance.getReserved(), balance.getCoin()) + " reserved for offers and trades");
+                    return;
+                }
+                case getcoinaddress: {
+                    var opts = new CoinOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    out.println(client.getCoinAddress(opts.getCoin()));
+                    return;
+                }
+                case getcointxs: {
+                    var opts = new CoinOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    var txs = client.getCoinTxs(opts.getCoin(), opts.getCount());
+                    if (txs.isEmpty()) {
+                        out.println("no transactions found");
+                        return;
+                    }
+                    String rowFormat = "%-20s %-9s %20s %12s %6s  %s  %s%n";
+                    out.format(rowFormat, "Date (UTC)", "Type", "Amount", "Fee", "Conf", "Transaction ID", "Address");
+                    for (var tx : txs) {
+                        out.format(rowFormat, COIN_TX_DATE_FORMAT.format(new Date(tx.getTime() * 1000)), tx.getCategory(), formatCoins(tx.getAmount(), ""),
+                                tx.getHasFee() ? formatCoins(tx.getFee(), "") : "", tx.getConfirmations(), tx.getTxid(), tx.getAddress());
+                    }
+                    return;
+                }
+                case sendcoins: {
+                    var opts = new SendCoinsOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    String coin = opts.getCoin().toUpperCase(Locale.ROOT);
+                    var sent = client.sendCoins(coin, opts.getAddress(), opts.getAmount(), opts.isSendAll(), opts.isDryRun());
+                    String fee = sent.getHasFee() ? formatCoins(sent.getFee(), coin) : "set by the node when it sends";
+                    if (opts.isDryRun()) {
+                        out.println("not sent (dry run): " + formatCoins(sent.getAmount(), coin) + " to " + opts.getAddress() + ", network fee " + fee);
+                    } else {
+                        out.println("sent " + formatCoins(sent.getAmount(), coin) + " to " + opts.getAddress() + ", network fee " + fee);
+                        out.println("transaction id: " + sent.getTxid());
+                    }
+                    return;
+                }
+                case getnodestatus: {
+                    if (new SimpleMethodOptionParser(args).parse().isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    for (var status : client.getNodeStatuses()) {
+                        String line = status.getCoin() + ": " + status.getState();
+                        if (status.getHeight() > 0) line += ", block " + status.getHeight() + (status.getHeaders() > status.getHeight() ? " of " + status.getHeaders() : "");
+                        if (!status.getWallet().isEmpty()) line += ", wallet '" + status.getWallet() + "'";
+                        out.println(line);
+                        if (!status.getMessage().isEmpty()) out.println("  " + status.getMessage());
+                    }
+                    return;
+                }
+                case getswappayoutaddress: {
+                    var opts = new CoinOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    String address = client.getSwapPayoutAddress(opts.getCoin());
+                    out.println(address.isEmpty() ? "none set: swap payouts go to a new address of the app's wallet" : address);
+                    return;
+                }
+                case setswappayoutaddress: {
+                    var opts = new SetSwapPayoutAddressOptionParser(args).parse();
+                    if (opts.isForHelp()) {
+                        out.println(client.getMethodHelp(method));
+                        return;
+                    }
+                    client.setSwapPayoutAddress(opts.getCoin(), opts.getAddress());
+                    out.println(opts.getAddress().isEmpty() ? "swap payouts in " + opts.getCoin().toUpperCase(Locale.ROOT) + " go to the app's wallet again"
+                            : "swap payouts in " + opts.getCoin().toUpperCase(Locale.ROOT) + " of trades started from now on go to " + opts.getAddress());
                     return;
                 }
                 case getwalletheight: {
@@ -1331,6 +1435,20 @@ public class CliMain {
         }
     }
 
+    private static final SimpleDateFormat COIN_TX_DATE_FORMAT = createUtcFormat("yyyy-MM-dd HH:mm:ss");
+
+    private static SimpleDateFormat createUtcFormat(String pattern) {
+        SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format;
+    }
+
+    // an amount in a coin's smallest units (8 decimals) as whole coins, such as 1.5 or 0.00010800
+    static String formatCoins(long smallestUnits, String coin) {
+        String amount = BigDecimal.valueOf(smallestUnits, 8).toPlainString();
+        return coin.isEmpty() ? amount : amount + " " + coin;
+    }
+
     private static void printHelp(OptionParser parser, @SuppressWarnings("SameParameterValue") PrintStream stream) {
         try {
             stream.println("Haveno RPC Client");
@@ -1378,6 +1496,21 @@ public class CliMain {
             stream.format(rowFormat, getxmrnewsubaddress.name(), "", "Get new XMR wallet subaddress");
             stream.println();
             stream.format(rowFormat, getxmrtxs.name(), "", "Get XMR wallet transactions");
+            stream.println();
+            stream.format(rowFormat, getcoinbalance.name(), "[--coin=<btcz|btc|ltc>]", "Get a BitcoinZ, Bitcoin or Litecoin wallet's balance");
+            stream.println();
+            stream.format(rowFormat, getcoinaddress.name(), "[--coin=<btcz|btc|ltc>]", "Get an address to receive coins at");
+            stream.println();
+            stream.format(rowFormat, getcointxs.name(), "[--coin=<btcz|btc|ltc>] [--count=<n>]", "Get a coin wallet's recent transactions");
+            stream.println();
+            stream.format(rowFormat, sendcoins.name(), "[--coin=<btcz|btc|ltc>] --address=<address> \\", "Send coins from a coin wallet");
+            stream.format(rowFormat, "", "--amount=<amount> | --send-all [--dry-run]", "");
+            stream.println();
+            stream.format(rowFormat, getnodestatus.name(), "", "Get the BitcoinZ, Bitcoin and Litecoin node statuses");
+            stream.println();
+            stream.format(rowFormat, getswappayoutaddress.name(), "--coin=<btcz|btc|ltc>", "Get your own address for atomic swap payouts");
+            stream.println();
+            stream.format(rowFormat, setswappayoutaddress.name(), "--coin=<btcz|btc|ltc> --address=<address>", "Set your own address for atomic swap payouts");
             stream.println();
             stream.format(rowFormat, getwalletheight.name(), "", "Get XMR wallet sync height");
             stream.println();

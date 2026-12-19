@@ -1,0 +1,31 @@
+getcoinbalance
+
+NAME
+----
+getcoinbalance - get a BitcoinZ, Bitcoin or Litecoin wallet's balance
+
+SYNOPSIS
+--------
+getcoinbalance
+		[--coin=<btcz|btc|ltc>]
+
+DESCRIPTION
+-----------
+Returns the balance of the app's BitcoinZ wallet, or of the Bitcoin or Litecoin
+node wallet used for atomic swaps: what is available to spend now, what is
+incoming and not spendable yet, and what is reserved for open offers and
+trades (reserved coins cannot be sent). Only on BitcoinZ networks.
+
+OPTIONS
+-------
+--coin
+		The coin: btcz (the default), btc or ltc. BTC and LTC need their node set
+		up in the app (btcNodeUsername, ltcNodeUsername).
+
+EXAMPLES
+--------
+Show the BitcoinZ balance:
+$ ./haveno-cli --password=xyz --port=9998 getcoinbalance
+
+Show the Bitcoin balance:
+$ ./haveno-cli --password=xyz --port=9998 getcoinbalance --coin=btc

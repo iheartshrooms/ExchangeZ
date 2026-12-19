@@ -51,6 +51,8 @@ import haveno.core.api.model.MarketPriceInfo;
 import haveno.core.api.model.PaymentAccountForm;
 import haveno.core.api.model.PaymentAccountFormField;
 import haveno.core.app.AppStartupState;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OpenOffer;
 import haveno.core.payment.PaymentAccount;
@@ -67,6 +69,7 @@ import haveno.proto.grpc.GetTradesRequest;
 import haveno.proto.grpc.NotificationMessage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -102,6 +105,7 @@ public class CoreApi {
     private final CorePriceService corePriceService;
     private final CoreTradesService coreTradesService;
     private final CoreWalletsService walletsService;
+    private final CoreCoinWalletsService coinWalletsService;
     private final TradeStatisticsManager tradeStatisticsManager;
     private final CoreNotificationService notificationService;
     private final XmrConnectionService xmrConnectionService;
@@ -121,6 +125,7 @@ public class CoreApi {
                    CorePriceService corePriceService,
                    CoreTradesService coreTradesService,
                    CoreWalletsService walletsService,
+                   CoreCoinWalletsService coinWalletsService,
                    TradeStatisticsManager tradeStatisticsManager,
                    CoreNotificationService notificationService,
                    XmrConnectionService xmrConnectionService,
@@ -138,6 +143,7 @@ public class CoreApi {
         this.coreTradesService = coreTradesService;
         this.corePriceService = corePriceService;
         this.walletsService = walletsService;
+        this.coinWalletsService = coinWalletsService;
         this.tradeStatisticsManager = tradeStatisticsManager;
         this.notificationService = notificationService;
         this.xmrConnectionService = xmrConnectionService;
@@ -224,34 +230,42 @@ public class CoreApi {
     }
 
     public MoneroRpcConnection getXmrConnection() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrConnectionService.getConnection();
     }
 
     public List<MoneroRpcConnection> getXmrConnections() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrConnectionService.getConnections();
     }
 
     public void setXmrConnection(String connectionUri) {
+        checkNotBitcoinZ("getnodestatus");
         xmrConnectionService.setConnection(connectionUri);
     }
 
     public void setXmrConnection(MoneroRpcConnection connection) {
+        checkNotBitcoinZ("getnodestatus");
         xmrConnectionService.setConnection(connection);
     }
 
     public MoneroRpcConnection checkXmrConnection() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrConnectionService.checkConnection();
     }
 
     public MoneroRpcConnection getBestXmrConnection() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrConnectionService.getBestConnection();
     }
 
     public void setXmrConnectionAutoSwitch(boolean autoSwitch) {
+        checkNotBitcoinZ("getnodestatus");
         xmrConnectionService.setAutoSwitch(autoSwitch);
     }
 
     public boolean getXmrConnectionAutoSwitch() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrConnectionService.getAutoSwitch();
     }
 
@@ -260,18 +274,22 @@ public class CoreApi {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public boolean isXmrNodeOnline() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrLocalNode.isDetected();
     }
 
     public XmrNodeSettings getXmrNodeSettings() {
+        checkNotBitcoinZ("getnodestatus");
         return xmrLocalNode.getNodeSettings();
     }
 
     public void startXmrNode(XmrNodeSettings settings) throws IOException {
+        checkNotBitcoinZ("getnodestatus");
         xmrLocalNode.start(settings);
     }
 
     public void stopXmrNode() {
+        checkNotBitcoinZ("getnodestatus");
         xmrLocalNode.stop();
     }
 
@@ -279,47 +297,94 @@ public class CoreApi {
     // Wallets
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // ExchangeZ: on BitcoinZ networks the Monero wallet and node calls are not used
+    private static void checkNotBitcoinZ(String instead) {
+        if (BtczOfferService.isBitcoinZ()) throw new IllegalStateException("This Monero call is not used on BitcoinZ networks; use " + instead + " instead");
+    }
+
+    // ExchangeZ coin wallets (BTCZ, BTC, LTC) on BitcoinZ networks
+
+    public CoreCoinWalletsService.CoinBalance getCoinBalance(String coin) {
+        return coinWalletsService.getBalance(coin);
+    }
+
+    public String getCoinAddress(String coin) {
+        return coinWalletsService.getReceiveAddress(coin);
+    }
+
+    public List<BtczWalletTx> getCoinTxs(String coin, int count) {
+        return coinWalletsService.getTransactions(coin, count);
+    }
+
+    public CoreCoinWalletsService.SentCoins sendCoins(String coin, String address, @Nullable BigInteger amount, boolean sendAll, boolean dryRun) {
+        return coinWalletsService.send(coin, address, amount, sendAll, dryRun);
+    }
+
+    public List<CoreCoinWalletsService.NodeInfo> getNodeStatuses() {
+        return coinWalletsService.getNodeStatuses();
+    }
+
+    @Nullable
+    public String getSwapPayoutAddress(String coin) {
+        return coinWalletsService.getSwapPayoutAddress(coin);
+    }
+
+    public void setSwapPayoutAddress(String coin, @Nullable String address) {
+        coinWalletsService.setSwapPayoutAddress(coin, address);
+    }
+
     public BalancesInfo getBalances(String currencyCode) {
+        checkNotBitcoinZ("getcoinbalance");
         return walletsService.getBalances(currencyCode);
     }
 
     public String getXmrSeed() {
+        checkNotBitcoinZ("the BitcoinZ node's own wallet backup");
         return walletsService.getXmrSeed();
     }
 
     public String getXmrPrimaryAddress() {
+        checkNotBitcoinZ("getcoinaddress");
         return walletsService.getXmrPrimaryAddress();
     }
 
     public String getXmrNewSubaddress() {
+        checkNotBitcoinZ("getcoinaddress");
         return walletsService.getXmrNewSubaddress();
     }
 
     public List<MoneroTxWallet> getXmrTxs() {
+        checkNotBitcoinZ("getcointxs");
         return walletsService.getXmrTxs();
     }
 
     public MoneroTxWallet createXmrTx(List<MoneroDestination> destinations) {
+        checkNotBitcoinZ("sendcoins");
         return walletsService.createXmrTx(destinations);
     }
 
     public List<MoneroTxWallet> createXmrSweepTxs(String address) {
+        checkNotBitcoinZ("sendcoins --send-all");
         return walletsService.createXmrSweepTxs(address);
     }
 
     public List<String> relayXmrTxs(List<String> metadatas) {
+        checkNotBitcoinZ("sendcoins");
         return walletsService.relayXmrTxs(metadatas);
     }
 
     public long getAddressBalance(String addressString) {
+        checkNotBitcoinZ("getcoinbalance");
         return walletsService.getAddressBalance(addressString);
     }
 
     public AddressBalanceInfo getAddressBalanceInfo(String addressString) {
+        checkNotBitcoinZ("getcoinbalance");
         return walletsService.getAddressBalanceInfo(addressString);
     }
 
     public List<AddressBalanceInfo> getFundingAddresses() {
+        checkNotBitcoinZ("getcoinaddress");
         return walletsService.getFundingAddresses();
     }
 
@@ -348,6 +413,7 @@ public class CoreApi {
     }
 
     public long getHeight() {
+        checkNotBitcoinZ("getnodestatus");
         return walletsService.getHeight();
     }
 

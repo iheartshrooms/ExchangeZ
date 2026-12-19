@@ -1,0 +1,35 @@
+getcointxs
+
+NAME
+----
+getcointxs - get a coin wallet's recent transactions
+
+SYNOPSIS
+--------
+getcointxs
+		[--coin=<btcz|btc|ltc>]
+		[--count=<n>]
+
+DESCRIPTION
+-----------
+Returns the most recent transactions of the app's BitcoinZ wallet, or of the
+Bitcoin or Litecoin node wallet, newest first, with their amounts (negative
+when sent), fees and confirmations. Only on BitcoinZ networks.
+
+OPTIONS
+-------
+--coin
+		The coin: btcz (the default), btc or ltc. BTC and LTC need their node set
+		up in the app (btcNodeUsername, ltcNodeUsername).
+
+--count
+		How many of the most recent transactions to show, from 1 to 500
+		(default 20).
+
+EXAMPLES
+--------
+Show the last 20 BitcoinZ transactions:
+$ ./haveno-cli --password=xyz --port=9998 getcointxs
+
+Show the last 5 Bitcoin transactions:
+$ ./haveno-cli --password=xyz --port=9998 getcointxs --coin=btc --count=5

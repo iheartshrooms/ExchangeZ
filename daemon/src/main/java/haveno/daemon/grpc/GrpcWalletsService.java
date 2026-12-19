@@ -38,11 +38,16 @@ import com.google.inject.Inject;
 import haveno.common.UserThread;
 import haveno.common.config.Config;
 import haveno.core.api.CoreApi;
+import haveno.core.api.CoreCoinWalletsService;
 import haveno.core.api.model.AddressBalanceInfo;
+import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.model.BtczWalletTx;
 import static haveno.core.api.model.XmrTx.toXmrTx;
 import haveno.daemon.grpc.interceptor.CallRateMeteringInterceptor;
 import haveno.daemon.grpc.interceptor.GrpcCallRateMeter;
 import static haveno.daemon.grpc.interceptor.GrpcServiceRateMeteringConfig.getCustomRateMeteringInterceptor;
+import haveno.proto.grpc.CoinBalance;
+import haveno.proto.grpc.CoinTx;
 import haveno.proto.grpc.CreateXmrSweepTxsReply;
 import haveno.proto.grpc.CreateXmrSweepTxsRequest;
 import haveno.proto.grpc.CreateXmrTxReply;
@@ -51,8 +56,18 @@ import haveno.proto.grpc.GetAddressBalanceReply;
 import haveno.proto.grpc.GetAddressBalanceRequest;
 import haveno.proto.grpc.GetBalancesReply;
 import haveno.proto.grpc.GetBalancesRequest;
+import haveno.proto.grpc.GetCoinAddressReply;
+import haveno.proto.grpc.GetCoinAddressRequest;
+import haveno.proto.grpc.GetCoinBalanceReply;
+import haveno.proto.grpc.GetCoinBalanceRequest;
+import haveno.proto.grpc.GetCoinTxsReply;
+import haveno.proto.grpc.GetCoinTxsRequest;
 import haveno.proto.grpc.GetFundingAddressesReply;
 import haveno.proto.grpc.GetFundingAddressesRequest;
+import haveno.proto.grpc.GetNodeStatusesReply;
+import haveno.proto.grpc.GetNodeStatusesRequest;
+import haveno.proto.grpc.GetSwapPayoutAddressReply;
+import haveno.proto.grpc.GetSwapPayoutAddressRequest;
 import haveno.proto.grpc.GetXmrNewSubaddressReply;
 import haveno.proto.grpc.GetXmrNewSubaddressRequest;
 import haveno.proto.grpc.GetXmrPrimaryAddressReply;
@@ -63,10 +78,15 @@ import haveno.proto.grpc.GetXmrTxsReply;
 import haveno.proto.grpc.GetXmrTxsRequest;
 import haveno.proto.grpc.LockWalletReply;
 import haveno.proto.grpc.LockWalletRequest;
+import haveno.proto.grpc.NodeStatus;
 import haveno.proto.grpc.RelayXmrTxsReply;
 import haveno.proto.grpc.RelayXmrTxsRequest;
 import haveno.proto.grpc.RemoveWalletPasswordReply;
 import haveno.proto.grpc.RemoveWalletPasswordRequest;
+import haveno.proto.grpc.SendCoinsReply;
+import haveno.proto.grpc.SendCoinsRequest;
+import haveno.proto.grpc.SetSwapPayoutAddressReply;
+import haveno.proto.grpc.SetSwapPayoutAddressRequest;
 import haveno.proto.grpc.SetWalletPasswordReply;
 import haveno.proto.grpc.SetWalletPasswordRequest;
 import haveno.proto.grpc.UnlockWalletReply;
@@ -84,6 +104,7 @@ import static haveno.proto.grpc.WalletsGrpc.getSetWalletPasswordMethod;
 import static haveno.proto.grpc.WalletsGrpc.getUnlockWalletMethod;
 import io.grpc.ServerInterceptor;
 import io.grpc.stub.StreamObserver;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
@@ -133,6 +154,136 @@ class GrpcWalletsService extends WalletsImplBase {
             responseObserver.onCompleted();
         } catch (Throwable cause) {
             exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    // ExchangeZ coin wallets (BTCZ, BTC, LTC) on BitcoinZ networks
+
+    @Override
+    public void getCoinBalance(GetCoinBalanceRequest req, StreamObserver<GetCoinBalanceReply> responseObserver) {
+        try {
+            CoreCoinWalletsService.CoinBalance balance = coreApi.getCoinBalance(req.getCoin());
+            var reply = GetCoinBalanceReply.newBuilder()
+                    .setBalance(CoinBalance.newBuilder()
+                            .setCoin(balance.getCoin())
+                            .setAvailable(balance.getAvailable().longValueExact())
+                            .setPending(balance.getPending().longValueExact())
+                            .setReserved(balance.getReserved().longValueExact()))
+                    .build();
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getCoinAddress(GetCoinAddressRequest req, StreamObserver<GetCoinAddressReply> responseObserver) {
+        try {
+            var reply = GetCoinAddressReply.newBuilder().setAddress(coreApi.getCoinAddress(req.getCoin())).build();
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getCoinTxs(GetCoinTxsRequest req, StreamObserver<GetCoinTxsReply> responseObserver) {
+        try {
+            int count = req.getCount() == 0 ? DEFAULT_COIN_TX_COUNT : req.getCount();
+            var reply = GetCoinTxsReply.newBuilder();
+            for (BtczWalletTx tx : coreApi.getCoinTxs(req.getCoin(), count)) {
+                var coinTx = CoinTx.newBuilder()
+                        .setTxid(tx.getTxid())
+                        .setCategory(tx.getCategory())
+                        .setAmount(tx.getAmount().longValueExact())
+                        .setHasFee(tx.getFee() != null)
+                        .setConfirmations(tx.getConfirmations())
+                        .setTime(tx.getTime());
+                if (tx.getAddress() != null) coinTx.setAddress(tx.getAddress());
+                if (tx.getFee() != null) coinTx.setFee(tx.getFee().longValueExact());
+                reply.addTxs(coinTx);
+            }
+            responseObserver.onNext(reply.build());
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void sendCoins(SendCoinsRequest req, StreamObserver<SendCoinsReply> responseObserver) {
+        try {
+            BigInteger amount = req.getAmount().isBlank() ? null : toSmallestUnits(req.getAmount());
+            CoreCoinWalletsService.SentCoins sent = coreApi.sendCoins(req.getCoin(), req.getAddress(), amount, req.getSendAll(), req.getDryRun());
+            var reply = SendCoinsReply.newBuilder()
+                    .setAmount(sent.getAmount().longValueExact())
+                    .setHasFee(sent.getFee() != null);
+            if (sent.getTxid() != null) reply.setTxid(sent.getTxid());
+            if (sent.getFee() != null) reply.setFee(sent.getFee().longValueExact());
+            responseObserver.onNext(reply.build());
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getNodeStatuses(GetNodeStatusesRequest req, StreamObserver<GetNodeStatusesReply> responseObserver) {
+        try {
+            var reply = GetNodeStatusesReply.newBuilder();
+            for (CoreCoinWalletsService.NodeInfo info : coreApi.getNodeStatuses()) {
+                var status = NodeStatus.newBuilder()
+                        .setCoin(info.getCoin())
+                        .setConfigured(info.isConfigured())
+                        .setState(info.getState())
+                        .setHeight(info.getHeight())
+                        .setHeaders(info.getHeaders());
+                if (info.getMessage() != null) status.setMessage(info.getMessage());
+                if (info.getWallet() != null) status.setWallet(info.getWallet());
+                reply.addStatuses(status);
+            }
+            responseObserver.onNext(reply.build());
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getSwapPayoutAddress(GetSwapPayoutAddressRequest req, StreamObserver<GetSwapPayoutAddressReply> responseObserver) {
+        try {
+            String address = coreApi.getSwapPayoutAddress(req.getCoin());
+            var reply = GetSwapPayoutAddressReply.newBuilder().setAddress(address == null ? "" : address).build();
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void setSwapPayoutAddress(SetSwapPayoutAddressRequest req, StreamObserver<SetSwapPayoutAddressReply> responseObserver) {
+        try {
+            coreApi.setSwapPayoutAddress(req.getCoin(), req.getAddress());
+            responseObserver.onNext(SetSwapPayoutAddressReply.newBuilder().build());
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    private static final int DEFAULT_COIN_TX_COUNT = 20;
+
+    // an amount in whole coins with at most 8 decimals, such as 1.5, in the coin's smallest units
+    static BigInteger toSmallestUnits(String amount) {
+        try {
+            BigInteger units = new BigDecimal(amount.trim()).movePointRight(BtczAmounts.DECIMALS).toBigIntegerExact();
+            if (units.signum() <= 0) throw new IllegalArgumentException("The amount must be more than 0: " + amount);
+            return units;
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new IllegalArgumentException("Not an amount with at most " + BtczAmounts.DECIMALS + " decimals: " + amount);
         }
     }
 

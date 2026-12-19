@@ -1,0 +1,30 @@
+getcoinaddress
+
+NAME
+----
+getcoinaddress - get an address to receive coins at
+
+SYNOPSIS
+--------
+getcoinaddress
+		[--coin=<btcz|btc|ltc>]
+
+DESCRIPTION
+-----------
+Returns an address of the app's BitcoinZ wallet, or of the Bitcoin or Litecoin
+node wallet, to receive coins at. The same BitcoinZ address is shown until it
+receives coins. Only on BitcoinZ networks.
+
+OPTIONS
+-------
+--coin
+		The coin: btcz (the default), btc or ltc. BTC and LTC need their node set
+		up in the app (btcNodeUsername, ltcNodeUsername).
+
+EXAMPLES
+--------
+Get a BitcoinZ address:
+$ ./haveno-cli --password=xyz --port=9998 getcoinaddress
+
+Get a Litecoin address:
+$ ./haveno-cli --password=xyz --port=9998 getcoinaddress --coin=ltc

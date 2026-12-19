@@ -1054,6 +1054,114 @@ service Wallets {
     }
     rpc GetHeight (GetWalletHeightRequest) returns (GetWalletHeightReply) {
     }
+    // ExchangeZ: the BitcoinZ, Bitcoin and Litecoin wallets on BitcoinZ networks
+    rpc GetCoinBalance (GetCoinBalanceRequest) returns (GetCoinBalanceReply) {
+    }
+    rpc GetCoinAddress (GetCoinAddressRequest) returns (GetCoinAddressReply) {
+    }
+    rpc GetCoinTxs (GetCoinTxsRequest) returns (GetCoinTxsReply) {
+    }
+    rpc SendCoins (SendCoinsRequest) returns (SendCoinsReply) {
+    }
+    rpc GetNodeStatuses (GetNodeStatusesRequest) returns (GetNodeStatusesReply) {
+    }
+    rpc GetSwapPayoutAddress (GetSwapPayoutAddressRequest) returns (GetSwapPayoutAddressReply) {
+    }
+    rpc SetSwapPayoutAddress (SetSwapPayoutAddressRequest) returns (SetSwapPayoutAddressReply) {
+    }
+}
+
+// ExchangeZ coin wallets: amounts are in each coin's smallest units (BTCZ, BTC and LTC all have 8 decimals)
+
+message GetCoinBalanceRequest {
+    string coin = 1; // BTCZ (the default), BTC or LTC
+}
+
+message GetCoinBalanceReply {
+    CoinBalance balance = 1;
+}
+
+message CoinBalance {
+    string coin = 1;
+    uint64 available = 2; // spendable now
+    uint64 pending = 3; // incoming, not spendable yet
+    uint64 reserved = 4; // set aside for open offers and trades
+}
+
+message GetCoinAddressRequest {
+    string coin = 1;
+}
+
+message GetCoinAddressReply {
+    string address = 1;
+}
+
+message GetCoinTxsRequest {
+    string coin = 1;
+    int32 count = 2; // the most recent ones, newest first; 0 means 20
+}
+
+message GetCoinTxsReply {
+    repeated CoinTx txs = 1;
+}
+
+message CoinTx {
+    string txid = 1;
+    string category = 2; // send, receive, generate, immature or orphan
+    string address = 3;
+    int64 amount = 4; // negative when sent
+    int64 fee = 5; // negative, for sends only
+    bool has_fee = 6;
+    int64 confirmations = 7;
+    int64 time = 8; // seconds since 1970
+}
+
+message SendCoinsRequest {
+    string coin = 1;
+    string address = 2;
+    string amount = 3; // in whole coins, such as 1.5; empty with send_all
+    bool send_all = 4; // the whole available balance, the fee taken from it
+    bool dry_run = 5; // check the payment and work out its fee without sending it
+}
+
+message SendCoinsReply {
+    string txid = 1; // empty for a dry run
+    uint64 amount = 2; // what the receiver gets
+    uint64 fee = 3;
+    bool has_fee = 4; // false when the fee is not known before sending (BitcoinZ)
+}
+
+message GetNodeStatusesRequest {
+}
+
+message GetNodeStatusesReply {
+    repeated NodeStatus statuses = 1;
+}
+
+message NodeStatus {
+    string coin = 1;
+    bool configured = 2;
+    string state = 3; // NOT_CONFIGURED, CONNECTING, STARTING, SYNCING, SYNCED, WRONG_NETWORK, OFFLINE or ERROR
+    int64 height = 4;
+    int64 headers = 5;
+    string message = 6; // a problem to fix, if any
+    string wallet = 7; // the wallet on a Bitcoin or Litecoin node that holds the trader's coins
+}
+
+message GetSwapPayoutAddressRequest {
+    string coin = 1;
+}
+
+message GetSwapPayoutAddressReply {
+    string address = 1; // empty: payouts go to a new address of the app's wallet
+}
+
+message SetSwapPayoutAddressRequest {
+    string coin = 1;
+    string address = 2; // empty: back to the app's wallet
+}
+
+message SetSwapPayoutAddressReply {
 }
 
 message GetBalancesRequest {
