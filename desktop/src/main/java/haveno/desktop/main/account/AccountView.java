@@ -19,6 +19,7 @@ package haveno.desktop.main.account;
 
 import com.google.inject.Inject;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.user.DontShowAgainLookup;
 import haveno.desktop.Navigation;
@@ -92,6 +93,8 @@ public class AccountView extends ActivatableView<TabPane, Void> {
         cryptoAccountsTab.setText(Res.get("account.menu.altCoinsAccountView"));
         passwordTab.setText(Res.get("account.menu.password"));
         seedWordsTab.setText(Res.get("account.menu.seedWords"));
+        // ExchangeZ: BitcoinZ keys are random, with no seed words; its wallets are backed up as files on the Backup tab
+        if (BtczOfferService.isBitcoinZ()) root.getTabs().remove(seedWordsTab);
         //walletInfoTab.setText(Res.get("account.menu.walletInfo"));
         backupTab.setText(Res.get("account.menu.backup"));
 

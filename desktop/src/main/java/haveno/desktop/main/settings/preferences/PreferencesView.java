@@ -339,6 +339,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
         useNativeXmrWallet = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow,
                 Res.get("setting.preferences.useNativeXmrWallet"), Res.get("setting.preferences.useNativeXmrWallet.info"));
+        if (BtczOfferService.isBitcoinZ()) {
+            // ExchangeZ: a Monero wallet option, not used on BitcoinZ networks; its row is taken out again
+            optionsGridPane.getChildren().remove(useNativeXmrWallet.getParent() == optionsGridPane ? useNativeXmrWallet : useNativeXmrWallet.getParent());
+            gridRow--;
+        }
 
         useSoundForNotifications = addSlideToggleButton(optionsGridPane, ++gridRow,
                 Res.get("setting.preferences.useSoundForNotifications"));

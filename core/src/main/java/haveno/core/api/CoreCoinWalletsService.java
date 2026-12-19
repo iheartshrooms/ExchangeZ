@@ -29,6 +29,7 @@ import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.user.Preferences;
+import java.io.File;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -190,6 +191,57 @@ public class CoreCoinWalletsService {
         boolean valid = BTCZ.equals(coin) ? btczWallet.isValidAddress(trimmed) : getReadyNode(coin).isValidAddress(trimmed);
         if (!valid) throw new IllegalArgumentException("Not a valid " + coin + " address for this network: " + trimmed);
         preferences.setSwapPayoutAddress(coin, trimmed);
+    }
+
+    @Value
+    public static class WalletBackup {
+        String coin;
+        @Nullable
+        String path; // where the backup was written, on the node's computer
+        @Nullable
+        String problem; // why it was not written, in plain words
+    }
+
+    /**
+     * Backs up the wallets on the BitcoinZ node and on the Bitcoin and Litecoin nodes that are
+     * ready, while they run. A BitcoinZ node writes its backup into the folder set by its own
+     * exportdir option; the Bitcoin and Litecoin wallets go into the given folder.
+     *
+     * @param folder a folder on the computer the Bitcoin and Litecoin nodes run on, or null to back up only BitcoinZ
+     * @param stamp  added to each backup's name to tell backups apart, such as 20261218-2030
+     */
+    public List<WalletBackup> backupNodeWallets(@Nullable String folder, String stamp) {
+        checkBitcoinZ();
+        String safeStamp = stamp.replaceAll("[^A-Za-z0-9]", "");
+        List<WalletBackup> backups = new ArrayList<>();
+        try {
+            backups.add(new WalletBackup(BTCZ, btczWallet.backupWallet("btczwallet" + safeStamp), null));
+        } catch (RuntimeException e) {
+            String message = String.valueOf(e.getMessage());
+            backups.add(new WalletBackup(BTCZ, null, message.contains("exportdir")
+                    ? "The BitcoinZ node can only write wallet backups into a folder you choose for it: add exportdir=<a folder> to bitcoinz.conf and restart the node"
+                    : message));
+        }
+        for (SwapCoin coin : SwapCoin.values()) {
+            SwapNodeService node = swapNodes.get(coin);
+            if (node == null || !node.isConfigured()) continue;
+            if (folder == null) {
+                backups.add(new WalletBackup(coin.name(), null, "Choose a backup location first"));
+                continue;
+            }
+            if (!node.isReady()) {
+                backups.add(new WalletBackup(coin.name(), null, "The " + coin.getDisplayName() + " node is not ready"));
+                continue;
+            }
+            String path = new File(folder, coin.name().toLowerCase(Locale.ROOT) + "-wallet-" + node.getWalletName().replaceAll("[^A-Za-z0-9_-]", "_") + "-" + safeStamp + ".dat").getPath();
+            try {
+                node.backupWallet(path);
+                backups.add(new WalletBackup(coin.name(), path, null));
+            } catch (RuntimeException e) {
+                backups.add(new WalletBackup(coin.name(), null, String.valueOf(e.getMessage())));
+            }
+        }
+        return backups;
     }
 
     // ------------------------------------------------------------------------------------------

@@ -37,8 +37,8 @@
 <GridPane fx:id="root" fx:controller="haveno.desktop.main.settings.network.NetworkSettingsView"
           styleClass="network-settings" xmlns:fx="http://javafx.com/fxml">
     <columnConstraints><ColumnConstraints hgrow="ALWAYS" minWidth="0"/></columnConstraints>
-    <VBox spacing="30" GridPane.hgrow="ALWAYS">
-        <VBox>
+    <VBox fx:id="sections" spacing="30" GridPane.hgrow="ALWAYS">
+        <VBox fx:id="moneroSection">
             <HBox styleClass="network-heading" alignment="CENTER_LEFT" spacing="12">
                 <Label fx:id="moneroHeading" styleClass="network-title"/>
                 <Region HBox.hgrow="ALWAYS"/>

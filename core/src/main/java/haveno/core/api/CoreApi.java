@@ -393,18 +393,22 @@ public class CoreApi {
     }
 
     public void setWalletPassword(String password, String newPassword) {
+        checkNotBitcoinZ("changepassword (the account password)");
         walletsService.setWalletPassword(password, newPassword);
     }
 
     public void lockWallet() {
+        checkNotBitcoinZ("changepassword (the account password)");
         walletsService.lockWallet();
     }
 
     public void unlockWallet(String password, long timeout) {
+        checkNotBitcoinZ("changepassword (the account password)");
         walletsService.unlockWallet(password, timeout);
     }
 
     public void removeWalletPassword(String password) {
+        checkNotBitcoinZ("changepassword (the account password)");
         walletsService.removeWalletPassword(password);
     }
 

@@ -23,6 +23,7 @@ import com.jfoenix.validation.RequiredFieldValidator;
 import com.jfoenix.validation.base.ValidatorBase;
 import haveno.common.UserThread;
 import haveno.core.api.CoreAccountService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.xmr.wallet.WalletsManager;
 import haveno.desktop.Navigation;
@@ -122,7 +123,7 @@ public class PasswordView extends ActivatableView<GridPane, Void> {
         pwButton.setOnAction(e -> {
             if (!validatePasswords()) return;
             if (!walletsManager.areWalletsEncrypted()) {
-                new Popup().backgroundInfo(Res.get("password.backupReminder"))
+                new Popup().backgroundInfo(Res.get(BtczOfferService.isBitcoinZ() ? "password.backupReminder.btcz" : "password.backupReminder"))
                         .actionButtonText(Res.get("password.setPassword"))
                         .onAction(this::onApplyPassword)
                         .secondaryActionButtonText(Res.get("password.makeBackup"))
@@ -138,7 +139,7 @@ public class PasswordView extends ActivatableView<GridPane, Void> {
         });
 
         addTitledGroupBg(root, ++gridRow, 1, Res.get("shared.information"), Layout.GROUP_DISTANCE);
-        addMultilineLabel(root, gridRow, Res.get("account.password.info"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
+        addMultilineLabel(root, gridRow, Res.get(BtczOfferService.isBitcoinZ() ? "account.password.info.btcz" : "account.password.info"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
         recoveryLink = new Hyperlink(Res.get("password.recovery.link"));
         recoveryLink.setWrapText(true);
         recoveryLink.setOnAction(event -> HavenoApp.getPasswordRecoveryHandler().run());
