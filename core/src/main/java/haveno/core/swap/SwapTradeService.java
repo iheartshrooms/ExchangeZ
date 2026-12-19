@@ -57,6 +57,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.bitcoinj.core.ECKey;
@@ -1318,6 +1319,111 @@ public class SwapTradeService {
     }
 
     // logs why a step waits, once per reason
+    /**
+     * What the swap last waited for, or null if it waited for nothing since the app started.
+     */
+    @Nullable
+    public String getWaitReason(Trade trade) {
+        return lastWaits.get(trade.getId());
+    }
+
+    /**
+     * Where a swap stands, for the trade screen. Asks the nodes for heights and fees, so it is
+     * not called on the user thread; a node that is down only leaves those details out.
+     */
+    public SwapProgress getProgress(Trade trade) {
+        TradePeer self = trade.getSelf();
+        TradePeer buyer = trade.getBuyer();
+        TradePeer seller = trade.getSeller();
+        boolean isBuyer = trade.isBuyer();
+        SwapCoin coin = getCoin(trade);
+        SwapNodeService node = getNode(trade);
+        boolean nodeReady = node != null && node.isReady();
+        String btcz = AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ;
+
+        SwapLock buyerLock = buyer.getSwapLock();
+        SwapLock sellerLock = seller.getSwapLock();
+        boolean buyerLocked = buyerLock != null && buyerLock.isSent();
+        boolean sellerLocked = sellerLock != null && sellerLock.isSent();
+        boolean buyerRefunded = isBuyer && self.getSwapRefundTxId() != null;
+        boolean sellerRefunded = !isBuyer && self.getSwapRefundTxId() != null;
+        // the seller learns of the buyer's claim from the secret it reveals, and the buyer of the
+        // seller's claim from the bond payout the seller offers once its claim confirms
+        boolean buyerClaimed = isBuyer ? self.getSwapClaimTxId() != null : self.getSwapClaimTxId() != null || isOwnLockSpentByPeer(trade);
+        boolean sellerClaimed = isBuyer ? trade.getProcessModel().getSwapPayoutOffer() != null || trade.isPayoutPublished() : self.getSwapClaimTxId() != null;
+        boolean bondsReturned = trade.isPayoutPublished();
+        boolean started = trade.isDepositsUnlocked();
+
+        List<SwapProgress.Step> steps = new ArrayList<>();
+        long coinAmount = trade.getVolume() == null ? 0 : trade.getVolume().getValue();
+        long btczAmount = trade.getAmount() == null ? 0 : trade.getAmount().longValueExact();
+
+        // the buyer locks the swap coin
+        SwapProgress.Status status = buyerRefunded ? SwapProgress.Status.REFUNDED : buyerLocked ? SwapProgress.Status.DONE
+                : started ? SwapProgress.Status.IN_PROGRESS : SwapProgress.Status.WAITING;
+        Long blocksLeft = null;
+        if (buyerLocked && !sellerClaimed && !buyerRefunded && nodeReady) blocksLeft = quietly(() -> buyerLock.getRefundHeight() - node.getBlockCount());
+        Long fee = isBuyer && buyerLocked && nodeReady ? quietly(() -> node.getWalletTxFee(buyerLock.getTxid())) : null;
+        steps.add(new SwapProgress.Step(SwapProgress.Move.BUYER_LOCK, status, coin.name(), buyerLocked ? buyerLock.getAmount() : coinAmount,
+                buyerLocked ? buyerLock.getTxid() : null, blocksLeft, coin.getBlockSeconds(), fee, isBuyer));
+
+        // the seller locks BTCZ
+        status = sellerRefunded ? SwapProgress.Status.REFUNDED : sellerLocked ? SwapProgress.Status.DONE
+                : buyerLocked && !buyerRefunded ? SwapProgress.Status.IN_PROGRESS : SwapProgress.Status.WAITING;
+        blocksLeft = null;
+        if (sellerLocked && !buyerClaimed && !sellerRefunded && btczWallet != null) blocksLeft = quietly(() -> sellerLock.getRefundHeight() - btczWallet.getHeight());
+        fee = null;
+        if (!isBuyer && sellerLocked && btczWallet != null) {
+            BigInteger lockFee = quietly(() -> btczWallet.getWalletTxFee(sellerLock.getTxid()));
+            fee = lockFee == null ? null : lockFee.longValueExact();
+        }
+        steps.add(new SwapProgress.Step(SwapProgress.Move.SELLER_LOCK, status, btcz, sellerLocked ? sellerLock.getAmount() : btczAmount,
+                sellerLocked ? sellerLock.getTxid() : null, blocksLeft, BTCZ_BLOCK_SECONDS, fee, !isBuyer));
+
+        // the buyer claims the BTCZ, revealing the secret
+        status = buyerClaimed ? SwapProgress.Status.DONE : sellerLocked && !sellerRefunded ? SwapProgress.Status.IN_PROGRESS : SwapProgress.Status.WAITING;
+        fee = isBuyer && buyerClaimed ? BtczFees.DEFAULT_FEE.longValueExact() : null;
+        steps.add(new SwapProgress.Step(SwapProgress.Move.BUYER_CLAIM, status, btcz, sellerLocked ? sellerLock.getAmount() : btczAmount,
+                isBuyer ? self.getSwapClaimTxId() : null, null, BTCZ_BLOCK_SECONDS, fee, isBuyer));
+
+        // the seller claims the swap coin with the secret
+        status = sellerClaimed ? SwapProgress.Status.DONE : buyerClaimed ? SwapProgress.Status.IN_PROGRESS : SwapProgress.Status.WAITING;
+        fee = null;
+        if (!isBuyer && self.getSwapClaimTxHex() != null && buyerLocked && nodeReady) {
+            Long outputs = quietly(() -> node.getOutputTotal(self.getSwapClaimTxHex()));
+            fee = outputs == null ? null : buyerLock.getAmount() - outputs;
+        }
+        steps.add(new SwapProgress.Step(SwapProgress.Move.SELLER_CLAIM, status, coin.name(), buyerLocked ? buyerLock.getAmount() : coinAmount,
+                isBuyer ? null : self.getSwapClaimTxId(), null, coin.getBlockSeconds(), fee, !isBuyer));
+
+        // the trade bonds are paid back
+        status = bondsReturned ? SwapProgress.Status.DONE : sellerClaimed ? SwapProgress.Status.IN_PROGRESS : SwapProgress.Status.WAITING;
+        steps.add(new SwapProgress.Step(SwapProgress.Move.BONDS_RETURNED, status, getOwnDepositCoin(trade), 0, null, null, 0, null, false));
+
+        return new SwapProgress(steps, isBuyer, coin.name(), getWaitReason(trade));
+    }
+
+    // whether the seller's BTCZ lock is spent other than by its own refund, so the buyer claimed it;
+    // only reads, since the trade's own thread saves the secret it reveals (findSecret)
+    private boolean isOwnLockSpentByPeer(Trade trade) {
+        TradePeer self = trade.getSelf();
+        if (trade.getProcessModel().getSwapSecrets() != null && trade.getProcessModel().getSwapSecrets().getSecret() != null) return true;
+        SwapLock lock = self.getSwapLock();
+        if (lock == null || !lock.isSent() || self.getSwapRefundTxId() != null || btczWallet == null) return false;
+        Boolean spent = quietly(() -> btczWallet.getTxOut(lock.getTxid(), lock.getVout()) == null);
+        return spent != null && spent;
+    }
+
+    @Nullable
+    private static <T> T quietly(Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException e) {
+            log.debug("Could not get a swap detail: {}", e.getMessage());
+            return null;
+        }
+    }
+
     private void waitFor(Trade trade, String reason) {
         if (!reason.equals(lastWaits.put(trade.getId(), reason))) log.info("{} {}: {}", trade.getClass().getSimpleName(), trade.getShortId(), reason);
     }

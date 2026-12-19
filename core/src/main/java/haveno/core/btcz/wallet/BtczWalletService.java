@@ -445,6 +445,22 @@ public class BtczWalletService {
     }
 
     /**
+     * The network fee this wallet paid for one of its own transactions, or null if the wallet
+     * does not know it (not its transaction, or not sent by it).
+     */
+    @Nullable
+    public BigInteger getWalletTxFee(String txid) {
+        checkTxid(txid);
+        try {
+            JsonObject tx = rpc.call("gettransaction", txid, true).getAsJsonObject();
+            return tx.has("fee") ? BtczAmounts.fromJson(tx.get("fee")).abs() : null;
+        } catch (BtczRpcException e) {
+            if (!Objects.equals(e.getRpcErrorCode(), BtczRpcException.RPC_INVALID_ADDRESS_OR_KEY)) throw e;
+            return null;
+        }
+    }
+
+    /**
      * Returns the raw hex of a transaction that involves this wallet.
      */
     public String getTransactionHex(String txid) {

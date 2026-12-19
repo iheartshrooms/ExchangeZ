@@ -81,6 +81,7 @@ import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.swap.SwapAmounts;
 import haveno.core.swap.SwapPeerData;
+import haveno.core.swap.SwapProgress;
 import haveno.core.btcz.BtczFees;
 import haveno.core.swap.script.SwapEscrowPayout;
 import haveno.core.swap.SwapPayoutOffer;
@@ -1650,6 +1651,98 @@ public class TradeTest {
         BigInteger deposit = BtczOfferService.getSecurityDeposit(payload, trade.getAmount(), true);
         BigInteger halfFee = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
         assertEquals(Map.of("bcrt1qbuyer", deposit.subtract(halfFee), "bcrt1qseller", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    @Test
+    public void testSwapProgressShownToTheSeller() {
+        Offer offer = mock(Offer.class);
+        OfferPayload payload = mock(OfferPayload.class);
+        when(offer.getOfferPayload()).thenReturn(payload);
+        when(offer.getCounterCurrencyCode()).thenReturn("BTC");
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.ATOMIC_SWAP_ID);
+        TradePeer buyer = new TradePeer();
+        TradePeer seller = new TradePeer();
+        seller.setReserveTxHash("reserve");
+        seller.setReserveCoin("BTC");
+        Trade trade = mock(SellerAsTakerTrade.class);
+        when(trade.getId()).thenReturn("trade");
+        when(trade.getOffer()).thenReturn(offer);
+        when(trade.isBuyer()).thenReturn(false);
+        when(trade.getSelf()).thenReturn(seller);
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+        when(trade.getAmount()).thenReturn(BigInteger.valueOf(40_000_000_000_000L));
+        when(trade.getProcessModel()).thenReturn(mock(ProcessModel.class));
+        when(trade.isDepositsUnlocked()).thenReturn(true);
+        BtczWalletService wallet = mock(BtczWalletService.class);
+        when(wallet.getHeight()).thenReturn(1_000L);
+        when(wallet.getWalletTxFee(anyString())).thenReturn(BigInteger.valueOf(1_721));
+        when(wallet.getTxOut(anyString(), any(Integer.class))).thenReturn(new JsonObject());
+        // no Bitcoin node: the details it gives are left out
+        SwapTradeService service = new SwapTradeService(new SwapNodes(List.of()), mock(User.class), wallet);
+
+        // the buyer locks first
+        SwapProgress progress = service.getProgress(trade);
+        assertFalse(progress.isBuyer());
+        assertEquals("BTC", progress.getSwapCoin());
+        assertEquals(SwapProgress.Status.IN_PROGRESS, progress.getStep(SwapProgress.Move.BUYER_LOCK).getStatus());
+        assertEquals(SwapProgress.Status.WAITING, progress.getStep(SwapProgress.Move.SELLER_LOCK).getStatus());
+        assertTrue(progress.getStep(SwapProgress.Move.SELLER_LOCK).isMine());
+
+        buyer.setSwapLock(SwapLock.pending("BTC", 10_800, 500).sent("aa".repeat(32), 0));
+        progress = service.getProgress(trade);
+        assertEquals(SwapProgress.Status.DONE, progress.getStep(SwapProgress.Move.BUYER_LOCK).getStatus());
+        assertEquals("aa".repeat(32), progress.getStep(SwapProgress.Move.BUYER_LOCK).getTxid());
+        assertNull(progress.getStep(SwapProgress.Move.BUYER_LOCK).getBlocksLeft());
+        assertEquals(SwapProgress.Status.IN_PROGRESS, progress.getStep(SwapProgress.Move.SELLER_LOCK).getStatus());
+
+        // the seller's own lock shows how long until it goes back, and the fee it paid
+        seller.setSwapLock(SwapLock.pending("BTCZ", 40_000_000_000_000L, 1_144).sent("bb".repeat(32), 1));
+        progress = service.getProgress(trade);
+        SwapProgress.Step sellerLock = progress.getStep(SwapProgress.Move.SELLER_LOCK);
+        assertEquals(SwapProgress.Status.DONE, sellerLock.getStatus());
+        assertEquals(144L, sellerLock.getBlocksLeft());
+        assertEquals(1_721L, sellerLock.getFeePaid());
+        assertEquals(SwapProgress.Status.IN_PROGRESS, progress.getStep(SwapProgress.Move.BUYER_CLAIM).getStatus());
+
+        // its lock spent, not by its refund, means the buyer claimed it
+        when(wallet.getTxOut(anyString(), any(Integer.class))).thenReturn(null);
+        progress = service.getProgress(trade);
+        assertEquals(SwapProgress.Status.DONE, progress.getStep(SwapProgress.Move.BUYER_CLAIM).getStatus());
+        assertNull(progress.getStep(SwapProgress.Move.SELLER_LOCK).getBlocksLeft());
+        assertEquals(SwapProgress.Status.IN_PROGRESS, progress.getStep(SwapProgress.Move.SELLER_CLAIM).getStatus());
+
+        seller.setSwapClaimTxId("cc".repeat(32));
+        progress = service.getProgress(trade);
+        assertEquals(SwapProgress.Status.DONE, progress.getStep(SwapProgress.Move.SELLER_CLAIM).getStatus());
+        assertEquals(SwapProgress.Status.IN_PROGRESS, progress.getStep(SwapProgress.Move.BONDS_RETURNED).getStatus());
+        assertEquals("BTC", progress.getStep(SwapProgress.Move.BONDS_RETURNED).getCoin());
+        when(trade.isPayoutPublished()).thenReturn(true);
+        assertEquals(SwapProgress.Status.DONE, service.getProgress(trade).getStep(SwapProgress.Move.BONDS_RETURNED).getStatus());
+
+        // a lock taken back by its owner means the swap did not happen
+        seller.setSwapClaimTxId(null);
+        seller.setSwapRefundTxId("dd".repeat(32));
+        when(trade.isPayoutPublished()).thenReturn(false);
+        progress = service.getProgress(trade);
+        assertEquals(SwapProgress.Status.REFUNDED, progress.getStep(SwapProgress.Move.SELLER_LOCK).getStatus());
+        assertTrue(progress.isRefunded());
+    }
+
+    @Test
+    public void testSwapBtczToFund() {
+        BigInteger amount = BigInteger.valueOf(100_000_00000000L);
+        BigInteger bondAndFee = BigInteger.valueOf(42_857_00000000L);
+
+        // a BTCZ seller funds the BTCZ they sell, plus a BTCZ bond and fee
+        assertEquals(amount.add(bondAndFee), SwapFees.getBtczToFund(true, amount, "BTCZ", bondAndFee));
+        assertEquals(amount.add(bondAndFee), SwapFees.getBtczToFund(true, amount, null, bondAndFee));
+        // with the bond in BTC, only the BTCZ they sell
+        assertEquals(amount, SwapFees.getBtczToFund(true, amount, "BTC", bondAndFee));
+
+        // a BTCZ buyer funds only a BTCZ bond and fee, and nothing with the bond in LTC
+        assertEquals(bondAndFee, SwapFees.getBtczToFund(false, amount, "BTCZ", bondAndFee));
+        assertEquals(BigInteger.ZERO, SwapFees.getBtczToFund(false, amount, "LTC", bondAndFee));
     }
 
     @Test
