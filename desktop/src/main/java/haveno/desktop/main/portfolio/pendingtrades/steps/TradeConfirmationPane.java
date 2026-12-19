@@ -22,6 +22,7 @@ import haveno.core.trade.Trade;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -38,6 +39,7 @@ public class TradeConfirmationPane extends VBox {
         getStyleClass().add("trade-confirmations");
         setSpacing(16);
         caption.getStyleClass().add("trade-field-label");
+        caption.setTooltip(new Tooltip(Res.get("portfolio.pending.tradeView.confirmations.help")));
         count.getStyleClass().add("trade-confirmation-count");
         target.getStyleClass().add("trade-confirmation-target");
         estimate.getStyleClass().add("trade-secondary");

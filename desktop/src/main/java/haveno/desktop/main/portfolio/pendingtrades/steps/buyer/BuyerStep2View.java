@@ -23,6 +23,7 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.util.Tuple4;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Volume;
 import haveno.core.payment.PaymentAccount;
@@ -260,6 +261,7 @@ public class BuyerStep2View extends TradeStepView {
     @Override
     protected void onDepositTxsUpdate() {
         updatePaymentDetailsVisibility();
+        if (trade.isRecommendedWaitOver() && !trade.isPaymentSent()) maybeShowPaymentReminder();
     }
 
 
@@ -790,6 +792,9 @@ public class BuyerStep2View extends TradeStepView {
     @Override
     protected void showPaymentReminder() {
         if (!trade.isDepositsUnlocked() || trade.isPaymentSent() || trade.isCancelSigned()) return;
+
+        // ExchangeZ: "time to send the payment" comes with the recommended wait, when the trade screen shows the payment details too
+        if (BtczOfferService.isBitcoinZ() && !trade.isRecommendedWaitOver()) return;
         PaymentAccountPayload account = model.dataModel.getSellersPaymentAccountPayload();
         if (account != null && !trade.isPayoutPublished()) {
             String key = "startPayment" + trade.getId();

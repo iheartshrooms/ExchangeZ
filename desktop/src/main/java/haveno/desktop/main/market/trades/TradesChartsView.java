@@ -24,6 +24,7 @@ import java.util.function.Function;
 import com.jfoenix.controls.JFXTabPane;
 import haveno.common.UserThread;
 import haveno.common.util.MathUtils;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
@@ -522,6 +523,8 @@ public class TradesChartsView extends ActivatableViewAndModel<VBox, TradesCharts
                 String currencyCode = model.getCurrencyCode();
                 double doubleValue = (double) object;
 
+                // ExchangeZ: BitcoinZ prices are tiny, so they keep every decimal they have
+                if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatPrice(Price.valueOf(currencyCode, MathUtils.doubleToLong(doubleValue)));
                 if (CurrencyUtil.isCryptoCurrency(currencyCode)) {
                     final double value = MathUtils.scaleDownByPowerOf10(doubleValue, 8);
                     return FormattingUtils.formatRoundedDoubleWithPrecision(value, 8).replaceFirst("0{3}$", "");
@@ -540,6 +543,7 @@ public class TradesChartsView extends ActivatableViewAndModel<VBox, TradesCharts
         priceChart = new CandleStickChart(priceAxisX, priceAxisY, new StringConverter<>() {
             @Override
             public String toString(Number object) {
+                if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatPrice(Price.valueOf(model.getCurrencyCode(), (long) object));
                 if (CurrencyUtil.isCryptoCurrency(model.getCurrencyCode())) {
                     final double value = MathUtils.scaleDownByPowerOf10((long) object, 8);
                     return FormattingUtils.formatRoundedDoubleWithPrecision(value, 8);
@@ -573,7 +577,7 @@ public class TradesChartsView extends ActivatableViewAndModel<VBox, TradesCharts
 
         volumeAxisX = new NumberAxis(0, MAX_TICKS + 1, 1);
         volumeAxisY = new NumberAxis();
-        volumeChart = getVolumeChart(volumeAxisX, volumeAxisY, volumeSeries, "XMR");
+        volumeChart = getVolumeChart(volumeAxisX, volumeAxisY, volumeSeries, Res.getBaseCurrencyCode());
 
         volumeInUsdAxisX = new NumberAxis(0, MAX_TICKS + 1, 1);
         volumeInUsdAxisY = new NumberAxis();
@@ -614,7 +618,7 @@ public class TradesChartsView extends ActivatableViewAndModel<VBox, TradesCharts
         axisY.setTickLabelFormatter(new StringConverter<>() {
             @Override
             public String toString(Number volume) {
-                return currency.equals("XMR") ?
+                return currency.equals(Res.getBaseCurrencyCode()) ?
                         HavenoUtils.formatXmr(MathUtils.doubleToLong((double) volume)) :
                         VolumeUtil.formatLargeFiatWithUnitPostFix((double) volume, "USD");
             }

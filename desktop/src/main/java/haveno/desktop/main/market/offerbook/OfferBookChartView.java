@@ -25,6 +25,7 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.config.Config;
 import haveno.common.util.Tuple4;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.Res;
@@ -311,6 +312,8 @@ public class OfferBookChartView extends ActivatableViewAndModel<VBox, OfferBookC
                         public String toString(Number object) {
                             try {
                                 final double doubleValue = (double) object;
+                                // ExchangeZ: BitcoinZ prices are tiny, so they keep every decimal they have
+                                if (BtczOfferService.isBitcoinZ()) return FormattingUtils.formatBtczMarketPrice(doubleValue);
                                 if (CurrencyUtil.isCryptoCurrency(model.getCurrencyCode())) {
                                     final String withCryptoPrecision = FormattingUtils.formatRoundedDoubleWithPrecision(doubleValue, cryptoPrecision);
                                     if (withCryptoPrecision.startsWith("0.0")) {

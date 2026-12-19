@@ -43,6 +43,7 @@ import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.locale.Country;
 import haveno.core.locale.CountryUtil;
 import haveno.core.locale.CryptoCurrency;
@@ -870,9 +871,15 @@ public class GUIUtil {
 
     public static String getPercentageOfTradeAmount(BigInteger fee, BigInteger tradeAmount) {
         String result = " (" + getPercentage(fee, tradeAmount) +
-                " " + Res.get("guiUtil.ofTradeAmount") + ")";
+                " " + getOfTradeAmountText() + ")";
 
         return result;
+    }
+
+    // ExchangeZ: a fee's share of a small trade can look large, since the fees for a trade have a minimum
+    public static String getOfTradeAmountText() {
+        if (!BtczOfferService.isBitcoinZ()) return Res.get("guiUtil.ofTradeAmount");
+        return Res.get("guiUtil.ofTradeAmount.btcz", BtczTradeRules.MIN_TOTAL_FEE_USD.toPlainString());
     }
 
     public static String getPercentage(BigInteger part, BigInteger total) {

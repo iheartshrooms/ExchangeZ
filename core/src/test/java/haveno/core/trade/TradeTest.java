@@ -19,6 +19,7 @@ package haveno.core.trade;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
@@ -33,6 +34,7 @@ import haveno.core.api.CoreCoinWalletsService;
 import haveno.core.api.CoreDisputesService;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
+import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.network.MessageState;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
@@ -2057,5 +2059,37 @@ public class TradeTest {
         Dispute dispute = mock(Dispute.class);
         when(dispute.getDisputeResultProperty()).thenReturn(new SimpleObjectProperty<>(disputeResult));
         return dispute;
+    }
+
+    @Test
+    public void testBitcoinZDepositAddressIsNeverAnEscrow() {
+        // the node's address list holds the trades' escrow (script) addresses too, unused by this wallet's own count
+        BtczRpcClient rpc = mock(BtczRpcClient.class);
+        JsonArray received = new JsonArray();
+        for (String address : List.of("t2EscrowOfATrade", "tmOwnUnusedKey")) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("address", address);
+            entry.addProperty("amount", 0);
+            entry.add("txids", new JsonArray());
+            received.add(entry);
+        }
+        when(rpc.call("listreceivedbyaddress", 0, true, false)).thenReturn(received);
+        JsonObject escrow = new JsonObject();
+        escrow.addProperty("isvalid", true);
+        escrow.addProperty("ismine", true);
+        escrow.addProperty("isscript", true);
+        JsonObject key = new JsonObject();
+        key.addProperty("isvalid", true);
+        key.addProperty("ismine", true);
+        key.addProperty("isscript", false);
+        when(rpc.call("validateaddress", "t2EscrowOfATrade")).thenReturn(escrow);
+        when(rpc.call("validateaddress", "tmOwnUnusedKey")).thenReturn(key);
+        BtczWalletService wallet = new BtczWalletService(rpc, BtczWalletService.CHAIN_REGTEST);
+        assertEquals("tmOwnUnusedKey", wallet.getUnusedReceiveAddress());
+
+        // with only an escrow unused, the wallet makes a new key address
+        when(rpc.call("validateaddress", "tmOwnUnusedKey")).thenReturn(escrow);
+        when(rpc.call("getnewaddress")).thenReturn(new JsonPrimitive("tmNewKey"));
+        assertEquals("tmNewKey", wallet.getUnusedReceiveAddress());
     }
 }

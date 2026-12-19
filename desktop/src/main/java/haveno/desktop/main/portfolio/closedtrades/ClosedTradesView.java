@@ -200,6 +200,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
         priceColumn.setGraphic(new AutoTooltipLabel(ColumnNames.PRICE.toString()));
         deviationColumn.setGraphic(new AutoTooltipTableColumn<>(ColumnNames.DEVIATION.toString(),
                 Res.get("portfolio.closedTrades.deviation.help")).getGraphic());
+        deviationColumn.setMinWidth(150); // ExchangeZ: room for "% from market price"
         amountColumn.setGraphic(new AutoTooltipLabel(ColumnNames.AMOUNT.toString()));
         volumeColumn.setGraphic(new AutoTooltipLabel(ColumnNames.VOLUME.toString()));
         marketColumn.setGraphic(new AutoTooltipLabel(ColumnNames.MARKET.toString()));

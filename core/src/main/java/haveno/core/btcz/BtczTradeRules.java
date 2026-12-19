@@ -265,11 +265,11 @@ public final class BtczTradeRules {
     // ------------------------------- helpers -------------------------------
 
     /**
-     * Whether offers without a buyer deposit are allowed: crypto trades only, and not swaps,
-     * whose deposits are what covers a trader walking away.
+     * Whether offers without a buyer deposit are allowed. Decided for ExchangeZ: never, since a buyer
+     * with no trade bond loses nothing by walking away.
      */
     public static boolean allowsNoDeposit(PaymentGroup group) {
-        return group == PaymentGroup.CRYPTO;
+        return false;
     }
 
     /**
