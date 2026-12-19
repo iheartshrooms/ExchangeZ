@@ -1102,7 +1102,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     }
 
     private AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> getPaymentMethodColumn() {
-        AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>(Res.get("shared.paymentMethod")) {
+        // ExchangeZ: what a payment method shares with the trade partner, where offers are picked
+        AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>(Res.get("shared.paymentMethod"),
+                Res.get("offerbook.paymentMethod.privacy.help")) {
             {
                 setMinWidth(80);
             }
