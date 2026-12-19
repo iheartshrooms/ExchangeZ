@@ -53,6 +53,8 @@ import haveno.desktop.main.offer.offerbook.OfferBook;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.P2PService;
+import haveno.core.payment.AtomicSwapAccount;
+import haveno.core.swap.SwapNodes;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -99,6 +101,7 @@ class TakeOfferDataModel extends OfferDataModel {
     protected final StringProperty warningMessage = new SimpleStringProperty();
 
     private PaymentAccount paymentAccount;
+    private SwapNodes swapNodes;
     private boolean isTabSelected;
     protected boolean allowAmountUpdate = true;
     Price tradePrice;
@@ -298,6 +301,25 @@ class TakeOfferDataModel extends OfferDataModel {
             log.warn("Error taking offer " + offer.getId() + ": " + errorMsg);
             errorMessageHandler.handleErrorMessage(errorMsg);
         }
+    }
+
+    // set by injection, so the constructor stays as it is
+    @Inject
+    public void setSwapNodes(SwapNodes swapNodes) {
+        this.swapNodes = swapNodes;
+    }
+
+    public SwapNodes getSwapNodes() {
+        return swapNodes;
+    }
+
+    public PaymentAccount getPaymentAccount() {
+        return paymentAccount;
+    }
+
+    // the trade bond coin picked for a swap is kept on the payment method, which the trade reserves its funds in
+    public void onSwapBondCoinChanged(AtomicSwapAccount account) {
+        user.requestPersistence();
     }
 
     public void onPaymentAccountSelected(PaymentAccount paymentAccount) {

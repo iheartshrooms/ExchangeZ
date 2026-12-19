@@ -84,6 +84,7 @@ import static haveno.desktop.util.FormBuilder.getTopLabelWithVBox;
 import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
+import haveno.desktop.main.offer.SwapFeesBox;
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
 import java.net.URI;
@@ -136,6 +137,8 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     private double hiddenSectionsGap;
     private TitledGroupBg payFundsTitledGroupBg;
     private VBox priceAsPercentageInputBox, amountRangeBox, tradeFeeFieldsBox;
+    private SwapFeesBox swapFeesBox;
+    private final ChangeListener<Object> swapFeesListener = (observable, oldValue, newValue) -> updateSwapFees();
     private Region tradeFeeSeparator, buttonsSeparator;
     private HBox fundingHBox, amountValueCurrencyBox, priceValueCurrencyBox, volumeValueCurrencyBox,
             priceAsPercentageValueCurrencyBox, minAmountValueCurrencyBox,
@@ -263,6 +266,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
         }
 
         balanceTextField.setTargetAmount(model.dataModel.getTotalToPay().get());
+        updateSwapFees();
 
         maybeShowExtraInfoPopup(model.dataModel.getOffer());
         maybeShowTakeOfferFromUnsignedAccountWarning(model.dataModel.getOffer());
@@ -816,6 +820,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     }
 
     private void addListeners() {
+        model.dataModel.getAmount().addListener(swapFeesListener);
         amountTextField.focusedProperty().addListener(amountFocusedListener);
         volumeTextField.focusedProperty().addListener(volumeFocusedListener);
         model.dataModel.getShowWalletFundedNotification().addListener(getShowWalletFundedNotificationListener);
@@ -823,6 +828,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     }
 
     private void removeListeners() {
+        model.dataModel.getAmount().removeListener(swapFeesListener);
         amountTextField.focusedProperty().removeListener(amountFocusedListener);
         volumeTextField.focusedProperty().removeListener(volumeFocusedListener);
         model.dataModel.getShowWalletFundedNotification().removeListener(getShowWalletFundedNotificationListener);
@@ -872,6 +878,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
                 maybeShowAccountWarning(paymentAccount, model.dataModel.isBuyOffer());
             }
             model.onPaymentAccountSelected(paymentAccount);
+            updateSwapFees();
         });
 
         paymentMethodLabel = paymentAccountTuple.second;
@@ -921,6 +928,19 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
         GridPane.setColumnSpan(tradeFeeFieldsBox, GridPane.REMAINING);
         GridPane.setMargin(tradeFeeFieldsBox, new Insets(8, 0, 0, 0));
         gridPane.getChildren().add(tradeFeeFieldsBox);
+
+        // ExchangeZ atomic swaps: the bond's coin for this trade and every fee of the swap
+        swapFeesBox = new SwapFeesBox(model.dataModel.getSwapNodes(), account -> model.dataModel.onSwapBondCoinChanged(account));
+        GridPane.setRowIndex(swapFeesBox, ++gridRow);
+        GridPane.setColumnSpan(swapFeesBox, GridPane.REMAINING);
+        GridPane.setMargin(swapFeesBox, new Insets(12, 0, 0, 0));
+        gridPane.getChildren().add(swapFeesBox);
+    }
+
+    private void updateSwapFees() {
+        if (swapFeesBox == null || model.dataModel.getOffer() == null) return;
+        swapFeesBox.update(model.dataModel.getPaymentAccount(), !model.dataModel.isBuyOffer(), false,
+                model.dataModel.getAmount().get(), model.dataModel.getOffer().getPrice());
     }
 
     private void addNextButtons() {

@@ -74,6 +74,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -153,6 +154,15 @@ public class PaymentAccountsTest {
         assertThrows(IllegalArgumentException.class, () -> BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", true));
         assertThrows(IllegalArgumentException.class, () -> BtczTradeRules.getMaxTradeUsd(group, true));
         assertEquals(0.006, BtczOfferService.getMakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", true));
+
+        // the app adds a swap payment method for each coin whose node is set up, once
+        List<AtomicSwapAccount> missing = AtomicSwapAccount.getMissing(List.of(), List.of("BTC", "LTC"));
+        assertEquals(List.of("BTC", "LTC"), missing.stream().map(created -> created.getSingleTradeCurrency().getCode()).collect(Collectors.toList()));
+        assertEquals("BTCZ", missing.get(0).getDepositCoin()); // the trade bond is in BTCZ until the trader picks another coin
+        assertEquals(List.of("LTC"), AtomicSwapAccount.getMissing(List.of(missing.get(0)), List.of("BTC", "LTC")).stream()
+                .map(created -> created.getSingleTradeCurrency().getCode()).collect(Collectors.toList()));
+        assertTrue(AtomicSwapAccount.getMissing(missing, List.of("BTC", "LTC")).isEmpty());
+        assertTrue(AtomicSwapAccount.getMissing(List.of(), List.of()).isEmpty());
 
         // a deposit is in BTCZ or the swap's other coin
         BtczOfferService.checkSwapDepositCoin("BTCZ", "BTC");

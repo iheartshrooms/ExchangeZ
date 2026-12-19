@@ -118,6 +118,8 @@ import lombok.extern.slf4j.Slf4j;
 import monero.daemon.model.MoneroKeyImageSpentStatus;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.monadic.MonadicBinding;
+import haveno.core.payment.AtomicSwapAccount;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Singleton
@@ -524,6 +526,9 @@ public class HavenoSetup {
                 revolutAccountsUpdateHandler,
                 amazonGiftCardAccountsUpdateHandler);
 
+        // ExchangeZ: once the network data and the payment methods are loaded
+        if (BtczOfferService.isBitcoinZ()) addSwapPaymentMethods();
+
         alertManager.alertMessageProperty().addListener((observable, oldValue, newValue) ->
                 displayAlertIfPresent(newValue, false));
         displayAlertIfPresent(alertManager.alertMessageProperty().get(), false);
@@ -534,6 +539,16 @@ public class HavenoSetup {
         appStartupState.onDomainServicesInitialized();
     }
 
+
+    // ExchangeZ: a swap payment method for each coin whose node is set up, so atomic swaps need no setting up by hand
+    private void addSwapPaymentMethods() {
+        List<String> coins = swapNodes.getConfigured().stream().map(node -> node.getCoin().name()).collect(Collectors.toList());
+        for (AtomicSwapAccount account : AtomicSwapAccount.getMissing(user.getPaymentAccountsAsObservable(), coins)) {
+            user.addPaymentAccountIfNotExists(account);
+            accountAgeWitnessService.publishMyAccountAgeWitness(account.getPaymentAccountPayload());
+            log.info("Added the payment method {}", account.getAccountName());
+        }
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Utils

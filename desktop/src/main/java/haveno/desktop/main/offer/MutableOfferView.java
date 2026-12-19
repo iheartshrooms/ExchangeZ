@@ -174,6 +174,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
             priceAsPercentageFocusedListener, getShowWalletFundedNotificationListener,
             isMinSecurityDepositListener, isPrivateOfferListener, buyerAsTakerWithoutDepositListener, triggerPriceFocusedListener, extraInfoFocusedListener;
     private ChangeListener<BigInteger> missingCoinListener;
+    private SwapFeesBox swapFeesBox;
+    private final ChangeListener<Object> swapFeesListener = (observable, oldValue, newValue) -> updateSwapFees();
     private ChangeListener<String> tradeCurrencyCodeListener, errorMessageListener,
             marketPriceMarginListener, volumeListener, extraInfoListener;
     private ChangeListener<Number> marketPriceAvailableListener;
@@ -595,6 +597,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
             model.onPaymentAccountSelected(paymentAccount);
             model.onCurrencySelected(model.getTradeCurrency());
             updatePlaceOfferButton();
+            updateSwapFees();
 
             if (paymentAccount.hasMultipleCurrencies()) {
                 final List<TradeCurrency> tradeCurrencies = paymentAccount.getTradeCurrencies();
@@ -617,6 +620,13 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         updatePriceToggle();
         updateRequireSignedTakerControl();
+    }
+
+    private void updateSwapFees() {
+        if (swapFeesBox == null) return;
+        MutableOfferDataModel dataModel = model.getDataModel();
+        swapFeesBox.update(paymentAccountsComboBox.getSelectionModel().getSelectedItem(), dataModel.getDirection() == OfferDirection.BUY, true,
+                dataModel.getAmount().get(), dataModel.getPrice().get());
     }
 
     private void onCurrencyComboBoxSelected() {
@@ -1043,6 +1053,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     }
 
     private void addListeners() {
+        model.getDataModel().getAmount().addListener(swapFeesListener);
+        model.getDataModel().getPrice().addListener(swapFeesListener);
         model.tradeCurrencyCode.addListener(tradeCurrencyCodeListener);
         model.marketPriceAvailableProperty.addListener(marketPriceAvailableListener);
         model.marketPriceMargin.addListener(marketPriceMarginListener);
@@ -1079,6 +1091,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     }
 
     private void removeListeners() {
+        model.getDataModel().getAmount().removeListener(swapFeesListener);
+        model.getDataModel().getPrice().removeListener(swapFeesListener);
         model.tradeCurrencyCode.removeListener(tradeCurrencyCodeListener);
         model.marketPriceAvailableProperty.removeListener(marketPriceAvailableListener);
         model.marketPriceMargin.removeListener(marketPriceMarginListener);
@@ -1225,6 +1239,14 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         VBox tradeFeeFieldsBox = getTradeFeeFieldsBox();
         tradeFeeFieldsBox.setMinWidth(240);
         securityDepositAndFeeBox.getChildren().addAll(getSecurityDepositBox(), tradeFeeFieldsBox);
+
+        // ExchangeZ atomic swaps: the bond's coin for this trade and every fee of the swap
+        swapFeesBox = new SwapFeesBox(model.getDataModel().getSwapNodes(), account -> model.getDataModel().onSwapBondCoinChanged(account));
+        GridPane.setRowIndex(swapFeesBox, ++gridRow);
+        GridPane.setColumnSpan(swapFeesBox, GridPane.REMAINING);
+        GridPane.setMargin(swapFeesBox, new Insets(4, 0, 8, 0));
+        gridPane.getChildren().add(swapFeesBox);
+        editOfferElements.addAll(swapFeesBox.getEditableNodes());
 
         // toggle to passphrase-protect any offer
         isPrivateOfferSlider = FormBuilder.addSlideToggleButtonWithInfo(gridPane, ++gridRow,
