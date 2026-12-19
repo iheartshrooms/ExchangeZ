@@ -123,10 +123,12 @@ public class Config {
     public static final String BTC_NODE_PORT = "btcNodePort";
     public static final String BTC_NODE_USERNAME = "btcNodeUsername";
     public static final String BTC_NODE_PASSWORD = "btcNodePassword";
+    public static final String BTC_NODE_WALLET = "btcNodeWallet";
     public static final String LTC_NODE_HOST = "ltcNodeHost";
     public static final String LTC_NODE_PORT = "ltcNodePort";
     public static final String LTC_NODE_USERNAME = "ltcNodeUsername";
     public static final String LTC_NODE_PASSWORD = "ltcNodePassword";
+    public static final String LTC_NODE_WALLET = "ltcNodeWallet";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -251,10 +253,12 @@ public class Config {
     public final int btcNodePort;
     public final String btcNodeUsername;
     public final String btcNodePassword;
+    public final String btcNodeWallet;
     public final String ltcNodeHost;
     public final int ltcNodePort;
     public final String ltcNodeUsername;
     public final String ltcNodePassword;
+    public final String ltcNodeWallet;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -727,6 +731,12 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<String> btcNodeWalletOpt =
+                parser.accepts(BTC_NODE_WALLET, "Name of an existing wallet on the Bitcoin node for the app to use, so coins kept there need no transfer; "
+                        + "it must not be locked with a passphrase, since the app signs on its own (default: the app's own wallet, exchangez)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<String> ltcNodeHostOpt =
                 parser.accepts(LTC_NODE_HOST, "Host of the Litecoin node (litecoind) used for atomic swaps")
                         .withRequiredArg()
@@ -745,6 +755,12 @@ public class Config {
 
         ArgumentAcceptingOptionSpec<String> ltcNodePasswordOpt =
                 parser.accepts(LTC_NODE_PASSWORD, "RPC password of the Litecoin node (rpcpassword in litecoin.conf)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> ltcNodeWalletOpt =
+                parser.accepts(LTC_NODE_WALLET, "Name of an existing wallet on the Litecoin node for the app to use, so coins kept there need no transfer; "
+                        + "it must not be locked with a passphrase, since the app signs on its own (default: the app's own wallet, exchangez)")
                         .withRequiredArg()
                         .defaultsTo("");
 
@@ -1003,10 +1019,12 @@ public class Config {
             this.btcNodePort = options.valueOf(btcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 8332, 18332, 18443) : options.valueOf(btcNodePortOpt);
             this.btcNodeUsername = options.valueOf(btcNodeUsernameOpt);
             this.btcNodePassword = options.valueOf(btcNodePasswordOpt);
+            this.btcNodeWallet = options.valueOf(btcNodeWalletOpt);
             this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);
             this.ltcNodePort = options.valueOf(ltcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 9332, 19332, 19443) : options.valueOf(ltcNodePortOpt);
             this.ltcNodeUsername = options.valueOf(ltcNodeUsernameOpt);
             this.ltcNodePassword = options.valueOf(ltcNodePasswordOpt);
+            this.ltcNodeWallet = options.valueOf(ltcNodeWalletOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);

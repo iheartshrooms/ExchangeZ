@@ -111,6 +111,7 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
     public void initialize() {
         notReadyLabel = new AutoTooltipLabel();
         notReadyLabel.setWrapText(true);
+        notReadyLabel.setMinHeight(Region.USE_PREF_SIZE);
         notReadyLabel.getStyleClass().add("btcz-wallet-notice");
 
         availableLabel = new Label();
@@ -191,7 +192,9 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
             newAddressLink.setVisited(false);
             onNewAddress();
         });
-        Label info = new Label(Res.get("funds.swapCoin.receive.info", code()));
+        Label info = new Label(node.isExistingWallet()
+                ? Res.get("funds.swapCoin.receive.info.existingWallet", name(), node.getWalletName(), code())
+                : Res.get("funds.swapCoin.receive.info", code()));
         info.setWrapText(true);
         info.getStyleClass().add("small-text");
 
@@ -270,7 +273,9 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
 
     private void onStatus(BtczNodeStatus status) {
         boolean ready = node.isReady();
-        notReadyLabel.setText(Res.get("funds.swapCoin.notReady", name(), MainViewModel.formatSwapNodeInfo(coin, status)));
+        // a problem the trader must fix on the node, such as a locked wallet, is said in full
+        notReadyLabel.setText(status.getState() == BtczNodeStatus.State.ERROR && status.getMessage() != null ? status.getMessage()
+                : Res.get("funds.swapCoin.notReady", name(), MainViewModel.formatSwapNodeInfo(coin, status)));
         notReadyLabel.setVisible(!ready);
         notReadyLabel.setManaged(!ready);
         for (Region region : List.of(balanceRow, cardsRow, historyBox)) region.setDisable(!ready);

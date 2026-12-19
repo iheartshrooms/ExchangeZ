@@ -724,6 +724,22 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
         requestPersistence();
     }
 
+    /**
+     * The trader's own address in a coin (BTCZ, BTC or LTC) for atomic swap payouts, or null to be
+     * paid to a new address of the app's wallet.
+     */
+    @Nullable
+    public String getSwapPayoutAddress(String coin) {
+        String address = prefPayload.getSwapPayoutAddressMap().get(coin);
+        return address == null || address.isBlank() ? null : address;
+    }
+
+    public void setSwapPayoutAddress(String coin, @Nullable String address) {
+        if (address == null || address.isBlank()) prefPayload.getSwapPayoutAddressMap().remove(coin);
+        else prefPayload.getSwapPayoutAddressMap().put(coin, address.trim());
+        requestPersistence();
+    }
+
     public void setTagForPeer(String fullAddress, String tag) {
         prefPayload.getPeerTagMap().put(fullAddress, tag);
         requestPersistence();

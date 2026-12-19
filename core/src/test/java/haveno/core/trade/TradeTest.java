@@ -68,6 +68,8 @@ import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
 import haveno.core.btcz.model.BtczReservedFunds;
+import haveno.common.config.Config;
+import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.common.persistence.PersistenceManager;
 import haveno.core.btcz.BtczOfferService;
@@ -93,6 +95,7 @@ import haveno.core.swap.SwapLock;
 import haveno.core.swap.SwapSecrets;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.swap.script.SwapEscrow;
+import haveno.core.user.Preferences;
 import haveno.core.user.User;
 import haveno.core.swap.SwapFees;
 import haveno.core.btcz.BtczAmounts;
@@ -1372,6 +1375,26 @@ public class TradeTest {
         assertEquals(processModel.getSwapSecrets(), SwapSecrets.fromProto(processModel.getSwapSecrets().toProtoMessage()));
         assertEquals(own, TradePeer.fromProto((protobuf.TradePeer) trade.getBuyer().toProtoMessage(), new CoreProtoResolver()).getSwapPeerData());
 
+        // with payout addresses of its own in the settings, a trade started afterwards pays them, and watches them so it sees the payments
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.getSwapPayoutAddress("BTCZ")).thenReturn("t1mine");
+        when(preferences.getSwapPayoutAddress("BTC")).thenReturn("bcrt1qmine");
+        when(payoutWallet.isValidAddress("t1mine")).thenReturn(true);
+        when(node.isValidAddress("bcrt1qmine")).thenReturn(true);
+        service.setPreferences(preferences);
+        trade.getSelf().setSwapPeerData(null);
+        SwapPeerData withOwnAddresses = service.prepareSelf(trade);
+        assertEquals("t1mine", withOwnAddresses.getAddress("BTCZ"));
+        assertEquals("bcrt1qmine", withOwnAddresses.getAddress("BTC"));
+        verify(payoutWallet).watchAddress("t1mine");
+        verify(node).watchAddress("bcrt1qmine");
+        // an address not valid on this network falls back to the app's wallet
+        when(node.isValidAddress("bcrt1qmine")).thenReturn(false);
+        trade.getSelf().setSwapPeerData(null);
+        assertEquals("bcrt1qbuyer", service.prepareSelf(trade).getAddress("BTC"));
+        service.setPreferences(null);
+        trade.getSelf().setSwapPeerData(own);
+
         // each party's data is checked for its role
         String key = Utils.HEX.encode(new ECKey().getPubKey());
         String hash = own.getSecretHash();
@@ -1651,6 +1674,28 @@ public class TradeTest {
         BigInteger deposit = BtczOfferService.getSecurityDeposit(payload, trade.getAmount(), true);
         BigInteger halfFee = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
         assertEquals(Map.of("bcrt1qbuyer", deposit.subtract(halfFee), "bcrt1qseller", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+
+        // a trader's returned bond goes to its address in its swap data, its own if it set one in the settings
+        buyer.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(buyerEscrowKey.getPubKey()), Utils.HEX.encode(SwapSecret.hash(SwapSecret.create())), "BTCZ", "t1buyerown", "bcrt1qbuyerown"));
+        seller.setSwapPeerData(new SwapPeerData(key, Utils.HEX.encode(sellerEscrowKey.getPubKey()), null, "BTCZ", "t1sellerown", "bcrt1qsellerown"));
+        assertEquals(Map.of("t1buyerown", deposit.subtract(halfFee), "t1sellerown", deposit.subtract(halfFee)), SwapTradeService.getBtczPayoutOutputs(trade));
+    }
+
+    @Test
+    public void testSwapNodeWalletChoice() {
+        BtczRpcConfig rpc = new BtczRpcConfig("127.0.0.1", 18443, "user", "password");
+
+        // the app's own wallet unless the trader names one already on the node
+        SwapNodeService own = new SwapNodeService(SwapCoin.BTC, rpc, Config.BTCZ_REGTEST, Duration.ofSeconds(10), null);
+        assertEquals(SwapNodeService.WALLET, own.getWalletName());
+        assertFalse(own.isExistingWallet());
+        assertEquals(SwapNodeService.WALLET, new SwapNodeService(SwapCoin.BTC, rpc, Config.BTCZ_REGTEST, Duration.ofSeconds(10), " ").getWalletName());
+        SwapNodeService existing = new SwapNodeService(SwapCoin.LTC, rpc, Config.BTCZ_REGTEST, Duration.ofSeconds(10), " savings ");
+        assertEquals("savings", existing.getWalletName());
+        assertTrue(existing.isExistingWallet());
+
+        // the watch-only wallet holds no keys, so it cannot hold the trader's coins
+        assertThrows(IllegalArgumentException.class, () -> new SwapNodeService(SwapCoin.BTC, rpc, Config.BTCZ_REGTEST, Duration.ofSeconds(10), SwapNodeService.WATCH_WALLET));
     }
 
     @Test

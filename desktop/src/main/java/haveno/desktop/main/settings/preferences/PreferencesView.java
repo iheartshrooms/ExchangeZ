@@ -25,6 +25,8 @@ import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.filter.Filter;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Country;
@@ -36,8 +38,12 @@ import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.locale.TraditionalCurrency;
 import haveno.core.payment.PaymentAccount;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.validation.XmrValidator;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapNodes;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.user.DontShowAgainLookup;
 import haveno.core.user.Preferences;
@@ -63,6 +69,7 @@ import static haveno.desktop.util.FormBuilder.addAutocompleteComboBox;
 import static haveno.desktop.util.FormBuilder.addButton;
 import static haveno.desktop.util.FormBuilder.addComboBox;
 import static haveno.desktop.util.FormBuilder.addInputTextField;
+import static haveno.desktop.util.FormBuilder.addMultilineLabel;
 import static haveno.desktop.util.FormBuilder.addSlideToggleButton;
 import static haveno.desktop.util.FormBuilder.addSlideToggleButtonWithInfo;
 import static haveno.desktop.util.FormBuilder.addTextFieldWithEditButton;
@@ -164,6 +171,16 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor, initialisation
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // ExchangeZ atomic swaps: checks the payout addresses a trader enters; set by Guice
+    private SwapNodes swapNodes;
+    private BtczWalletService btczWallet;
+
+    @Inject
+    public void setSwapWallets(SwapNodes swapNodes, BtczWalletService btczWallet) {
+        this.swapNodes = swapNodes;
+        this.btczWallet = btczWallet;
+    }
 
     @Inject
     public PreferencesView(PreferencesViewModel model,
@@ -391,6 +408,63 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         root.getChildren().add(separator);
     }
 
+    // ExchangeZ: the trader's own address per coin for what its atomic swaps pay out, above the currencies
+    private void addSwapPayoutOptions(GridPane grid) {
+        List<String> coins = new ArrayList<>();
+        coins.add(AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+        for (SwapNodeService node : swapNodes.getConfigured()) coins.add(node.getCoin().name());
+        int row = displayCurrenciesGridRowIndex;
+        TitledGroupBg titledGroupBg = addTitledGroupBg(grid, row, coins.size() + 1, Res.get("setting.preferences.swapPayouts"), 0);
+        GridPane.setColumnSpan(titledGroupBg, 2);
+        Label info = addMultilineLabel(grid, row, Res.get("setting.preferences.swapPayouts.info"), Layout.FIRST_ROW_DISTANCE);
+        GridPane.setColumnSpan(info, 2);
+        for (String coin : coins) {
+            InputTextField field = addInputTextField(grid, ++row, Res.get("setting.preferences.swapPayouts.address", coin));
+            GridPane.setColumnSpan(field, 2);
+            String saved = preferences.getSwapPayoutAddress(coin);
+            field.setText(saved == null ? "" : saved);
+            field.focusedProperty().addListener((observable, wasFocused, focused) -> {
+                if (!focused) onSwapPayoutAddressEdited(coin, field);
+            });
+            field.setOnAction(e -> onSwapPayoutAddressEdited(coin, field));
+        }
+        displayCurrenciesGridRowIndex = row + 1;
+    }
+
+    // saves a payout address once its node says it is valid on this network; an empty field goes back to the app's wallet
+    private void onSwapPayoutAddressEdited(String coin, InputTextField field) {
+        String address = field.getText() == null ? "" : field.getText().trim();
+        String saved = preferences.getSwapPayoutAddress(coin);
+        if (address.equals(saved == null ? "" : saved)) return;
+        if (address.isEmpty()) {
+            preferences.setSwapPayoutAddress(coin, null);
+            return;
+        }
+        boolean btcz = AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin);
+        Thread check = new Thread(() -> {
+            Boolean valid;
+            try {
+                valid = btcz ? btczWallet.isValidAddress(address) : swapNodes.get(SwapCoin.valueOf(coin)).isValidAddress(address);
+            } catch (RuntimeException e) {
+                log.warn("Could not check the {} payout address: {}", coin, e.getMessage());
+                valid = null;
+            }
+            Boolean result = valid;
+            UserThread.execute(() -> {
+                if (result != null && result) {
+                    preferences.setSwapPayoutAddress(coin, address);
+                    return;
+                }
+                field.setText(saved == null ? "" : saved);
+                String node = btcz ? "BitcoinZ" : SwapCoin.valueOf(coin).getDisplayName();
+                new Popup().warning(result == null ? Res.get("setting.preferences.swapPayouts.unchecked", coin, node)
+                        : Res.get("setting.preferences.swapPayouts.invalid", coin)).show();
+            });
+        }, "SwapPayoutAddressCheck");
+        check.setDaemon(true);
+        check.start();
+    }
+
     private void initializeDisplayCurrencies() {
         // own grid so right column rows aren't shared with the left column's rows
         currenciesGridPane = new GridPane();
@@ -404,14 +478,16 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         }
         GridPane.setValignment(currenciesGridPane, VPos.TOP);
         root.add(currenciesGridPane, 2, 0, 2, 1);
+        boolean swapPayoutsShown = BtczOfferService.isBitcoinZ() && swapNodes != null && btczWallet != null;
+        if (swapPayoutsShown) addSwapPayoutOptions(currenciesGridPane);
 
         TitledGroupBg titledGroupBg = addTitledGroupBg(currenciesGridPane, displayCurrenciesGridRowIndex, 8,
-                Res.get("setting.preferences.currenciesInList"), hideXmrAutoConf ? 0.0 :Layout.GROUP_DISTANCE);
+                Res.get("setting.preferences.currenciesInList"), hideXmrAutoConf && !swapPayoutsShown ? 0.0 : Layout.GROUP_DISTANCE);
         GridPane.setColumnSpan(titledGroupBg, 2);
 
         preferredTradeCurrencyComboBox = addAutocompleteComboBox(currenciesGridPane, displayCurrenciesGridRowIndex++,
                 Res.get("setting.preferences.prefCurrency"),
-                Layout.FIRST_ROW_DISTANCE);
+                swapPayoutsShown ? Layout.FIRST_ROW_AND_GROUP_DISTANCE : Layout.FIRST_ROW_DISTANCE); // below the heading, which moves down under the swap payouts
 
         preferredTradeCurrencyComboBox.setConverter(new StringConverter<>() {
             @Override
