@@ -28,8 +28,10 @@ public final class AppInfo {
     public static final String ISSUES = REPOSITORY + "/issues";
     public static final String RELEASES = REPOSITORY + "/releases";
     public static final String LICENSE = REPOSITORY + "/blob/master/LICENSE";
-    // the community chat; GitHub issues until a chat link is chosen
-    public static final String COMMUNITY = ISSUES;
+    // the BitcoinZ community chats (bridged to each other); "Ask the community" links go to Telegram
+    public static final String TELEGRAM = "https://t.me/bitcoinzcommunity";
+    public static final String DISCORD = "https://discord.gg/K59mxyf";
+    public static final String COMMUNITY = TELEGRAM;
     public static final String PRICE_INDEX = NAME + " Price Index";
 
     private AppInfo() {
