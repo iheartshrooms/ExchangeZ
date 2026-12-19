@@ -131,4 +131,15 @@ public class CurrencyUtilTest {
             return registeredAssets.stream();
         }
     }
+
+    @Test
+    public void appNameReplacesHavenoInTextButNotInLinksOrFileNames() {
+        assertEquals("ExchangeZ is open-source software", Res.toAppName("Haveno is open-source software"));
+        assertEquals("Close ExchangeZ, then funds from a non-ExchangeZ wallet.",
+                Res.toAppName("Close Haveno, then funds from a non-Haveno wallet."));
+        String link = "https://docs.haveno.exchange/installing/Running_Haveno_on_Qubes/";
+        assertEquals(link, Res.toAppName(link));
+        assertEquals("see haveno.log", Res.toAppName("see haveno.log"));
+        assertEquals("github.com/haveno-dex/Haveno/issues", Res.toAppName("github.com/haveno-dex/Haveno/issues"));
+    }
 }

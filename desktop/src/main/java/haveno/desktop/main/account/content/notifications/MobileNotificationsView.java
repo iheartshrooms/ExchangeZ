@@ -21,6 +21,7 @@ import com.google.inject.Inject;
 import haveno.common.UserThread;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
@@ -224,7 +225,7 @@ public class MobileNotificationsView extends ActivatableView<GridPane, Void> {
 
     // Setup
     private void onDownload() {
-        GUIUtil.openWebPage("https://haveno.exchange/downloads");
+        GUIUtil.openWebPage(AppInfo.RELEASES);
     }
 
     private void onErase() {

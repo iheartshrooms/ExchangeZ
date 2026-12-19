@@ -19,8 +19,10 @@ package haveno.desktop.main.settings.about;
 
 import com.google.inject.Inject;
 import haveno.common.app.Version;
+import haveno.core.app.AppInfo;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Res;
+import haveno.core.provider.price.PriceFeedService;
 import haveno.desktop.common.view.ActivatableView;
 import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.components.HyperlinkWithIcon;
@@ -37,12 +39,14 @@ import javafx.scene.layout.GridPane;
 public class AboutView extends ActivatableView<GridPane, Void> {
 
 private final FilterManager filterManager;
+    private final PriceFeedService priceFeedService;
     private int gridRow = 0;
 
     @Inject
-    public AboutView(FilterManager filterManager) {
+    public AboutView(FilterManager filterManager, PriceFeedService priceFeedService) {
         super();
         this.filterManager = filterManager;
+        this.priceFeedService = priceFeedService;
     }
 
     @Override
@@ -53,11 +57,11 @@ private final FilterManager filterManager;
         label.setWrapText(true);
         GridPane.setColumnSpan(label, 2);
         GridPane.setHalignment(label, HPos.LEFT);
-        HyperlinkWithIcon hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.web"), "https://haveno.exchange");
+        HyperlinkWithIcon hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.web"), AppInfo.REPOSITORY);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
-        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.code"), "https://github.com/haveno-dex/haveno");
+        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.code"), AppInfo.REPOSITORY);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
-        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.agpl"), "https://github.com/haveno-dex/haveno/blob/master/LICENSE");
+        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.agpl"), AppInfo.LICENSE);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
 
         addTitledGroupBg(root, ++gridRow, 2, Res.get("setting.about.support"), Layout.GROUP_DISTANCE);
@@ -66,7 +70,7 @@ private final FilterManager filterManager;
         label.setWrapText(true);
         GridPane.setColumnSpan(label, 2);
         GridPane.setHalignment(label, HPos.LEFT);
-        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.contribute"), "https://github.com/haveno-dex/haveno#support");
+        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.contribute"), AppInfo.REPOSITORY);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
 
         boolean isXmr = Res.getBaseCurrencyCode().equals("XMR");
@@ -75,8 +79,9 @@ private final FilterManager filterManager;
         label = addLabel(root, gridRow, Res.get(isXmr ? "setting.about.apisWithFee" : "setting.about.apis"), Layout.TWICE_FIRST_ROW_AND_GROUP_DISTANCE);
         label.setWrapText(true);
         GridPane.setHalignment(label, HPos.LEFT);
+        // ExchangeZ: the price server this app actually uses
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.pricesProvided"),
-                "Haveno's pricenode (https://price.haveno.network)");
+                isXmr ? "Haveno's pricenode (https://price.haveno.network)" : priceFeedService.getProviderNodeAddress());
         if (isXmr)
             addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.feeEstimation.label"), "Monero node");
 

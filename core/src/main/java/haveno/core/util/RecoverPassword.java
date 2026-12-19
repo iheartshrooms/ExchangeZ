@@ -10,6 +10,7 @@ import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.KeyStorage;
 import haveno.common.file.FileUtil;
 import haveno.common.persistence.PersistenceManager;
+import haveno.core.app.AppInfo;
 import haveno.core.xmr.model.EncryptedConnectionList;
 import haveno.core.xmr.wallet.WalletPasswordChange;
 import haveno.core.xmr.wallet.WalletPasswordRecovery;
@@ -42,7 +43,7 @@ public final class RecoverPassword {
     public static void main(String[] args) throws Exception {
         boolean exportKeys = args.length > 0 && "--export-retained-keys".equals(args[0]);
         if ((exportKeys && args.length != 3) || (!exportKeys && (args.length < 1 || args.length > 2 || "--help".equals(args[0])))) {
-            System.out.println("Close Haveno and back up its data, then run: " + RECOVERY_COMMAND);
+            System.out.println("Close " + AppInfo.NAME + " and back up its data, then run: " + RECOVERY_COMMAND);
             System.out.println("The directory is xmr_mainnet, xmr_local, xmr_stagenet, btcz_mainnet, btcz_testnet or btcz_local. The optional executable selects wallet RPC instead of the native library.");
             System.out.println("To export protected account-key copies: java -cp daemon/build/libs/daemon-all.jar haveno.core.util.RecoverPassword --export-retained-keys <network-data-directory> <new-output-directory>");
             return;
@@ -63,7 +64,7 @@ public final class RecoverPassword {
             console.printf("Original account-key copies exported. They may contain unprotected keys; keep the output directory private.%n");
             return;
         }
-        console.printf("Close Haveno and its wallet processes and back up the data directory before continuing.%n");
+        console.printf("Close " + AppInfo.NAME + " and its wallet processes and back up the data directory before continuing.%n");
         console.printf("Recovery restores wallets and connection credentials to the current account password. Unset passwords are tried automatically.%n");
         console.printf("If the account key must be restored from a backup, this will be the password for the recovered account.%n");
         String current = readPassword(console, "Current account password (empty if unset): ");
@@ -81,7 +82,7 @@ public final class RecoverPassword {
         }
         try {
             List<String> retained = recover(Path.of(args[0]), current, confirmation, candidates, args.length == 2 ? Path.of(args[1]) : null);
-            console.printf("Recovery completed. Start Haveno with the current account password.%n");
+            console.printf("Recovery completed. Start " + AppInfo.NAME + " with the current account password.%n");
             if (!retained.isEmpty()) console.printf("Wallet files or backups were preserved: %s%nKeep their previous passwords. Restore any missing active wallet from its backup.%n", String.join(", ", retained));
         } catch (Exception e) {
             console.printf("Recovery did not finish: %s%nKeep all passwords. After resolving the error, rerun this tool with every password used during the failed changes.%n", e.getMessage());
@@ -152,7 +153,7 @@ public final class RecoverPassword {
                     if (lock == null) throw new IllegalStateException("A wallet is open. Close Haveno and its wallet processes before recovery");
                 } catch (IOException e) {
                     throw new IOException("Cannot access wallet keys " + keys.getFileName()
-                            + ". Close Haveno and its wallet processes and check file permissions before recovery", e);
+                            + ". Close " + AppInfo.NAME + " and its wallet processes and check file permissions before recovery", e);
                 }
             }
 

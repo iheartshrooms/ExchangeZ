@@ -20,6 +20,7 @@ package haveno.desktop.app;
 import ch.qos.logback.classic.LoggerContext;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.crypto.IncorrectPasswordException;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.GlobalSettings;
 import haveno.core.locale.Res;
 import haveno.core.util.RecoverPassword;
@@ -159,7 +160,7 @@ public class PasswordRecoveryApp extends Application {
         Scene scene = new Scene(scroll, 900, 790);
         CssTheme.loadSceneStyles(scene, theme, false);
         stage.setScene(scene);
-        stage.setTitle(Res.get("password.recovery.title") + " — Haveno");
+        stage.setTitle(Res.get("password.recovery.title") + " — " + AppInfo.NAME);
         stage.getIcons().add(ImageUtil.getApplicationIconImage());
         stage.setMinWidth(620);
         stage.setMinHeight(480);

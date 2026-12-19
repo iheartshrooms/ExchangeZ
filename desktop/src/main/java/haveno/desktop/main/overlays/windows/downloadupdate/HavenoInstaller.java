@@ -19,6 +19,7 @@ package haveno.desktop.main.overlays.windows.downloadupdate;
 
 import com.google.common.collect.Lists;
 import haveno.common.util.Utilities;
+import haveno.core.app.AppInfo;
 import lombok.Builder;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -63,7 +64,9 @@ public class HavenoInstaller {
     private static final List<String> PINNED_SIGNING_KEY_FINGERPRINTS = List.of(
             // e.g. "1DC3C8C4316A698AC494039CF5B84436F379A1C6"
     );
-    private static final String DOWNLOAD_HOST_URL = "https://haveno.exchange/downloads/";
+    // ExchangeZ: releases on GitHub, as <RELEASES>/download/v<version>/ExchangeZ-<version>.<ext>; until an
+    // ExchangeZ signing key is pinned above (installer step), downloaded updates fail verification and are not installed
+    private static final String DOWNLOAD_HOST_URL = AppInfo.RELEASES + "/download/";
 
     public boolean isSupportedOS() {
         return Utilities.isOSX() || Utilities.isWindows() || Utilities.isDebianLinux() || Utilities.isRedHatLinux();
@@ -220,7 +223,7 @@ public class HavenoInstaller {
     @NotNull
     private FileDescriptor getInstallerDescriptor(String version, String partialUrl) {
         String fileName;
-        String prefix = "Haveno-";
+        String prefix = AppInfo.NAME + "-";
         // https://github.com/bisq-network/exchange/releases/download/v0.5.1/Haveno-0.5.1.dmg
         if (Utilities.isOSX())
             fileName = prefix + version + ".dmg";
@@ -254,7 +257,7 @@ public class HavenoInstaller {
 
     @NotNull
     private FileDescriptor getJarHashDescriptor(String version, String partialUrl) {
-        String fileName = "Haveno-" + version + ".jar.txt";
+        String fileName = AppInfo.NAME + "-" + version + ".jar.txt";
         return FileDescriptor.builder()
                 .type(DownloadType.JAR_HASH)
                 .fileName(fileName)
