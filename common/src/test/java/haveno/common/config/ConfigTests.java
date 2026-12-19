@@ -423,6 +423,20 @@ public class ConfigTests {
     }
 
     @Test
+    public void whenTheAppStartsWithoutANetwork_thenItRunsOnBitcoinZMainnet() throws IOException {
+        Path userDataDir = Files.createTempDirectory("exchangez-config");
+        Config app = new Config("ExchangeZ", userDataDir.toFile());
+        assertEquals(BaseCurrencyNetwork.BTCZ_MAINNET, app.baseCurrencyNetwork);
+        assertEquals("mainnet", app.btczNetwork);
+        assertEquals(new File(userDataDir.toFile(), "ExchangeZ"), app.appDataDir);
+
+        // a Monero network can still be chosen, and temporary configs keep Monero as their default
+        Config monero = new Config("ExchangeZ", userDataDir.toFile(), opt(BASE_CURRENCY_NETWORK, "XMR_MAINNET").toString());
+        assertTrue(monero.baseCurrencyNetwork.isMonero());
+        assertTrue(configWithOpts().baseCurrencyNetwork.isMonero());
+    }
+
+    @Test
     public void whenBtczNetworkOrPortIsInvalid_thenConfigExceptionIsThrown() {
         assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NETWORK, "main")));
         assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PORT, 65536)));

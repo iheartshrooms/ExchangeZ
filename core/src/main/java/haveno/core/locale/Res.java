@@ -21,6 +21,7 @@ import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
+import haveno.core.app.AppInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
@@ -37,6 +38,7 @@ import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
+import java.util.regex.Pattern;
 
 import static haveno.common.util.Utilities.toListOfWrappedStrings;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -119,10 +121,11 @@ public class Res {
 
     public static String get(String key) {
         try {
-            return resourceBundle.getString(key)
+            String text = resourceBundle.getString(key)
                     .replace("XMR", baseCurrencyCode)
                     .replace("Monero", baseCurrencyName)
                     .replace("monero", baseCurrencyNameLowerCase);
+            return toAppName(text);
         } catch (MissingResourceException e) {
             log.warn("Missing resource for key: {}", key);
             if (DevEnv.isDevMode()) {
@@ -134,6 +137,14 @@ public class Res {
             }
             return key;
         }
+    }
+
+    // ExchangeZ: the app's name in place of Haveno's; a Haveno inside a link
+    // or file name (Running_Haveno_on_Qubes, haveno.log) is kept, so links and files still match
+    private static final Pattern HAVENO_NAME = Pattern.compile("(?<![\\w./])Haveno(?![\\w/])");
+
+    static String toAppName(String text) {
+        return text.indexOf("Haveno") < 0 ? text : HAVENO_NAME.matcher(text).replaceAll(AppInfo.NAME);
     }
 
     public static List<String> getWrappedAsList(String key, int wrapLength) {

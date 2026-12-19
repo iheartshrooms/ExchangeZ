@@ -18,6 +18,7 @@
 package haveno.desktop.main.portfolio.pendingtrades.steps;
 
 import monero.wallet.model.MoneroTxWallet;
+import haveno.core.app.AppInfo;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.util.FormattingUtils;
 import javafx.css.PseudoClass;
@@ -611,7 +612,7 @@ public abstract class TradeStepView extends VBox {
         }
         Hyperlink communityHelp = new Hyperlink(Res.get("supportInfoWindow.community.link"));
         communityHelp.setWrapText(true);
-        communityHelp.setOnAction(event -> GUIUtil.openWebPage("https://matrix.to/#/#haveno:monero.social"));
+        communityHelp.setOnAction(event -> GUIUtil.openWebPage(AppInfo.COMMUNITY));
         helpPane.getChildren().add(communityHelp);
         helpPane.getStyleClass().add("trade-help");
         sidebar.getChildren().addAll(deadlinePane, depositsPane, helpPane);
