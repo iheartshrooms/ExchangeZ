@@ -375,6 +375,15 @@ public class SwapNodeService implements ReserveWallet {
     /**
      * A new receiving address of the app wallet (native SegWit).
      */
+    /**
+     * Copies the trader's wallet on the node safely while the node runs.
+     *
+     * @param destination a full path on the node's computer (the same computer when the node runs locally)
+     */
+    public void backupWallet(String destination) {
+        walletClient.call("backupwallet", destination);
+    }
+
     public String getNewAddress() {
         return walletClient.call("getnewaddress", "", "bech32").getAsString();
     }

@@ -25,7 +25,9 @@ import haveno.common.persistence.PersistenceManager;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.api.CoreAccountService;
+import haveno.core.api.CoreCoinWalletsService;
 import haveno.core.api.XmrLocalNode;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.user.Preferences;
 import haveno.core.xmr.wallet.XmrWalletService;
@@ -35,21 +37,28 @@ import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.main.overlays.popups.Popup;
 import static haveno.desktop.util.FormBuilder.add2Buttons;
 import static haveno.desktop.util.FormBuilder.add2ButtonsAfterGroup;
+import static haveno.desktop.util.FormBuilder.addButtonAfterGroup;
 import static haveno.desktop.util.FormBuilder.addInputTextField;
+import static haveno.desktop.util.FormBuilder.addMultilineLabel;
 import static haveno.desktop.util.FormBuilder.addTitledGroupBg;
 import haveno.desktop.util.Layout;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import javafx.beans.value.ChangeListener;
+import javafx.geometry.VPos;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
 import javafx.stage.DirectoryChooser;
 import javax.annotation.Nullable;
 
@@ -59,7 +68,8 @@ public class BackupView extends ActivatableView<GridPane, Void> {
     private int gridRow = 0;
     private final Preferences preferences;
     private final CoreAccountService accountService;
-    private Button selectBackupDir, backupNow;
+    private final CoreCoinWalletsService coinWalletsService;
+    private Button selectBackupDir, backupNow, backupWalletsNow;
     private TextField backUpLocationTextField;
     private Button openDataDirButton, openLogsButton;
     private ChangeListener<Boolean> backUpLocationTextFieldFocusListener;
@@ -70,10 +80,11 @@ public class BackupView extends ActivatableView<GridPane, Void> {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     @Inject
-    private BackupView(Preferences preferences, Config config, CoreAccountService accountService) {
+    private BackupView(Preferences preferences, Config config, CoreAccountService accountService, CoreCoinWalletsService coinWalletsService) {
         super();
         this.preferences = preferences;
         this.accountService = accountService;
+        this.coinWalletsService = coinWalletsService;
         dataDir = new File(config.appDataDir.getPath());
         logFile = new File(Paths.get(dataDir.getPath(), "haveno.log").toString());
     }
@@ -81,8 +92,11 @@ public class BackupView extends ActivatableView<GridPane, Void> {
 
     @Override
     public void initialize() {
-        addTitledGroupBg(root, gridRow, 2, Res.get("account.backup.title"));
-        backUpLocationTextField = addInputTextField(root, gridRow, Res.get("account.backup.location"), Layout.FIRST_ROW_DISTANCE);
+        boolean btcz = BtczOfferService.isBitcoinZ();
+        if (btcz) addNodeWalletBackup();
+        // on BitcoinZ networks this backs up the app's data: the wallets are the nodes'
+        addTitledGroupBg(root, btcz ? ++gridRow : gridRow, 2, Res.get(btcz ? "account.backup.appData.title" : "account.backup.title"), btcz ? Layout.GROUP_DISTANCE : 0);
+        backUpLocationTextField = addInputTextField(root, gridRow, Res.get("account.backup.location"), btcz ? Layout.FIRST_ROW_AND_GROUP_DISTANCE : Layout.FIRST_ROW_DISTANCE);
         String backupDirectory = preferences.getBackupDirectory();
         if (backupDirectory != null)
             backUpLocationTextField.setText(backupDirectory);
@@ -97,6 +111,12 @@ public class BackupView extends ActivatableView<GridPane, Void> {
         selectBackupDir = tuple2.first;
         selectBackupDir.setId("buy-button-big");
         backupNow = tuple2.second;
+        if (btcz) {
+            backupNow.setText(Res.get("account.backup.appData.backupNow"));
+            Label appDataInfo = addMultilineLabel(root, ++gridRow, Res.get("account.backup.appData.info"), Layout.FIRST_ROW_DISTANCE);
+            GridPane.setColumnSpan(appDataInfo, 2);
+            appDataInfo.setMinHeight(Region.USE_PREF_SIZE);
+        }
         updateButtons();
 
         addTitledGroupBg(root, ++gridRow, 2, Res.get("account.backup.appDir"), Layout.GROUP_DISTANCE);
@@ -106,6 +126,47 @@ public class BackupView extends ActivatableView<GridPane, Void> {
 
         openDataDirButton = applicationDataDirTuple2.first;
         openLogsButton = applicationDataDirTuple2.second;
+    }
+
+    // ExchangeZ: BitcoinZ has no seed words, so the wallets on the nodes are backed up as files
+    private void addNodeWalletBackup() {
+        addTitledGroupBg(root, gridRow, 2, Res.get("account.backup.wallets.title"));
+        Label info = addMultilineLabel(root, gridRow, Res.get("account.backup.wallets.info"), Layout.FIRST_ROW_DISTANCE);
+        GridPane.setColumnSpan(info, 2);
+        info.setMinHeight(Region.USE_PREF_SIZE);
+        GridPane.setValignment(info, VPos.TOP); // grows down from below the heading
+        backupWalletsNow = addButtonAfterGroup(root, ++gridRow, Res.get("account.backup.wallets.backupNow"));
+        backupWalletsNow.setOnAction(e -> backUpNodeWallets());
+    }
+
+    private void backUpNodeWallets() {
+        String folder = preferences.getBackupDirectory();
+        String stamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
+        backupWalletsNow.setDisable(true);
+        Thread thread = new Thread(() -> {
+            List<String> lines = new ArrayList<>();
+            boolean allWritten = true;
+            try {
+                for (CoreCoinWalletsService.WalletBackup backup : coinWalletsService.backupNodeWallets(folder == null || folder.isEmpty() ? null : folder, stamp)) {
+                    allWritten &= backup.getPath() != null;
+                    lines.add(backup.getPath() != null ? Res.get("account.backup.wallets.written", backup.getCoin(), backup.getPath())
+                            : Res.get("account.backup.wallets.notWritten", backup.getCoin(), backup.getProblem()));
+                }
+            } catch (RuntimeException ex) {
+                log.warn("Could not back up the node wallets", ex);
+                allWritten = false;
+                lines.add(String.valueOf(ex.getMessage()));
+            }
+            String text = String.join("\n\n", lines);
+            boolean success = allWritten;
+            UserThread.execute(() -> {
+                backupWalletsNow.setDisable(false);
+                if (success) new Popup().feedback(Res.get("account.backup.wallets.done", text)).show();
+                else new Popup().warning(Res.get("account.backup.wallets.partly", text)).show();
+            });
+        }, "NodeWalletBackup");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     @Override

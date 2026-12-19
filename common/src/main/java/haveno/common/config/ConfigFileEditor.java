@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Locale;
 
 public class ConfigFileEditor {
 
@@ -39,7 +40,7 @@ public class ConfigFileEditor {
                         if (!existingOption.arg.equals(arg)) {
                             ConfigFileOption newOption = new ConfigFileOption(name, arg);
                             writer.println(newOption);
-                            log.warn("Overwrote existing config file option '{}' as '{}'", existingOption, newOption);
+                            log.warn("Overwrote existing config file option '{}' as '{}'", describe(existingOption), describe(newOption));
                             continue;
                         }
                     }
@@ -63,7 +64,7 @@ public class ConfigFileEditor {
                 if (ConfigFileOption.isOption(line)) {
                     ConfigFileOption option = ConfigFileOption.parse(line);
                     if (option.name.equals(name)) {
-                        log.warn("Cleared existing config file option '{}'", option);
+                        log.warn("Cleared existing config file option '{}'", describe(option));
                         continue;
                     }
                 }
@@ -72,6 +73,11 @@ public class ConfigFileEditor {
         } catch (FileNotFoundException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    // an option for the log, without the value of a password (such as a node's RPC password)
+    private static String describe(ConfigFileOption option) {
+        return option.name.toLowerCase(Locale.ROOT).contains("password") ? option.name + "=<hidden>" : option.toString();
     }
 
     private void tryCreate(File file) {

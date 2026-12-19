@@ -28,9 +28,12 @@ import haveno.common.UserThread;
 import haveno.common.util.Utilities;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrLocalNode;
+import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.filter.Filter;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Res;
+import haveno.core.swap.SwapNodes;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.user.Preferences;
 import haveno.core.user.Preferences.NetworkSettings;
@@ -174,6 +177,18 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     private ContextMenu nodeMenu;
     private final Node routeIcon = torIcon();
 
+    // ExchangeZ: on BitcoinZ networks the nodes' settings replace the Monero section
+    @FXML
+    VBox sections, moneroSection;
+    private BtczConnectionService btczConnection;
+    private SwapNodes swapNodes;
+
+    @Inject
+    public void setBitcoinZNodes(BtczConnectionService btczConnection, SwapNodes swapNodes) {
+        this.btczConnection = btczConnection;
+        this.swapNodes = swapNodes;
+    }
+
     @Inject
     public NetworkSettingsView(Config config, P2PService p2PService, XmrConnectionService connectionService,
                                Preferences preferences, XmrNodes xmrNodes, FilterManager filterManager,
@@ -194,6 +209,11 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     @Override
     public void initialize() {
         root.getStylesheets().add(getClass().getResource("network-settings.css").toExternalForm());
+        if (BtczOfferService.isBitcoinZ() && btczConnection != null && swapNodes != null) {
+            moneroSection.setVisible(false);
+            moneroSection.setManaged(false);
+            sections.getChildren().add(0, new NodeSettingsPane(config, btczConnection, swapNodes));
+        }
         moneroHeading.setText(Res.get("settings.net.xmrHeader"));
         havenoHeading.setText(Res.get("settings.net.p2pHeader"));
         sourceLabel.setText(text("nodes"));

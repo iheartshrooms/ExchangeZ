@@ -20,6 +20,7 @@ package haveno.desktop.main.funds.btcz;
 import com.google.inject.Inject;
 import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.core.api.CoreAccountService;
 import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczNodeStatus;
@@ -34,6 +35,7 @@ import haveno.desktop.components.InputTextField;
 import haveno.desktop.components.TextFieldWithCopyIcon;
 import haveno.desktop.main.MainViewModel;
 import haveno.desktop.main.overlays.popups.Popup;
+import haveno.desktop.main.overlays.windows.WalletPasswordWindow;
 import haveno.desktop.util.DisplayUtils;
 import haveno.desktop.util.GUIUtil;
 import java.io.ByteArrayInputStream;
@@ -45,6 +47,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -106,10 +109,20 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     private VBox historyBox;
     private BigInteger available = BigInteger.ZERO;
 
+    private CoreAccountService accountService;
+    private WalletPasswordWindow walletPasswordWindow;
+
     @Inject
     public BtczWalletView(BtczWalletService walletService, BtczConnectionService connectionService) {
         this.walletService = walletService;
         this.connectionService = connectionService;
+    }
+
+    // set by Guice
+    @Inject
+    public void setAccountPasswordCheck(CoreAccountService accountService, WalletPasswordWindow walletPasswordWindow) {
+        this.accountService = accountService;
+        this.walletPasswordWindow = walletPasswordWindow;
     }
 
     @Override
@@ -367,7 +380,7 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
                 new Popup().headLine(Res.get("funds.btcz.send.confirm.headline"))
                         .confirmation(message)
                         .actionButtonText(Res.get("funds.btcz.send.button"))
-                        .onAction(() -> doSend(address, amount, sendAll))
+                        .onAction(() -> withAccountPassword(() -> doSend(address, amount, sendAll)))
                         .closeButtonText(Res.get("shared.cancel"))
                         .show();
             });
@@ -394,5 +407,17 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
                 });
             }
         });
+    }
+
+    // with an account password set, sending coins asks for it first, as Haveno's withdrawals do
+    private void withAccountPassword(Runnable send) {
+        if (accountService == null || walletPasswordWindow == null || accountService.getPassword() == null) {
+            send.run();
+            return;
+        }
+        UserThread.runAfter(() -> walletPasswordWindow.headLine(Res.get("funds.send.password.headline"))
+                .onSuccess(send::run)
+                .hideForgotPasswordButton()
+                .show(), 300, TimeUnit.MILLISECONDS);
     }
 }

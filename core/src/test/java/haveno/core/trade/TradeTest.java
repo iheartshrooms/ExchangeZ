@@ -128,6 +128,7 @@ import org.mockito.MockedStatic;
 import javax.crypto.SecretKey;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.io.File;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -1757,6 +1758,19 @@ public class TradeTest {
             assertThrows(IllegalArgumentException.class, () -> wallets.setSwapPayoutAddress("BTC", "nope"));
             wallets.setSwapPayoutAddress("BTC", "");
             verify(preferences).setSwapPayoutAddress("BTC", null);
+
+            // wallet backups: BitcoinZ into its node's export folder, Bitcoin into the chosen folder
+            when(btczWallet.backupWallet("btczwallet20261218203000")).thenReturn("/node/backups/btczwallet20261218203000");
+            List<CoreCoinWalletsService.WalletBackup> backups = wallets.backupNodeWallets("/home/me/backups", "20261218-203000");
+            assertEquals(new CoreCoinWalletsService.WalletBackup("BTCZ", "/node/backups/btczwallet20261218203000", null), backups.get(0));
+            assertEquals(new CoreCoinWalletsService.WalletBackup("BTC", new File("/home/me/backups", "btc-wallet-savings-20261218203000.dat").getPath(), null), backups.get(1));
+            verify(btcNode).backupWallet(new File("/home/me/backups", "btc-wallet-savings-20261218203000.dat").getPath());
+            // a BitcoinZ node without exportdir says how to fix it; without a folder, Bitcoin is not backed up
+            when(btczWallet.backupWallet(anyString())).thenThrow(new IllegalStateException("Cannot backup wallet until the -exportdir option has been set"));
+            backups = wallets.backupNodeWallets(null, "1");
+            assertNull(backups.get(0).getPath());
+            assertTrue(backups.get(0).getProblem().contains("exportdir=<a folder>"));
+            assertNull(backups.get(1).getPath());
         }
     }
 
