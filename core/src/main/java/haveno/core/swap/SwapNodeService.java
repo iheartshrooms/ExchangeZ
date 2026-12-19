@@ -58,9 +58,10 @@ import org.bitcoinj.core.Utils;
 /**
  * The node of a swap coin (Bitcoin Core or Litecoin Core): whether it can be reached and is
  * synced on the expected network, and the wallet calls atomic swaps need. The app keeps its coins
- * in its own wallet on the node ("exchangez"), and watches swap and escrow addresses in a second,
- * watch-only wallet ("exchangez-watch"), since a wallet that holds keys cannot watch an address
- * without them. Both are created or loaded when the node is first seen synced.
+ * in its own wallet on the node ("exchangez"), or in an existing wallet of the trader's named by
+ * btcNodeWallet or ltcNodeWallet, and watches swap and escrow addresses in a second, watch-only
+ * wallet ("exchangez-watch"), since a wallet that holds keys cannot watch an address without
+ * them. They are created (the app's own) or loaded when the node is first seen synced.
  *
  * Without an RPC password the service reports NOT_CONFIGURED and never contacts a node, so
  * swaps in that coin are not offered.
@@ -82,6 +83,8 @@ public class SwapNodeService implements ReserveWallet {
     private final String expectedChain;
     private final Duration pollInterval;
     private final BtczRpcClient nodeClient;
+    private final String walletName; // the wallet that holds the trader's coins: the app's own, or one named by btcNodeWallet or ltcNodeWallet
+    private final boolean existingWallet;
     private final BtczRpcClient walletClient;
     private final BtczRpcClient watchClient;
     private final ObjectProperty<BtczNodeStatus> status = new SimpleObjectProperty<>(BtczNodeStatus.CONNECTING);
@@ -91,12 +94,23 @@ public class SwapNodeService implements ReserveWallet {
     private ScheduledExecutorService executor;
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
+        this(coin, rpcConfig, btczNetwork, pollInterval, null);
+    }
+
+    /**
+     * @param existingWalletName a wallet already on the node to use instead of the app's own, or
+     *                           null or empty for the app's own (created the first time)
+     */
+    public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval, @Nullable String existingWalletName) {
         this.coin = Objects.requireNonNull(coin);
+        this.existingWallet = existingWalletName != null && !existingWalletName.isBlank();
+        this.walletName = existingWallet ? existingWalletName.trim() : WALLET;
+        if (WATCH_WALLET.equals(walletName)) throw new IllegalArgumentException("The " + coin.getDisplayName() + " wallet cannot be the app's watch-only wallet, " + WATCH_WALLET);
         this.rpcConfig = rpcConfig.withNodeName(coin.getDisplayName());
         this.expectedChain = coin.getExpectedChain(btczNetwork);
         this.pollInterval = Objects.requireNonNull(pollInterval);
         this.nodeClient = new BtczRpcClient(this.rpcConfig);
-        this.walletClient = new BtczRpcClient(this.rpcConfig.withWallet(WALLET));
+        this.walletClient = new BtczRpcClient(this.rpcConfig.withWallet(walletName));
         this.watchClient = new BtczRpcClient(this.rpcConfig.withWallet(WATCH_WALLET));
     }
 
@@ -198,15 +212,20 @@ public class SwapNodeService implements ReserveWallet {
             } else {
                 next = new BtczNodeStatus(info.isSynced() ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, null);
                 if (info.isSynced() && !walletsReady) {
-                    loadOrCreateWallet(WALLET, false);
+                    if (existingWallet) loadExistingWallet();
+                    else loadOrCreateWallet(WALLET, false);
                     loadOrCreateWallet(WATCH_WALLET, true);
                     walletsReady = true;
                 }
+                String problem = walletsReady ? checkWalletCanSign() : null;
+                if (problem != null) next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, info, problem);
             }
         } catch (BtczRpcException e) {
             if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
             else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
+        } catch (WalletProblem e) {
+            next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
         } catch (RuntimeException e) {
             next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.toString());
         }
@@ -236,6 +255,63 @@ public class SwapNodeService implements ReserveWallet {
 
     public long getBlockCount() {
         return nodeClient.call("getblockcount").getAsLong();
+    }
+
+    /**
+     * The wallet that holds this trader's coins on the node: the app's own (exchangez), or an
+     * existing one named by btcNodeWallet or ltcNodeWallet.
+     */
+    public String getWalletName() {
+        return walletName;
+    }
+
+    public boolean isExistingWallet() {
+        return existingWallet;
+    }
+
+    // a wallet problem the trader must fix on the node, in plain words for the status bar
+    private static class WalletProblem extends RuntimeException {
+        WalletProblem(String message) {
+            super(message);
+        }
+    }
+
+    // loads a wallet the trader already has on the node; the app never creates it
+    private void loadExistingWallet() {
+        for (JsonElement loaded : nodeClient.call("listwallets").getAsJsonArray()) {
+            if (walletName.equals(loaded.getAsString())) return;
+        }
+        try {
+            nodeClient.call("loadwallet", walletName);
+            log.info("Loaded the existing {} wallet '{}'", coin.getDisplayName(), walletName);
+        } catch (BtczRpcException e) {
+            Integer code = e.getRpcErrorCode();
+            if (code != null && code == RPC_WALLET_ALREADY_LOADED) return;
+            if (code != null && code == RPC_WALLET_NOT_FOUND) {
+                throw new WalletProblem("The " + coin.getDisplayName() + " node has no wallet named '" + walletName + "' (the " + coin.name().toLowerCase()
+                        + "NodeWallet setting)");
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Why the app cannot sign with the trader's wallet, or null if it can: the app signs on its
+     * own while it runs (reserving coins, locking, claiming before deadlines), so the wallet must
+     * hold its keys and must not be locked with a passphrase.
+     */
+    @Nullable
+    String checkWalletCanSign() {
+        JsonObject info = walletClient.call("getwalletinfo").getAsJsonObject();
+        if (info.has("private_keys_enabled") && !info.get("private_keys_enabled").getAsBoolean()) {
+            return "The " + coin.getDisplayName() + " wallet '" + walletName + "' is watch-only, so ExchangeZ cannot sign with it. Use a wallet that holds its keys.";
+        }
+        // unlocked_until is only there for a wallet with a passphrase, and is 0 while it is locked
+        if (info.has("unlocked_until") && info.get("unlocked_until").getAsLong() == 0) {
+            return "The " + coin.getDisplayName() + " wallet '" + walletName + "' is locked with a passphrase. ExchangeZ signs on its own while it runs, "
+                    + "so use a wallet without a passphrase.";
+        }
+        return null;
     }
 
     // loads the wallet, creating it the first time; a watch-only wallet holds no keys

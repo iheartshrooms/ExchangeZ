@@ -159,6 +159,8 @@ public final class PreferencesPayload implements PersistableEnvelope {
     private int tacAcceptedVersion;
     private int repeatNotificationSoundSeconds = 3600;
     private boolean autoCompleteTrades;
+    // ExchangeZ: the trader's own address per coin (BTCZ, BTC, LTC) where atomic swap claims, refunds and returned trade bonds go
+    private Map<String, String> swapPayoutAddressMap = new HashMap<>();
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -238,7 +240,8 @@ public final class PreferencesPayload implements PersistableEnvelope {
                 .setUseNativeXmrWallet(useNativeXmrWallet)
                 .setTacAcceptedVersion(tacAcceptedVersion)
                 .setRepeatNotificationSoundSeconds(repeatNotificationSoundSeconds)
-                .setAutoCompleteTrades(autoCompleteTrades);
+                .setAutoCompleteTrades(autoCompleteTrades)
+                .putAllSwapPayoutAddress(swapPayoutAddressMap);
 
         Optional.ofNullable(backupDirectory).ifPresent(builder::setBackupDirectory);
         Optional.ofNullable(preferredTradeCurrency).ifPresent(e -> builder.setPreferredTradeCurrency((protobuf.TradeCurrency) e.toProtoMessage()));
@@ -368,7 +371,8 @@ public final class PreferencesPayload implements PersistableEnvelope {
                 proto.getUseNativeXmrWallet(),
                 proto.getTacAcceptedVersion(),
                 proto.getRepeatNotificationSoundSeconds(),
-                proto.getAutoCompleteTrades()
+                proto.getAutoCompleteTrades(),
+                Maps.newHashMap(proto.getSwapPayoutAddressMap())
         );
     }
 }

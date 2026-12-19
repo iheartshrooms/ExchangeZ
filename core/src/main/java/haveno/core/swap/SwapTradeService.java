@@ -45,6 +45,7 @@ import haveno.core.trade.MakerTrade;
 import haveno.core.trade.Trade;
 import haveno.core.trade.protocol.ProcessModel;
 import haveno.core.trade.protocol.TradePeer;
+import haveno.core.user.Preferences;
 import haveno.core.user.User;
 import java.math.BigInteger;
 import java.time.Duration;
@@ -85,6 +86,8 @@ public class SwapTradeService {
     private final BtczWalletService btczWallet;
     private final Map<String, Long> lockMessageSentTimes = new ConcurrentHashMap<>();
     private final Map<String, String> lastWaits = new ConcurrentHashMap<>();
+    @Nullable
+    private Preferences preferences;
 
     public SwapTradeService(SwapNodes swapNodes, User user) {
         this(swapNodes, user, null);
@@ -95,6 +98,12 @@ public class SwapTradeService {
         this.swapNodes = swapNodes;
         this.user = user;
         this.btczWallet = btczWallet;
+    }
+
+    // set by Guice; without it, swap payouts go to new addresses of the app's wallets
+    @Inject
+    public void setPreferences(Preferences preferences) {
+        this.preferences = preferences;
     }
 
     /**
@@ -146,8 +155,8 @@ public class SwapTradeService {
         String btczAddress = null;
         String swapCoinAddress = null;
         if (isTrader) {
-            btczAddress = existing != null && existing.getBtczAddress() != null ? existing.getBtczAddress() : Objects.requireNonNull(btczWallet, "No BitcoinZ wallet").getNewAddress();
-            swapCoinAddress = existing != null && existing.getSwapCoinAddress() != null ? existing.getSwapCoinAddress() : getNode(trade).getNewAddress();
+            btczAddress = existing != null && existing.getBtczAddress() != null ? existing.getBtczAddress() : choosePayoutAddress(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
+            swapCoinAddress = existing != null && existing.getSwapCoinAddress() != null ? existing.getSwapCoinAddress() : choosePayoutAddress(trade, getCoin(trade).name());
         }
         SwapPeerData data = new SwapPeerData(
                 secrets.getSwapKey() == null ? null : Utils.HEX.encode(secrets.getSwapKey().getPubKey()),
@@ -159,6 +168,39 @@ public class SwapTradeService {
         trade.getSelf().setSwapPeerData(data);
         trade.requestPersistence();
         return data;
+    }
+
+    /**
+     * This trader's address in a coin for the trade's claims, refunds and returned trade bonds:
+     * the trader's own address from the settings if it has one there, else a new address of the
+     * app's wallet. Chosen once when the trade starts, so changing the setting later does not
+     * change a running trade. An address outside the app's wallet is watched (watch-only, no keys),
+     * so the app still sees the payments to it confirm.
+     */
+    private String choosePayoutAddress(Trade trade, String coin) {
+        boolean btcz = AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin);
+        SwapNodeService node = btcz ? null : getNode(trade);
+        String own = preferences == null ? null : preferences.getSwapPayoutAddress(coin);
+        if (own != null) {
+            boolean valid = btcz ? btczWallet != null && btczWallet.isValidAddress(own) : node != null && node.isValidAddress(own);
+            if (valid) {
+                if (btcz && !btczWallet.isMine(own)) btczWallet.watchAddress(own);
+                if (!btcz) node.watchAddress(own);
+                log.info("Swap payouts in {} of {} {} go to the trader's own address {}", coin, trade.getClass().getSimpleName(), trade.getShortId(), own);
+                return own;
+            }
+            log.warn("The {} payout address in the settings is not valid on this network, so {} {} pays a new address of the app's wallet: {}", coin,
+                    trade.getClass().getSimpleName(), trade.getShortId(), own);
+        }
+        return btcz ? Objects.requireNonNull(btczWallet, "No BitcoinZ wallet").getNewAddress() : Objects.requireNonNull(node, "No " + coin + " node").getNewAddress();
+    }
+
+    // where this trader's claims and refunds in a coin go: its address in its swap data, made when the trade started
+    private String getOwnPayoutAddress(Trade trade, String coin) {
+        SwapPeerData data = trade.getSelf().getSwapPeerData();
+        String address = data == null ? null : data.getAddress(coin);
+        if (address != null) return address;
+        return AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin) ? btczWallet.getNewAddress() : getNode(trade).getNewAddress();
     }
 
     /**
@@ -484,7 +526,7 @@ public class SwapTradeService {
         JsonObject txOut = node.getTxOut(lock.getTxid(), lock.getVout());
         if (txOut == null) return false; // spent: claimed by the seller, which is the swap done, or already refunded
         long amount = SwapCoin.toSatoshis(txOut.get("value"));
-        String payTo = node.getNewAddress();
+        String payTo = getOwnPayoutAddress(trade, lock.getCoin());
         String refundHex = SwapSpend.createRefund(getCoin(trade).getChain(), getBuyerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(),
                 amount, node.getScriptPubKey(payTo), node.getSwapSpendFee(), trade.getProcessModel().getSwapSecrets().getSwapKey(), 0);
         saveRefund(trade, node.decodeTransaction(refundHex).get("txid").getAsString(), refundHex, amount, lock.getCoin(), payTo);
@@ -521,7 +563,7 @@ public class SwapTradeService {
         // the claim is saved before it is broadcast, so a restart broadcasts the same claim again
         SwapSecrets secrets = trade.getProcessModel().getSwapSecrets();
         long amount = SwapCoin.toSatoshis(txOut.get("value"));
-        String payTo = btczWallet.getNewAddress();
+        String payTo = getOwnPayoutAddress(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
         String claimHex = SwapSpend.createClaim(SwapChain.BTCZ, getSellerLockScript(trade, sellerLock.getRefundHeight()), sellerLock.getTxid(), sellerLock.getVout(),
                 amount, btczWallet.getScriptPubKey(payTo), BtczFees.DEFAULT_FEE.longValueExact(), secrets.getSwapKey(), secrets.getSecretBytes(), btczWallet.getNextBlockBranchId());
         self.setSwapClaimTxId(btczWallet.decodeRawTransaction(claimHex).get("txid").getAsString());
@@ -625,7 +667,7 @@ public class SwapTradeService {
         JsonObject txOut = btczWallet.getTxOut(lock.getTxid(), lock.getVout());
         if (txOut == null) return false; // spent: claimed by the buyer, which reveals the secret
         long amount = SwapCoin.toSatoshis(txOut.get("value"));
-        String payTo = btczWallet.getNewAddress();
+        String payTo = getOwnPayoutAddress(trade, lock.getCoin());
         String refundHex = SwapSpend.createRefund(SwapChain.BTCZ, getSellerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(), amount,
                 btczWallet.getScriptPubKey(payTo), BtczFees.DEFAULT_FEE.longValueExact(), trade.getProcessModel().getSwapSecrets().getSwapKey(), btczWallet.getNextBlockBranchId());
         saveRefund(trade, btczWallet.decodeRawTransaction(refundHex).get("txid").getAsString(), refundHex, amount, lock.getCoin(), payTo);
@@ -680,7 +722,7 @@ public class SwapTradeService {
 
         // the claim is saved before it is broadcast, so a restart broadcasts the same claim again
         long amount = SwapCoin.toSatoshis(txOut.get("value"));
-        String payTo = node.getNewAddress();
+        String payTo = getOwnPayoutAddress(trade, getCoin(trade).name());
         String claimHex = SwapSpend.createClaim(getCoin(trade).getChain(), getBuyerLockScript(trade, buyerLock.getRefundHeight()), buyerLock.getTxid(), buyerLock.getVout(),
                 amount, node.getScriptPubKey(payTo), node.getSwapSpendFee(), trade.getProcessModel().getSwapSecrets().getSwapKey(), secret, 0);
         self.setSwapClaimTxId(node.decodeTransaction(claimHex).get("txid").getAsString());
@@ -758,7 +800,11 @@ public class SwapTradeService {
     }
 
     // where a trader's deposit comes back: its payout address in the contract, in its deposit coin
-    private static String getPayoutAddress(Trade trade, TradePeer trader) {
+    // where a trader's returned trade bond in a coin goes: its address in that coin from its swap data (its own
+    // address if it set one), else its payout address in the contract, which also took its reserve's change
+    private static String getPayoutAddress(Trade trade, TradePeer trader, String coin) {
+        String address = trader.getSwapPeerData() == null ? null : trader.getSwapPeerData().getAddress(coin);
+        if (address != null) return address;
         return trader == trade.getBuyer() ? trade.getContract().getBuyerPayoutAddressString() : trade.getContract().getSellerPayoutAddressString();
     }
 
@@ -787,7 +833,7 @@ public class SwapTradeService {
         List<TradePeer> depositors = getDepositors(trade, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ);
         List<Long> amounts = getPayoutAmounts(trade, depositors, AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ, BtczFees.DEFAULT_FEE.longValueExact());
         Map<String, BigInteger> outputs = new LinkedHashMap<>();
-        for (int i = 0; i < depositors.size(); i++) outputs.merge(getPayoutAddress(trade, depositors.get(i)), BigInteger.valueOf(amounts.get(i)), BigInteger::add);
+        for (int i = 0; i < depositors.size(); i++) outputs.merge(getPayoutAddress(trade, depositors.get(i), AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ), BigInteger.valueOf(amounts.get(i)), BigInteger::add);
         return outputs;
     }
 
@@ -808,7 +854,7 @@ public class SwapTradeService {
         SwapEscrow escrow = Objects.requireNonNull(getDepositEscrow(trade), "No deposit escrow");
         List<Long> amounts = getPayoutAmounts(trade, depositors, coin, fee);
         List<SwapEscrowPayout.Output> outputs = new ArrayList<>();
-        for (int i = 0; i < depositors.size(); i++) outputs.add(new SwapEscrowPayout.Output(node.getScriptPubKey(getPayoutAddress(trade, depositors.get(i))), amounts.get(i)));
+        for (int i = 0; i < depositors.size(); i++) outputs.add(new SwapEscrowPayout.Output(node.getScriptPubKey(getPayoutAddress(trade, depositors.get(i), coin)), amounts.get(i)));
         return new SwapEscrowPayout(escrow, getSwapCoinEscrowOutputs(trade, node), outputs);
     }
 

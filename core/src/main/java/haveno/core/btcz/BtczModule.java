@@ -91,9 +91,9 @@ public class BtczModule extends AppModule {
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
         return new SwapNodes(List.of(
                 new SwapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
-                        config.btczNetwork, pollInterval),
+                        config.btczNetwork, pollInterval, config.btcNodeWallet),
                 new SwapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
-                        config.btczNetwork, pollInterval)));
+                        config.btczNetwork, pollInterval, config.ltcNodeWallet)));
     }
 
     @Provides

@@ -2087,6 +2087,7 @@ message PreferencesPayload {
     bool use_native_xmr_wallet = 80;
     int32 repeat_notification_sound_seconds = 81;
     bool auto_complete_trades = 82;
+    map<string, string> swap_payout_address = 83; // ExchangeZ: the trader's own address per coin (BTCZ, BTC, LTC) for atomic swap payouts
 }
 
 message AutoConfirmSettings {
