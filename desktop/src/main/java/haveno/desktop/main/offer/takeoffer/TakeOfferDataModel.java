@@ -54,6 +54,8 @@ import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.P2PService;
 import haveno.core.payment.AtomicSwapAccount;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
+import haveno.core.swap.SwapFees;
 import haveno.core.swap.SwapNodes;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -318,8 +320,19 @@ class TakeOfferDataModel extends OfferDataModel {
     }
 
     // the trade bond coin picked for a swap is kept on the payment method, which the trade reserves its funds in
+    /**
+     * The swap bond's coin when it is not paid from the BTCZ wallet (BTC or LTC), else null.
+     */
+    @Nullable
+    public String getSwapBondCoinOutsideWallet() {
+        if (!(paymentAccount instanceof AtomicSwapAccount)) return null;
+        String coin = ((AtomicSwapAccount) paymentAccount).getDepositCoin();
+        return coin == null || AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin) ? null : coin;
+    }
+
     public void onSwapBondCoinChanged(AtomicSwapAccount account) {
         user.requestPersistence();
+        calculateTotalToPay();
     }
 
     public void onPaymentAccountSelected(PaymentAccount paymentAccount) {
@@ -466,7 +479,9 @@ class TakeOfferDataModel extends OfferDataModel {
         final BigInteger takerFee = getTakerFee();
         if (offer != null && amount.get() != null && takerFee != null) {
             BigInteger feeAndSecDeposit = securityDeposit.add(takerFee);
-            if (isBuyOffer())
+            if (paymentAccount instanceof AtomicSwapAccount)
+                totalToPay.set(SwapFees.getBtczToFund(isBuyOffer(), amount.get(), ((AtomicSwapAccount) paymentAccount).getDepositCoin(), feeAndSecDeposit));
+            else if (isBuyOffer())
                 totalToPay.set(feeAndSecDeposit.add(amount.get()));
             else
                 totalToPay.set(feeAndSecDeposit);

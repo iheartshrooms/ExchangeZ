@@ -18,6 +18,8 @@
 package haveno.desktop.main.portfolio.pendingtrades;
 
 import haveno.core.locale.Res;
+import haveno.core.swap.SwapTradeService;
+import haveno.desktop.main.portfolio.pendingtrades.steps.SwapStepView;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeWizardItem;
 import haveno.desktop.main.portfolio.pendingtrades.steps.seller.SellerStep1View;
 import haveno.desktop.main.portfolio.pendingtrades.steps.seller.SellerStep2View;
@@ -49,6 +51,19 @@ public class SellerSubView extends TradeSubView {
 
     @Override
     protected void addWizards() {
+        if (model.dataModel.getTrade() != null && SwapTradeService.isSwap(model.dataModel.getTrade())) {
+            // a swap runs by itself after the bonds confirm, so it has no payment steps; step3 stays out of the grid
+            step1 = new TradeWizardItem(SellerStep1View.class, Res.get("portfolio.swap.step.bonds"), Res.get("portfolio.swap.step.bondsConfirmed"), "1");
+            step2 = new TradeWizardItem(SwapStepView.class, Res.get("portfolio.swap.step.swap"), Res.get("portfolio.swap.step.swapDone"), "2");
+            step3 = new TradeWizardItem(SwapStepView.class, Res.get("portfolio.swap.step.swap"), "3");
+            step4 = new TradeWizardItem(SellerStep4View.class, Res.get("portfolio.pending.step5.completed"), "3");
+            addWizardsToGridPane(step1);
+            addLineSeparatorToGridPane();
+            addWizardsToGridPane(step2);
+            addLineSeparatorToGridPane();
+            addWizardsToGridPane(step4);
+            return;
+        }
         step1 = new TradeWizardItem(SellerStep1View.class, Res.get("portfolio.pending.tradeView.depositConfirmations"), Res.get("portfolio.pending.tradeView.depositsConfirmed"), "1");
         step2 = new TradeWizardItem(SellerStep2View.class, Res.get("portfolio.pending.tradeView.paymentSent"), "2");
         step3 = new TradeWizardItem(SellerStep3View.class, Res.get("portfolio.pending.tradeView.confirmReceipt"), Res.get("portfolio.pending.tradeView.paymentReceived"), "3");

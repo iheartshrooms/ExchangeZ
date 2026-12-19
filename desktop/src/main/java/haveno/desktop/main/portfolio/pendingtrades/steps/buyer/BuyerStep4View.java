@@ -20,7 +20,14 @@ package haveno.desktop.main.portfolio.pendingtrades.steps.buyer;
 import haveno.desktop.main.portfolio.pendingtrades.TradeFormPane;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
+import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczTradeService;
 import haveno.core.locale.Res;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
+import haveno.core.swap.SwapAmounts;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapProgress;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.user.DontShowAgainLookup;
 import haveno.core.xmr.model.XmrAddressEntry;
 import haveno.desktop.components.AutoTooltipButton;
@@ -36,10 +43,16 @@ import haveno.desktop.util.GlyphsDude;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.control.Button;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static haveno.desktop.util.FormBuilder.addCompactTopLabelTextField;
@@ -111,6 +124,8 @@ public class BuyerStep4View extends TradeStepView {
             paymentAmount.setWrapText(false);
             summary.getStyleClass().add("trade-completed-summary");
             gridPane.add(summary, 0, ++gridRow, 2, 1);
+        } else if (SwapTradeService.isSwap(trade) && trade.isPayoutPublished()) {
+            gridPane.add(createSwapSummary(), 0, ++gridRow, 2, 1);
         }
 
         closeButton = new AutoTooltipButton(Res.get("shared.close"));
@@ -133,6 +148,54 @@ public class BuyerStep4View extends TradeStepView {
                     .autoClose()
                     .show();
         }
+    }
+
+    // a swap has no payment to confirm: it shows what was swapped, the bond paid back and the
+    // trade fee in the bond's coin, and the network fees this trader paid for its locks and claims
+    private TradeFormPane createSwapSummary() {
+        TradeFormPane summary = new TradeFormPane();
+        addCompactTopLabelTextField(summary, 0, getXmrTradeAmountLabel(), model.getTradeVolume());
+        addCompactTopLabelTextField(summary, 1, getTraditionalTradeAmountLabel(), model.getFiatVolume());
+        SwapTradeService service = trade.getProcessModel().getSwapTradeService();
+        String bondCoin = service == null ? AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ : service.getOwnDepositCoin(trade);
+        boolean btczBond = AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(bondCoin);
+        BigInteger bond = BtczTradeService.getSwapEscrowAmount(trade.getOffer().getOfferPayload(), trade.getAmount(), trade.getPrice(), trade.isBuyer(), bondCoin);
+        BigInteger tradeFee = trade.isMaker() ? trade.getMakerFee() : trade.getTakerFee();
+        addCompactTopLabelTextField(summary, 2, Res.get("portfolio.pending.step5_buyer.refunded"),
+                btczBond ? model.getSecurityDeposit() : BtczAmounts.format(bond) + " " + bondCoin);
+        addCompactTopLabelTextField(summary, 3, Res.get("portfolio.pending.step5_buyer.tradeFee"),
+                tradeFee.signum() == 0 ? Res.get("shared.none") : btczBond ? model.getTradeFee()
+                        : BtczAmounts.format(SwapAmounts.toCoinPayment(tradeFee, trade.getPrice())) + " " + bondCoin);
+        TextField networkFees = addCompactTopLabelTextField(summary, 4, Res.get("portfolio.swap.summary.networkFees"), "").second;
+        summary.finish(false);
+        summary.getStyleClass().add("trade-completed-summary");
+        if (service != null) {
+            Thread thread = new Thread(() -> {
+                String fees;
+                try {
+                    fees = getSwapNetworkFees(service.getProgress(trade));
+                } catch (RuntimeException e) {
+                    log.warn("Could not get the swap's network fees for trade {}: {}", trade.getShortId(), e.getMessage());
+                    return;
+                }
+                UserThread.execute(() -> networkFees.setText(fees));
+            }, "SwapSummary");
+            thread.setDaemon(true);
+            thread.start();
+        }
+        return summary;
+    }
+
+    // this trader's network fees by coin, such as "0.00001721 BTCZ + 0.00000401 BTC"
+    private static String getSwapNetworkFees(SwapProgress progress) {
+        Map<String, Long> byCoin = new LinkedHashMap<>();
+        for (SwapProgress.Step step : progress.getSteps()) {
+            if (step.isMine() && step.getFeePaid() != null) byCoin.merge(step.getCoin(), step.getFeePaid(), Long::sum);
+        }
+        if (byCoin.isEmpty()) return Res.get("portfolio.swap.summary.networkFees.unknown");
+        List<String> fees = new ArrayList<>();
+        byCoin.forEach((coin, fee) -> fees.add(SwapCoin.toCoinString(fee) + " " + coin));
+        return String.join(" + ", fees);
     }
 
     private void handleTradeCompleted() {

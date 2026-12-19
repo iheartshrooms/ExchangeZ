@@ -30,6 +30,8 @@ import haveno.common.crypto.KeyRing;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple4;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CountryUtil;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
@@ -38,7 +40,9 @@ import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OfferUtil;
 import haveno.core.offer.OpenOffer;
 import haveno.core.payment.PaymentAccount;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
+import haveno.core.swap.SwapAmounts;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
@@ -66,7 +70,9 @@ import static haveno.desktop.util.FormBuilder.addSeparator;
 import static haveno.desktop.util.FormBuilder.addTitledGroupBg;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 import javafx.geometry.Bounds;
@@ -88,6 +94,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
+import javax.annotation.Nullable;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 import org.slf4j.Logger;
@@ -106,6 +113,8 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
     private Price tradePrice;
     private Optional<Runnable> placeOfferHandlerOptional = Optional.empty();
     private Optional<Runnable> takeOfferHandlerOptional = Optional.empty();
+    @Nullable
+    private String takerSwapBondCoin; // the taker's swap bond coin on the take-offer screen
     private BusyAnimation busyAnimation;
     private TradeManager tradeManager;
     private Subscription numTradesSubscription;
@@ -145,6 +154,7 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
 
     public void show(Offer offer) {
         this.offer = offer;
+        this.takerSwapBondCoin = null;
         rowIndex = -1;
         width = 1050;
         createGridPane();
@@ -154,6 +164,11 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
 
     public OfferDetailsWindow onPlaceOffer(Runnable placeOfferHandler) {
         this.placeOfferHandlerOptional = Optional.of(placeOfferHandler);
+        return this;
+    }
+
+    public OfferDetailsWindow takerSwapBondCoin(@Nullable String coin) {
+        this.takerSwapBondCoin = coin;
         return this;
     }
 
@@ -384,7 +399,10 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
         addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("offerDetailsWindow.creationDate"),
                 DisplayUtils.formatDateTime(offer.getDate()));
         addSeparator(gridPane, ++rowIndex);
-        String value = Res.getWithColAndCap("shared.buyer") +
+        boolean isSwap = PaymentMethod.ATOMIC_SWAP_ID.equals(offer.getPaymentMethodId());
+        BigInteger buyerBond = takeOfferHandlerOptional.isPresent() ? offer.getOfferPayload().getBuyerSecurityDepositForTradeAmount(tradeAmount) : offer.getOfferPayload().getMaxBuyerSecurityDeposit();
+        BigInteger sellerBond = takeOfferHandlerOptional.isPresent() ? offer.getOfferPayload().getSellerSecurityDepositForTradeAmount(tradeAmount) : offer.getOfferPayload().getMaxSellerSecurityDeposit();
+        String value = isSwap ? getSwapBonds(buyerBond, sellerBond) : Res.getWithColAndCap("shared.buyer") +
                 " " +
                 HavenoUtils.formatXmr(takeOfferHandlerOptional.isPresent() ? offer.getOfferPayload().getBuyerSecurityDepositForTradeAmount(tradeAmount) : offer.getOfferPayload().getMaxBuyerSecurityDeposit(), true) +
                 " / " +
@@ -398,8 +416,11 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
             BigInteger feeBasisAmount = isTaker ? tradeAmount : offer.getAmount();
             BigInteger tradeFee = isTaker ? offer.getTakerFee(feeBasisAmount) : offer.getMakerFee(feeBasisAmount);
             addSeparator(gridPane, ++rowIndex);
+            String swapFeeCoin = isSwap ? (isTaker ? takerSwapBondCoin : BtczOfferService.getMakerSwapDepositCoin(offer.getOfferPayload())) : null;
             addConfirmationLabelLabel(gridPane, ++rowIndex, Res.get("createOffer.tradeFee.descriptionXMROnly"),
-                    OfferViewModelUtil.getTradeFeeWithFiatEquivalentAndPercentage(offerUtil, tradeFee, feeBasisAmount, formatter));
+                    swapFeeCoin != null && !AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(swapFeeCoin)
+                            ? getSwapCoinTradeFee(tradeFee, feeBasisAmount, swapFeeCoin)
+                            : OfferViewModelUtil.getTradeFeeWithFiatEquivalentAndPercentage(offerUtil, tradeFee, feeBasisAmount, formatter));
         }
 
         if (reservedAmount != null) {
@@ -486,6 +507,35 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
                 hide();
             });
         }
+    }
+
+    // each side's swap bond in its own coin: the maker's from the offer, the taker's from the
+    // take-offer screen, or "BTCZ or its value in <coin>" while no taker has chosen
+    private String getSwapBonds(BigInteger buyerBond, BigInteger sellerBond) {
+        boolean makerIsBuyer = offer.getDirection() == OfferDirection.BUY;
+        String makerCoin = BtczOfferService.getMakerSwapDepositCoin(offer.getOfferPayload());
+        Price makerRate = BtczOfferService.getSwapDepositRate(offer.getOfferPayload());
+        String maker = formatSwapBond(makerIsBuyer ? buyerBond : sellerBond, makerCoin, makerRate == null ? offer.getPrice() : makerRate);
+        BigInteger takerBond = makerIsBuyer ? sellerBond : buyerBond;
+        String taker = takeOfferHandlerOptional.isPresent()
+                ? formatSwapBond(takerBond, takerSwapBondCoin, tradePrice == null ? offer.getPrice() : tradePrice)
+                : Res.get("offerDetailsWindow.swapBond.takerChooses", HavenoUtils.formatXmr(takerBond, true), offer.getCounterCurrencyCode());
+        return Res.getWithColAndCap("shared.buyer") + " " + (makerIsBuyer ? maker : taker)
+                + " / " + Res.getWithColAndCap("shared.seller") + " " + (makerIsBuyer ? taker : maker);
+    }
+
+    private static String formatSwapBond(BigInteger btczBond, @Nullable String coin, @Nullable Price price) {
+        if (coin == null || AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin) || price == null) return HavenoUtils.formatXmr(btczBond, true);
+        return BtczAmounts.format(SwapAmounts.toCoin(btczBond, price)) + " " + coin;
+    }
+
+    // a swap trade fee paid in BTC or LTC, with its share of the trade amount
+    private String getSwapCoinTradeFee(BigInteger btczFee, BigInteger tradeAmount, String coin) {
+        if (btczFee.signum() == 0) return Res.get("offer.swap.fees.tradeFee.none");
+        Price price = tradePrice != null ? tradePrice : offer.getPrice();
+        String percent = tradeAmount.signum() == 0 ? "" : " (" + new BigDecimal(btczFee).movePointRight(2)
+                .divide(new BigDecimal(tradeAmount), 2, RoundingMode.HALF_UP).toPlainString() + "%)";
+        return BtczAmounts.format(SwapAmounts.toCoinPayment(btczFee, price)) + " " + coin + percent;
     }
 
     private void addConfirmAndCancelButtons(boolean isPlaceOffer) {

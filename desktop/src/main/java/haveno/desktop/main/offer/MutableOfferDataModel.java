@@ -53,6 +53,8 @@ import haveno.core.xmr.model.XmrAddressEntry;
 import haveno.core.xmr.wallet.Restrictions;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.core.payment.AtomicSwapAccount;
+import haveno.core.payment.payload.AtomicSwapAccountPayload;
+import haveno.core.swap.SwapFees;
 import haveno.core.swap.SwapNodes;
 import haveno.desktop.Navigation;
 import haveno.desktop.util.GUIUtil;
@@ -447,8 +449,19 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
     }
 
     // the trade bond coin picked for a swap offer is kept on its payment method, which the offer takes it from
+    /**
+     * The swap bond's coin when it is not paid from the BTCZ wallet (BTC or LTC), else null.
+     */
+    @Nullable
+    public String getSwapBondCoinOutsideWallet() {
+        if (!(paymentAccount instanceof AtomicSwapAccount)) return null;
+        String coin = ((AtomicSwapAccount) paymentAccount).getDepositCoin();
+        return coin == null || AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(coin) ? null : coin;
+    }
+
     public void onSwapBondCoinChanged(AtomicSwapAccount account) {
         user.requestPersistence();
+        calculateTotalToPay();
     }
 
     protected PaymentAccount getPaymentAccount() {
@@ -563,7 +576,9 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
         final BigInteger makerFee = getMaxMakerFee();
         if (direction != null && amount.get() != null && makerFee != null) {
             BigInteger feeAndSecDeposit = getSecurityDeposit().add(makerFee);
-            BigInteger total = isBuyOffer() ? feeAndSecDeposit : feeAndSecDeposit.add(amount.get());
+            BigInteger total = paymentAccount instanceof AtomicSwapAccount
+                    ? SwapFees.getBtczToFund(!isBuyOffer(), amount.get(), ((AtomicSwapAccount) paymentAccount).getDepositCoin(), feeAndSecDeposit)
+                    : isBuyOffer() ? feeAndSecDeposit : feeAndSecDeposit.add(amount.get());
             totalToPay.set(total);
             updateBalances();
         }

@@ -491,19 +491,21 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         updateQrCode();
 
         model.onShowPayFundsScreen(() -> {
+            String swapBondCoin = model.getDataModel().getSwapBondCoinOutsideWallet();
             if (!DevEnv.isDevMode() && !isRestoring) {
                 new FundWalletInfoWindow()
                         .headLine(Res.get("createOffer.createOfferFundWalletInfo.headline"))
                         .totalToPay(model.getTotalToPayInfo())
                         .tradeAmount(model.isSellOffer() ? model.getTradeAmount() : null)
-                        .securityDeposit(model.getSecurityDepositInfo())
-                        .tradeFee(model.getTradeFee())
+                        .securityDeposit(swapBondCoin == null ? model.getSecurityDepositInfo() : null)
+                        .tradeFee(swapBondCoin == null ? model.getTradeFee() : null)
                         .showReservedNote()
                         .dontShowAgainId("createOfferFundWalletInfo")
                         .show();
             }
 
-            totalToPayTextField.setFundsStructure(model.getFundsStructure());
+            totalToPayTextField.setFundsStructure(swapBondCoin == null ? model.getFundsStructure()
+                    : Res.get("offer.swap.fundsStructure.bondElsewhere", swapBondCoin));
             totalToPayTextField.setContentForInfoPopOver(createInfoPopover());
         });
 
@@ -1789,8 +1791,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
             addPayInfoEntry(infoGridPane, i++, Res.getWithCol("shared.tradeAmount"), model.getTradeAmount());
         }
 
-        addPayInfoEntry(infoGridPane, i++, Res.getWithCol("shared.yourSecurityDeposit"), model.getSecurityDepositInfo());
-        addPayInfoEntry(infoGridPane, i++, Res.getWithCol("createOffer.fundsBox.offerFee"), model.getTradeFee());
+        if (model.getDataModel().getSwapBondCoinOutsideWallet() == null) {
+            addPayInfoEntry(infoGridPane, i++, Res.getWithCol("shared.yourSecurityDeposit"), model.getSecurityDepositInfo());
+            addPayInfoEntry(infoGridPane, i++, Res.getWithCol("createOffer.fundsBox.offerFee"), model.getTradeFee());
+        }
         Separator separator = new Separator();
         separator.setOrientation(Orientation.HORIZONTAL);
         separator.getStyleClass().add("offer-separator");

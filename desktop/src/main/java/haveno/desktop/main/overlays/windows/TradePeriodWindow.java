@@ -21,6 +21,7 @@ import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.core.locale.Res;
+import haveno.core.swap.SwapTradeService;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import javafx.geometry.Insets;
@@ -149,7 +150,8 @@ public class TradePeriodWindow extends ReviewInfoWindow<TradePeriodWindow> {
         timeLeftSuffix.setVisible(!ended);
         timeLeftSuffix.setManaged(!ended);
         deadline.setText(Res.get(ended ? "popup.tradePeriod.ended" : "popup.tradePeriod.ends", HeroWindowComponents.dateTime(trade.getMaxTradePeriodDate())));
-        String phase = !trade.isDepositsUnlocked() ? "waitDeposits" : trade.isPaymentReceived() ? "waitPayout" : trade.isPaymentSent() ? "waitSeller" : "waitBuyer";
+        String phase = !trade.isDepositsUnlocked() ? "waitDeposits" : SwapTradeService.isSwap(trade) ? "swap"
+                : trade.isPaymentReceived() ? "waitPayout" : trade.isPaymentSent() ? "waitSeller" : "waitBuyer";
         phaseTitle.setText(Res.get("popup.tradePeriod." + phase + ".title"));
         phaseBody.setText(Res.get("popup.tradePeriod." + phase + ".body"));
         disputeTitle.setText(Res.get(ended ? "popup.tradePeriod.dispute.ended.title" : "popup.tradePeriod.dispute.title"));

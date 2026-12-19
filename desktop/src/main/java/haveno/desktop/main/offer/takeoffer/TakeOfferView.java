@@ -31,6 +31,7 @@ import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
+import haveno.core.payment.AtomicSwapAccount;
 import haveno.core.payment.FasterPaymentsAccount;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.PaymentMethod;
@@ -427,6 +428,8 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
             return;
         }
 
+        PaymentAccount takerAccount = model.dataModel.getPaymentAccount();
+        offerDetailsWindow.takerSwapBondCoin(takerAccount instanceof AtomicSwapAccount ? ((AtomicSwapAccount) takerAccount).getDepositCoin() : null);
         offerDetailsWindow.onTakeOffer(() ->
                 model.onTakeOffer(() -> {
                     offerDetailsWindow.hide();
@@ -520,8 +523,8 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
                     .headLine(Res.get("takeOffer.takeOfferFundWalletInfo.headline"))
                     .totalToPay(model.getTotalToPayInfo())
                     .tradeAmount(model.isSeller() ? model.getTradeAmount() : null)
-                    .securityDeposit(model.getSecurityDepositInfo())
-                    .tradeFee(model.getTradeFee())
+                    .securityDeposit(model.dataModel.getSwapBondCoinOutsideWallet() == null ? model.getSecurityDepositInfo() : null)
+                    .tradeFee(model.dataModel.getSwapBondCoinOutsideWallet() == null ? model.getTradeFee() : null)
                     .dontShowAgainId("takeOfferFundWalletInfo")
                     .show();
         }
@@ -557,9 +560,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
             extraInfoTextArea.setManaged(true);
         }
 
-        totalToPayTextField.setFundsStructure(Res.get("takeOffer.fundsBox.fundsStructure",
-                model.getSecurityDepositWithCode(), model.getTakerFeePercentage()));
-        totalToPayTextField.setContentForInfoPopOver(createInfoPopover());
+        updateFundsStructure();
 
         addressTextField.setAddress(model.dataModel.getAddressEntry().getAddressString());
 
@@ -930,7 +931,11 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
         gridPane.getChildren().add(tradeFeeFieldsBox);
 
         // ExchangeZ atomic swaps: the bond's coin for this trade and every fee of the swap
-        swapFeesBox = new SwapFeesBox(model.dataModel.getSwapNodes(), account -> model.dataModel.onSwapBondCoinChanged(account));
+        swapFeesBox = new SwapFeesBox(model.dataModel.getSwapNodes(), account -> {
+            model.dataModel.onSwapBondCoinChanged(account);
+            updateFundsStructure();
+            balanceTextField.setTargetAmount(model.dataModel.getTotalToPay().get());
+        });
         GridPane.setRowIndex(swapFeesBox, ++gridRow);
         GridPane.setColumnSpan(swapFeesBox, GridPane.REMAINING);
         GridPane.setMargin(swapFeesBox, new Insets(12, 0, 0, 0));
@@ -1324,6 +1329,14 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     }
 
     // As we don't use binding here we need to recreate it on mouse over to reflect the current state
+    // what the funds needed are made of; a swap's bond coin can change until the offer is taken
+    private void updateFundsStructure() {
+        String swapBondCoin = model.dataModel.getSwapBondCoinOutsideWallet();
+        totalToPayTextField.setFundsStructure(swapBondCoin != null ? Res.get("offer.swap.fundsStructure.bondElsewhere", swapBondCoin)
+                : Res.get("takeOffer.fundsBox.fundsStructure", model.getSecurityDepositWithCode(), model.getTakerFeePercentage()));
+        totalToPayTextField.setContentForInfoPopOver(createInfoPopover());
+    }
+
     private GridPane createInfoPopover() {
         GridPane infoGridPane = new GridPane();
         infoGridPane.setHgap(5);
@@ -1335,8 +1348,10 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
             addPayInfoEntry(infoGridPane, i++, Res.get("takeOffer.fundsBox.tradeAmount"), model.getTradeAmount());
         }
 
-        addPayInfoEntry(infoGridPane, i++, Res.getWithCol("shared.yourSecurityDeposit"), model.getSecurityDepositInfo());
-        addPayInfoEntry(infoGridPane, i++, Res.get("takeOffer.fundsBox.offerFee"), model.getTradeFee());
+        if (model.dataModel.getSwapBondCoinOutsideWallet() == null) {
+            addPayInfoEntry(infoGridPane, i++, Res.getWithCol("shared.yourSecurityDeposit"), model.getSecurityDepositInfo());
+            addPayInfoEntry(infoGridPane, i++, Res.get("takeOffer.fundsBox.offerFee"), model.getTradeFee());
+        }
         Separator separator = new Separator();
         separator.setOrientation(Orientation.HORIZONTAL);
         separator.getStyleClass().add("offer-separator");

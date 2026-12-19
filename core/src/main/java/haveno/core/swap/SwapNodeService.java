@@ -736,6 +736,29 @@ public class SwapNodeService implements ReserveWallet {
     /**
      * A raw transaction decoded by the node.
      */
+    /**
+     * The network fee the app wallet paid for one of its own transactions, in satoshis, or null
+     * if the wallet does not know it.
+     */
+    @Nullable
+    public Long getWalletTxFee(String txid) {
+        try {
+            JsonObject tx = walletClient.call("gettransaction", txid, true).getAsJsonObject();
+            return tx.has("fee") ? BtczAmounts.fromJson(tx.get("fee")).abs().longValueExact() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The total a transaction pays, in satoshis.
+     */
+    public long getOutputTotal(String txHex) {
+        long total = 0;
+        for (JsonElement element : decodeTransaction(txHex).getAsJsonArray("vout")) total += SwapCoin.toSatoshis(element.getAsJsonObject().get("value"));
+        return total;
+    }
+
     public JsonObject decodeTransaction(String txHex) {
         return nodeClient.call("decoderawtransaction", txHex).getAsJsonObject();
     }

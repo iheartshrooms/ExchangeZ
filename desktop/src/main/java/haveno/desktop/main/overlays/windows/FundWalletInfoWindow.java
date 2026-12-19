@@ -54,12 +54,13 @@ public class FundWalletInfoWindow extends TxHeroWindow<FundWalletInfoWindow> {
         return this;
     }
 
-    public FundWalletInfoWindow securityDeposit(String securityDeposit) {
+    // null when the bond is not paid from this wallet (a swap bond in BTC or LTC)
+    public FundWalletInfoWindow securityDeposit(@Nullable String securityDeposit) {
         this.securityDeposit = securityDeposit;
         return this;
     }
 
-    public FundWalletInfoWindow tradeFee(String tradeFee) {
+    public FundWalletInfoWindow tradeFee(@Nullable String tradeFee) {
         this.tradeFee = tradeFee;
         return this;
     }
@@ -90,8 +91,8 @@ public class FundWalletInfoWindow extends TxHeroWindow<FundWalletInfoWindow> {
     protected void addContent() {
         List<Node> groups = new ArrayList<>();
         if (tradeAmount != null) groups.add(valueRow(Res.get("shared.tradeAmount"), tradeAmount));
-        groups.add(valueRow(Res.get("shared.yourSecurityDeposit"), securityDeposit));
-        groups.add(valueRow(Res.get("createOffer.fundsBox.offerFee"), tradeFee));
+        if (securityDeposit != null) groups.add(valueRow(Res.get("shared.yourSecurityDeposit"), securityDeposit));
+        if (tradeFee != null) groups.add(valueRow(Res.get("createOffer.fundsBox.offerFee"), tradeFee));
 
         String[] total = splitApprox(totalToPay);
         List<Node> blocks = new ArrayList<>();

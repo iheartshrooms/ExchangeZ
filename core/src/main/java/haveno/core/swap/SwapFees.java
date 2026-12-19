@@ -51,6 +51,19 @@ public class SwapFees {
     BigInteger btczNetworkFee; // the seller's lock, or the buyer's claim (taken from the coins claimed)
 
     /**
+     * The BTCZ a swap trader's ExchangeZ wallet must hold: the BTCZ they sell, if they sell it,
+     * and their bond and trade fee when the bond is in BTCZ. A bond in BTC or LTC comes from
+     * that coin's node instead.
+     *
+     * @param bondAndFee the trader's bond plus trade fee, in BTCZ
+     */
+    public static BigInteger getBtczToFund(boolean btczSeller, BigInteger tradeAmount, String bondCoin, BigInteger bondAndFee) {
+        BigInteger total = btczSeller ? tradeAmount : BigInteger.ZERO;
+        if (bondCoin == null || AtomicSwapAccountPayload.DEPOSIT_COIN_BTCZ.equals(bondCoin)) total = total.add(bondAndFee);
+        return total;
+    }
+
+    /**
      * Whether the bond is in the swap coin and its network fees could eat more than
      * SMALL_BOND_FEE_PERCENT of it, so BTCZ is the better coin for it.
      */
