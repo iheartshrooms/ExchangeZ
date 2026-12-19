@@ -18,6 +18,7 @@
 package haveno.core.trade.protocol.tasks;
 
 import haveno.common.taskrunner.TaskRunner;
+import haveno.core.app.AppInfo;
 import haveno.core.filter.FilterManager;
 import haveno.core.trade.Trade;
 import haveno.network.p2p.NodeAddress;
@@ -57,8 +58,8 @@ public class ApplyFilter extends TradeTask {
                 failed("Other trader is banned by their trading account data.\n" +
                         "paymentMethodId=" + trade.getTradePeer().getPaymentAccountPayload().getPaymentMethodId());
             } else if (filterManager.requireUpdateToNewVersionForTrading()) {
-                failed("Your version of Haveno is not compatible for trading anymore. " +
-                        "Please update to the latest Haveno version.");
+                failed("Your version of " + AppInfo.NAME + " is not compatible for trading anymore. " +
+                        "Please update to the latest " + AppInfo.NAME + " version.");
             } else {
                 complete();
             }

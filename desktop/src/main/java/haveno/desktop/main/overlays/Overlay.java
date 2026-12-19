@@ -18,6 +18,7 @@
 package haveno.desktop.main.overlays;
 
 import com.google.common.reflect.TypeToken;
+import haveno.core.app.AppInfo;
 import haveno.desktop.util.GlyphsDude;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
@@ -474,7 +475,7 @@ public abstract class Overlay<T extends Overlay<T>> {
 
     public T useReportBugButton() {
         this.closeButtonText = Res.get("shared.reportBug");
-        this.closeHandlerOptional = Optional.of(() -> GUIUtil.openWebPage("https://github.com/haveno-dex/haveno/issues"));
+        this.closeHandlerOptional = Optional.of(() -> GUIUtil.openWebPage(AppInfo.ISSUES));
         return cast();
     }
 
@@ -625,7 +626,7 @@ public abstract class Overlay<T extends Overlay<T>> {
                     Window ownerWindow = rootScene.getWindow();
                     // window name for screen readers, falling back to the app title
                     String ownerTitle = ownerWindow instanceof Stage ? ((Stage) ownerWindow).getTitle() : null;
-                    stage.setTitle(headLine != null ? headLine : ownerTitle != null ? ownerTitle : "Haveno");
+                    stage.setTitle(headLine != null ? headLine : ownerTitle != null ? ownerTitle : AppInfo.NAME);
                     Scene scene = new Scene(getRootContainer());
                     stage.setScene(scene);
                     // resolve scenes here because the parents' stage creation may also have been queued
@@ -1315,7 +1316,7 @@ public abstract class Overlay<T extends Overlay<T>> {
         gitHubButton.setOnAction(event -> {
             if (message != null)
                 Utilities.copyToClipboard(message);
-            GUIUtil.openWebPage("https://github.com/haveno-dex/haveno/issues");
+            GUIUtil.openWebPage(AppInfo.ISSUES);
             hide();
         });
     }

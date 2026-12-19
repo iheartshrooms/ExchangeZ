@@ -27,6 +27,7 @@ import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Utilities;
 import haveno.core.api.model.XmrBalanceInfo;
+import haveno.core.app.AppInfo;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczNodeStatus;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -588,7 +589,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     private void updateMarketPriceLabel(Label label) {
         if (model.getIsPriceAvailable().get()) {
             if (model.getIsExternallyProvidedPrice().get()) {
-                label.setText(Res.get("mainView.marketPriceWithProvider.label", "Haveno Price Index"));
+                label.setText(Res.get("mainView.marketPriceWithProvider.label", AppInfo.PRICE_INDEX));
                 label.setTooltip(new Tooltip(getPriceProviderTooltipString()));
             } else {
                 label.setText(Res.get("mainView.marketPrice.havenoInternalPrice"));
@@ -608,7 +609,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         MarketPrice selectedMarketPrice = model.getPriceFeedService().getMarketPrice(selectedCurrencyCode);
 
         return Res.get("mainView.marketPrice.tooltip",
-                "Haveno Price Index for " + selectedCurrencyCode,
+                AppInfo.PRICE_INDEX + " for " + selectedCurrencyCode,
                 "",
                 selectedMarketPrice != null ? DisplayUtils.formatTime(new Date(selectedMarketPrice.getTimestampMs())) : Res.get("shared.na"),
                 model.getPriceFeedService().getProviderNodeAddress());

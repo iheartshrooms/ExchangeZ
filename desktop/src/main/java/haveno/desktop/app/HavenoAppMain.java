@@ -24,6 +24,7 @@ import haveno.common.app.DevEnv;
 import haveno.common.app.Version;
 import haveno.common.crypto.IncorrectPasswordException;
 import haveno.common.util.Utilities;
+import haveno.core.app.AppInfo;
 import haveno.core.app.AvoidStandbyModeService;
 import haveno.core.app.HavenoExecutable;
 import haveno.core.locale.Res;
@@ -51,7 +52,7 @@ public class HavenoAppMain extends HavenoExecutable {
     private StartupWizard.Result startupWizardResult;
 
     public HavenoAppMain() {
-        super("Haveno Desktop", "haveno-desktop", HavenoExecutable.DEFAULT_APP_NAME, Version.VERSION);
+        super(AppInfo.NAME + " Desktop", "haveno-desktop", HavenoExecutable.DEFAULT_APP_NAME, Version.VERSION);
     }
 
     public static void main(String[] args) {

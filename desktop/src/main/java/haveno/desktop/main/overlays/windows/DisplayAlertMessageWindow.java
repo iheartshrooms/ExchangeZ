@@ -18,6 +18,7 @@
 package haveno.desktop.main.overlays.windows;
 
 import haveno.core.alert.Alert;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.Res;
 import haveno.desktop.components.HyperlinkWithIcon;
 import haveno.desktop.main.overlays.Overlay;
@@ -78,7 +79,7 @@ public class DisplayAlertMessageWindow extends Overlay<DisplayAlertMessageWindow
         message(alert.getMessage());
         addMessage();
         if (alert.isSoftwareUpdateNotification()) {
-            String url = "https://haveno.exchange/downloads";
+            String url = AppInfo.RELEASES;
             HyperlinkWithIcon hyperlinkWithIcon = FormBuilder.addLabelHyperlinkWithIcon(gridPane, ++rowIndex,
                     Res.get("displayAlertMessageWindow.update.download"), url, url).second;
             hyperlinkWithIcon.setMaxWidth(550);

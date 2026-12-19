@@ -304,7 +304,8 @@ public class Config {
      * @see #Config(String, File, String...)
      */
     public Config(String... args) {
-        this(randomAppName(), tempUserDataDir(), args);
+        // ExchangeZ: temporary configs (tests and tools) keep Haveno's Monero default
+        this(randomAppName(), tempUserDataDir(), BaseCurrencyNetwork.XMR_MAINNET, args);
     }
 
     /**
@@ -325,6 +326,12 @@ public class Config {
      * @throws ConfigException if any problems are encountered during option parsing
      */
     public Config(String defaultAppName, File defaultUserDataDir, String... args) {
+        // ExchangeZ: the app runs on BitcoinZ unless a Monero network is chosen
+        this(defaultAppName, defaultUserDataDir, BaseCurrencyNetwork.BTCZ_MAINNET, args);
+    }
+
+    private Config(String defaultAppName, File defaultUserDataDir, BaseCurrencyNetwork defaultBaseCurrencyNetwork,
+                   String... args) {
         this.defaultAppName = defaultAppName;
         this.defaultUserDataDir = defaultUserDataDir;
         this.defaultAppDataDir = new File(defaultUserDataDir, defaultAppName);
@@ -426,7 +433,7 @@ public class Config {
                         .withRequiredArg()
                         .ofType(BaseCurrencyNetwork.class)
                         .withValuesConvertedBy(new EnumValueConverter(BaseCurrencyNetwork.class))
-                        .defaultsTo(BaseCurrencyNetwork.XMR_MAINNET);
+                        .defaultsTo(defaultBaseCurrencyNetwork);
 
         ArgumentAcceptingOptionSpec<Boolean> ignoreLocalXmrNodeOpt = // TODO: update this to ignore local XMR node
                 parser.accepts(IGNORE_LOCAL_XMR_NODE,
