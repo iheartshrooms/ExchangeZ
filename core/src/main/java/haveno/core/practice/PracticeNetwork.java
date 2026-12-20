@@ -26,6 +26,7 @@ import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.locale.Res;
 import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -60,7 +61,10 @@ import lombok.extern.slf4j.Slf4j;
 @Singleton
 public class PracticeNetwork {
 
+    // the practice chain mines about 3.5 million BTCZ in all (its block reward halves every 150 blocks), so coins are handed out sparingly
     public static final BigDecimal STARTING_COINS = new BigDecimal("1000000");
+    public static final BigDecimal MORE_COINS = new BigDecimal("250000");
+    static final int CONSOLIDATE_BLOCKS = 40;
     static final int BLOCK_SECONDS = 15;
     static final int START_HEIGHT = 400; // past BitcoinZ's network upgrades (Canopy at 300 on regtest), with coins old enough to spend
     // the practice float fund's private key, for Config.PRACTICE_FLOAT_FUND_ADDRESS: pretend coins only, so it can be public
@@ -83,6 +87,9 @@ public class PracticeNetwork {
     @Nullable
     private ScheduledExecutorService executor;
     private volatile boolean started;
+    private long blocksMined;
+    @Nullable
+    private String consolidationAddress;
 
     @Inject
     public PracticeNetwork(Config config, BtczWalletService walletService, BtczConnectionService connectionService) {
@@ -158,7 +165,11 @@ public class PracticeNetwork {
             networkRpc.call("importprivkey", FLOAT_FUND_KEY, "float fund", false);
         }
         long height = networkRpc.call("getblockcount").getAsLong();
-        if (height < START_HEIGHT) networkRpc.call("generate", START_HEIGHT - height);
+        if (height < START_HEIGHT) {
+            networkRpc.call("generate", START_HEIGHT - height);
+            consolidate();
+            networkRpc.call("generate", 1);
+        }
         log.info("Practice network's BitcoinZ node is up at height {}", networkRpc.call("getblockcount").getAsLong());
     }
 
@@ -196,12 +207,24 @@ public class PracticeNetwork {
         return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
     }
 
-    private void mineBlock() {
+    // one block at a time: the node refuses a block mined alongside another
+    private synchronized void mineBlock() {
         try {
-            if (networkRpc != null) networkRpc.call("generate", 1);
+            if (networkRpc == null) return;
+            networkRpc.call("generate", 1);
+            if (++blocksMined % CONSOLIDATE_BLOCKS == 0) consolidate();
         } catch (RuntimeException e) {
             log.info("Practice network could not mine a block: {}", e.getMessage());
         }
+    }
+
+    // the mined coins come in many small pieces; joining them now and then keeps a payment of a
+    // million coins from needing more pieces than a transaction can hold
+    private synchronized void consolidate() {
+        BigDecimal balance = networkRpc.call("getbalance").getAsBigDecimal();
+        if (balance.signum() <= 0) return;
+        if (consolidationAddress == null) consolidationAddress = networkRpc.call("getnewaddress").getAsString();
+        networkRpc.call("sendtoaddress", consolidationAddress, balance, "", "", true);
     }
 
     // once per practice folder: the trader's starting coins, as soon as the app's own node is synced
@@ -217,14 +240,17 @@ public class PracticeNetwork {
     }
 
     /**
-     * Sends practice coins to a new address of the trader's wallet, mining more blocks first if
-     * the practice network has too few. They arrive with the next practice block.
+     * Sends practice coins to a new address of the trader's wallet. They arrive with the next
+     * practice block.
      */
-    public synchronized String giveCoins(BigDecimal amount) {
+    public String giveCoins(BigDecimal amount) {
         if (!started || networkRpc == null) throw new IllegalStateException("The practice network is still starting");
-        String address = walletService.getUnusedReceiveAddress();
-        for (int i = 0; i < 20 && networkRpc.call("getbalance").getAsBigDecimal().compareTo(amount.add(BigDecimal.ONE)) < 0; i++) {
-            networkRpc.call("generate", 100);
+        return sendCoins(walletService.getUnusedReceiveAddress(), amount);
+    }
+
+    private synchronized String sendCoins(String address, BigDecimal amount) {
+        if (networkRpc.call("getbalance").getAsBigDecimal().compareTo(amount.add(BigDecimal.ONE)) < 0) {
+            throw new IllegalStateException(Res.get("practice.noMoreCoins"));
         }
         String txid = networkRpc.call("sendtoaddress", address, amount).getAsString();
         log.info("Practice network sent {} practice BTCZ to {}", amount.toPlainString(), address);

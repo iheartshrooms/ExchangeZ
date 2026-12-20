@@ -836,7 +836,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     private void givePracticeCoins() {
         new Thread(() -> {
             try {
-                practiceNetwork.giveCoins(PracticeNetwork.STARTING_COINS);
+                practiceNetwork.giveCoins(PracticeNetwork.MORE_COINS);
                 UserThread.execute(() -> new Popup().feedback(Res.get("practice.moreCoins.sent")).show());
             } catch (RuntimeException e) {
                 log.warn("Could not send practice coins: {}", e.getMessage());

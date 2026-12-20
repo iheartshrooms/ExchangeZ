@@ -14,7 +14,7 @@ The first time, it gets BitcoinZ ready the same way the real app does (see [Gett
 
 ## What you get
 
-- **1,000,000 practice BTCZ** in your wallet, a few seconds after it starts. **Get more practice coins** in the banner adds another 1,000,000.
+- **1,000,000 practice BTCZ** in your wallet, a few seconds after it starts. **Get more practice coins** in the banner adds 250,000 more, until the practice network has given out all of its coins (about 3.5 million in all). Then **Start practice over** gives you a fresh start.
 - **A new block every 15 seconds**, so confirmations take minutes instead of hours.
 - **Fixed practice prices**, shown as "Fixed practice price" under the price at the top.
 
