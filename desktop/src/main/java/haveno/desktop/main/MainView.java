@@ -30,9 +30,11 @@ import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.app.AppInfo;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczNodeStatus;
+import java.io.IOException;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import java.util.List;
 import java.util.ArrayList;
+import haveno.core.practice.PracticeNetwork;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.app.WalletAppSetup.XmrSplashStatus;
 import haveno.core.locale.GlobalSettings;
@@ -186,14 +188,18 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         transitions.removeEffect(MainView.rootContainer);
     }
 
+    private final PracticeNetwork practiceNetwork;
+
     @Inject
     public MainView(MainViewModel model,
                     CachingViewLoader viewLoader,
                     Navigation navigation,
                     Transitions transitions,
                     TorNetworkSettingsWindow torNetworkSettingsWindow,
-                    Preferences preferences) {
+                    Preferences preferences,
+                    PracticeNetwork practiceNetwork) {
         super(model);
+        this.practiceNetwork = practiceNetwork;
         this.viewLoader = viewLoader;
         this.navigation = navigation;
         MainView.transitions = transitions;
@@ -332,6 +338,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
             setId("base-content-container");
         }};
         baseApplicationContainer.setBottom(createFooter());
+        if (practiceNetwork.isPractice()) baseApplicationContainer.setTop(createPracticeBanner());
 
         setupBadge(settingsButtonWithBadge, new SimpleStringProperty(Res.get("shared.new")), new SimpleBooleanProperty(false));
         settingsButtonWithBadge.getStyleClass().add("new");
@@ -591,7 +598,8 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     private void updateMarketPriceLabel(Label label) {
         if (model.getIsPriceAvailable().get()) {
             if (model.getIsExternallyProvidedPrice().get()) {
-                label.setText(Res.get("mainView.marketPriceWithProvider.label", AppInfo.PRICE_INDEX));
+                // practice mode's fixed prices come from the app itself, not the price index
+                label.setText(practiceNetwork.isPractice() ? Res.get("practice.priceLabel") : Res.get("mainView.marketPriceWithProvider.label", AppInfo.PRICE_INDEX));
                 label.setTooltip(new Tooltip(getPriceProviderTooltipString()));
             } else {
                 label.setText(Res.get("mainView.marketPrice.havenoInternalPrice"));
@@ -611,7 +619,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         MarketPrice selectedMarketPrice = model.getPriceFeedService().getMarketPrice(selectedCurrencyCode);
 
         return Res.get("mainView.marketPrice.tooltip",
-                AppInfo.PRICE_INDEX + " for " + selectedCurrencyCode,
+                (practiceNetwork.isPractice() ? Res.get("practice.priceLabel") : AppInfo.PRICE_INDEX) + " for " + selectedCurrencyCode,
                 "",
                 selectedMarketPrice != null ? DisplayUtils.formatTime(new Date(selectedMarketPrice.getTimestampMs())) : Res.get("shared.na"),
                 model.getPriceFeedService().getProviderNodeAddress());
@@ -799,6 +807,51 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         };
         showStatus.accept(statusProperty.get());
         statusProperty.addListener((ov, oldValue, newValue) -> showStatus.accept(newValue));
+    }
+
+    // ExchangeZ: on every screen of practice mode, so pretend coins are never taken for real ones
+    private HBox createPracticeBanner() {
+        Label title = new Label(Res.get("practice.banner"));
+        title.getStyleClass().add("practice-banner-title");
+        Label problem = new Label();
+        problem.getStyleClass().add("practice-banner-problem");
+        problem.textProperty().bind(practiceNetwork.problemProperty());
+        problem.managedProperty().bind(problem.textProperty().isNotEmpty());
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        Hyperlink moreCoins = new Hyperlink(Res.get("practice.moreCoins"));
+        moreCoins.setOnAction(e -> givePracticeCoins());
+        Hyperlink startOver = new Hyperlink(Res.get("practice.startOver"));
+        startOver.setOnAction(e -> new Popup().warning(Res.get("practice.startOver.confirm"))
+                .actionButtonText(Res.get("practice.startOver"))
+                .onAction(this::startPracticeOver)
+                .closeButtonText(Res.get("shared.cancel"))
+                .show());
+        HBox banner = new HBox(16, title, problem, spacer, moreCoins, startOver);
+        banner.setAlignment(Pos.CENTER_LEFT);
+        banner.getStyleClass().add("practice-banner");
+        return banner;
+    }
+
+    private void givePracticeCoins() {
+        new Thread(() -> {
+            try {
+                practiceNetwork.giveCoins(PracticeNetwork.STARTING_COINS);
+                UserThread.execute(() -> new Popup().feedback(Res.get("practice.moreCoins.sent")).show());
+            } catch (RuntimeException e) {
+                log.warn("Could not send practice coins: {}", e.getMessage());
+                UserThread.execute(() -> new Popup().warning(Res.get("practice.moreCoins.failed", String.valueOf(e.getMessage()))).show());
+            }
+        }, "PracticeCoins").start();
+    }
+
+    private void startPracticeOver() {
+        try {
+            practiceNetwork.requestStartOver();
+            HavenoApp.getShutDownHandler().run();
+        } catch (IOException e) {
+            new Popup().warning(Res.get("practice.startOver.failed", String.valueOf(e.getMessage()))).show();
+        }
     }
 
     private AnchorPane createFooter() {

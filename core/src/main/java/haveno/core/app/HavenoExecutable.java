@@ -55,6 +55,7 @@ import haveno.core.api.AccountServiceListener;
 import haveno.core.api.CoreAccountService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.practice.PracticeNetwork;
 import haveno.core.swap.SwapNodes;
 import haveno.core.btcz.BtczReservedFundsService;
 import haveno.core.offer.OfferBookService;
@@ -129,6 +130,8 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
     public int execute(String[] args) {
         try {
             config = new Config(appName, Utilities.getUserDataDir(), args);
+            // ExchangeZ: a practice folder is emptied before anything reads it, when starting over was asked for
+            if (PracticeNetwork.startOverIfRequested(config)) config = new Config(appName, Utilities.getUserDataDir(), args);
             if (config.helpRequested) {
                 config.printHelp(System.out, new HavenoHelpFormatter(fullName, scriptName, version));
                 System.exit(EXIT_SUCCESS);
@@ -500,6 +503,7 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
         runShutDownTask("BtczReservedFundsService", () -> injector.getInstance(BtczReservedFundsService.class).shutDown());
         runShutDownTask("BtczConnectionService", () -> injector.getInstance(BtczConnectionService.class).shutDown());
         runShutDownTask("SwapNodes", () -> injector.getInstance(SwapNodes.class).shutDown());
+        runShutDownTask("PracticeNetwork", () -> injector.getInstance(PracticeNetwork.class).shutDown());
         // wallets setup waits for termination before returning, so continue even if its cleanup fails
         runShutDownTask("WalletsSetup", () -> injector.getInstance(WalletsSetup.class).shutDown());
 

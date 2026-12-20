@@ -5066,3 +5066,23 @@ textfield */
 .review-popup.hero-accent-red .review-track-fill { -fx-background-color: linear-gradient(to right, rgba(215, 48, 48, 0.55), -hero-accent); }
 
 .review-popup .review-strong-value { -fx-font-family: "IBM Plex Sans Medium"; }
+
+/* ExchangeZ: practice mode's banner, on every screen */
+.practice-banner {
+    -fx-background-color: #ffc928;
+    -fx-padding: 6 16 6 16;
+}
+
+.practice-banner-title {
+    -fx-text-fill: #1d1d1b;
+    -fx-font-weight: bold;
+}
+
+.practice-banner-problem {
+    -fx-text-fill: #8a1c00;
+}
+
+.practice-banner .hyperlink {
+    -fx-text-fill: #1d1d1b;
+    -fx-underline: true;
+}

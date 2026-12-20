@@ -120,6 +120,17 @@ public class Config {
     public static final String BTCZ_NODE_BINARY = "btczNodeBinary";
     public static final String BTCZ_NODE_PRUNE = "btczNodePrune";
     public static final String BTCZ_NODE_ARGS = "btczNodeArgs";
+    public static final String PRACTICE = "practice";
+
+    // ExchangeZ: practice mode, a private BitcoinZ network on this computer with pretend coins
+    public static final String PRACTICE_APP_NAME_SUFFIX = "-Practice";
+    public static final int PRACTICE_NODE_PORT = 47100;
+    public static final int PRACTICE_SEED_NODE_PORT = 47101;
+    public static final int PRACTICE_PRICE_PORT = 47109;
+    public static final int PRACTICE_NETWORK_RPC_PORT = 47110;
+    public static final int PRACTICE_NETWORK_P2P_PORT = 47111;
+    // the practice float fund's address; its key is built into the app (PracticeNetwork), which is fine for pretend coins
+    public static final String PRACTICE_FLOAT_FUND_ADDRESS = "tmCTvqe4iRf3agN6afRtSibmrr8cS5Mr5TM";
     public static final String BTCZ_NETWORK = "btczNetwork";
     public static final String BTCZ_FLOAT_FUND_ADDRESS = "btczFloatFundAddress";
     public static final String BTC_FLOAT_FUND_ADDRESS = "btcFloatFundAddress";
@@ -251,6 +262,7 @@ public class Config {
     public final String btczNodeUsername;
     public final String btczNodePassword;
     public final boolean btczRunNode;
+    public final boolean practice;
     public final String btczNodeBinary;
     public final int btczNodePrune;
     public final String btczNodeArgs;
@@ -730,6 +742,13 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<Boolean> practiceOpt =
+                parser.accepts(PRACTICE, "Start in practice mode: a private BitcoinZ network on this computer with pretend coins, " +
+                        "in its own data folder")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
         ArgumentAcceptingOptionSpec<String> btczNetworkOpt =
                 parser.accepts(BTCZ_NETWORK, "BitcoinZ network of the node: mainnet, testnet or regtest (default: matches the base currency network)")
                         .withRequiredArg()
@@ -972,7 +991,9 @@ public class Config {
             // relatively-pathed config file was specified at the command line, any
             // entries it has for these options will be ignored, as it has not been
             // processed yet.
-            this.appName = options.valueOf(appNameOpt);
+            // practice mode is chosen at the command line (the practice shortcut), and keeps its own data folder
+            this.practice = cliOpts.valueOf(practiceOpt);
+            this.appName = practice && !cliOpts.has(appNameOpt) ? defaultAppName + PRACTICE_APP_NAME_SUFFIX : options.valueOf(appNameOpt);
             this.userDataDir = options.valueOf(userDataDirOpt);
             this.appDataDir = mkAppDataDir(options.has(appDataDirOpt) ?
                     options.valueOf(appDataDirOpt) :
@@ -994,7 +1015,7 @@ public class Config {
             // precedence over those provided in the config file (if any)
             this.helpRequested = options.has(helpOpt);
             this.configFile = configFile;
-            this.nodePort = options.valueOf(nodePortOpt);
+            this.nodePort = practice && !options.has(nodePortOpt) ? PRACTICE_NODE_PORT : options.valueOf(nodePortOpt);
             this.hiddenServiceAddress = options.valueOf(hiddenServiceAddressOpt);
             this.walletRpcBindPort = options.valueOf(walletRpcBindPortOpt);
             this.maxMemory = options.valueOf(maxMemoryOpt);
@@ -1003,7 +1024,7 @@ public class Config {
             this.bannedXmrNodes = options.valuesOf(bannedXmrNodesOpt);
             this.bannedPriceRelayNodes = options.valuesOf(bannedPriceRelayNodesOpt);
             this.bannedSeedNodes = options.valuesOf(bannedSeedNodesOpt);
-            this.baseCurrencyNetwork = (BaseCurrencyNetwork) options.valueOf(baseCurrencyNetworkOpt);
+            this.baseCurrencyNetwork = practice ? BaseCurrencyNetwork.BTCZ_LOCAL : (BaseCurrencyNetwork) options.valueOf(baseCurrencyNetworkOpt);
             this.networkParameters = baseCurrencyNetwork.getParameters();
             this.ignoreLocalXmrNode = options.valueOf(ignoreLocalXmrNodeOpt);
             this.bitcoinRegtestHost = options.valueOf(bitcoinRegtestHostOpt);
@@ -1024,10 +1045,10 @@ public class Config {
             this.useDevPrivilegeKeys = options.valueOf(useDevPrivilegeKeysOpt);
             this.dumpStatistics = options.valueOf(dumpStatisticsOpt);
             this.ignoreDevMsg = options.valueOf(ignoreDevMsgOpt);
-            this.providers = options.valuesOf(providersOpt);
-            this.seedNodes = options.valuesOf(seedNodesOpt);
+            this.providers = practice && !options.has(providersOpt) ? List.of("http://127.0.0.1:" + PRACTICE_PRICE_PORT + "/") : options.valuesOf(providersOpt);
+            this.seedNodes = practice && !options.has(seedNodesOpt) ? List.of("localhost:" + PRACTICE_SEED_NODE_PORT) : options.valuesOf(seedNodesOpt);
             this.banList = options.valuesOf(banListOpt);
-            this.useLocalhostForP2P = !this.baseCurrencyNetwork.isMainnet() && options.valueOf(useLocalhostForP2POpt);
+            this.useLocalhostForP2P = !this.baseCurrencyNetwork.isMainnet() && (practice || options.valueOf(useLocalhostForP2POpt));
             this.maxConnections = options.valueOf(maxConnectionsOpt);
             this.envelopeLimitsGlobalDefault = options.valueOf(envelopeLimitsGlobalDefaultOpt);
             this.envelopeLimitsGlobalUnknownPeers = options.valueOf(envelopeLimitsGlobalUnknownPeersOpt);
@@ -1057,7 +1078,7 @@ public class Config {
             this.btczNodeBinary = options.valueOf(btczNodeBinaryOpt);
             this.btczNodePrune = options.valueOf(btczNodePruneOpt);
             this.btczNodeArgs = options.valueOf(btczNodeArgsOpt);
-            this.btczFloatFundAddress = options.valueOf(btczFloatFundAddressOpt);
+            this.btczFloatFundAddress = practice && options.valueOf(btczFloatFundAddressOpt).isEmpty() ? PRACTICE_FLOAT_FUND_ADDRESS : options.valueOf(btczFloatFundAddressOpt);
             this.btcFloatFundAddress = options.valueOf(btcFloatFundAddressOpt);
             this.ltcFloatFundAddress = options.valueOf(ltcFloatFundAddressOpt);
             this.btcNodeHost = options.valueOf(btcNodeHostOpt);

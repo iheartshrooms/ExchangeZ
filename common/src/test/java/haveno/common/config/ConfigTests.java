@@ -10,6 +10,7 @@ import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 
 import static haveno.common.config.Config.API_BIND_ADDRESS;
@@ -39,6 +40,7 @@ import static haveno.common.config.Config.BTCZ_NODE_PORT;
 import static haveno.common.config.Config.BTCZ_NODE_PRUNE;
 import static haveno.common.config.Config.BTCZ_NODE_USERNAME;
 import static haveno.common.config.Config.BTCZ_RUN_NODE;
+import static haveno.common.config.Config.PRACTICE;
 import static haveno.common.config.Config.CONFIG_FILE;
 import static haveno.common.config.Config.DEFAULT_CONFIG_FILE_NAME;
 import static haveno.common.config.Config.HELP;
@@ -411,6 +413,27 @@ public class ConfigTests {
         // bitcoinzd keeps at least 550 MB when pruning
         Exception exception = assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PRUNE, 100)));
         assertThat(exception.getMessage(), containsString("at least 550"));
+    }
+
+    @Test
+    public void whenPracticeIsSet_thenTheAppUsesItsOwnFolderAndThePracticeNetworkOnThisComputer() {
+        Config config = configWithOpts(opt(PRACTICE, true));
+        assertTrue(config.practice);
+        assertEquals(config.defaultAppName + Config.PRACTICE_APP_NAME_SUFFIX, config.appName);
+        assertEquals(config.appName, config.appDataDir.getName());
+        assertEquals(BaseCurrencyNetwork.BTCZ_LOCAL, config.baseCurrencyNetwork);
+        assertEquals("regtest", config.btczNetwork);
+        assertTrue(config.useLocalhostForP2P);
+        assertEquals(Config.PRACTICE_NODE_PORT, config.nodePort);
+        assertEquals(List.of("localhost:" + Config.PRACTICE_SEED_NODE_PORT), config.seedNodes);
+        assertEquals(List.of("http://127.0.0.1:" + Config.PRACTICE_PRICE_PORT + "/"), config.providers);
+        assertEquals(Config.PRACTICE_FLOAT_FUND_ADDRESS, config.btczFloatFundAddress);
+
+        Config real = new Config();
+        assertFalse(real.practice);
+        assertEquals(real.defaultAppName, real.appName);
+        assertEquals(9999, real.nodePort);
+        assertEquals("", real.btczFloatFundAddress);
     }
 
     @Test

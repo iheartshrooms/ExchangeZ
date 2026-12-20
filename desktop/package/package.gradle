@@ -337,7 +337,9 @@ task packageInstallers {
                             // fixed, so each new ExchangeZ installer replaces the version installed before it
                             " --win-upgrade-uuid 09a7e2e6-2f58-4743-b0ec-6188efe6442e" +
                             // the BitcoinZ node the app runs for the user, unchanged from BitcoinZ's release
-                            " --app-content \"${retrieveBitcoinZBinaries.property('bitcoinzContentDir')}\""
+                            " --app-content \"${retrieveBitcoinZBinaries.property('bitcoinzContentDir')}\"" +
+                            // practice mode's own shortcut, with pretend coins on a private network
+                            " --add-launcher \"ExchangeZ Practice\"=\"${project(':desktop').projectDir}/package/windows/ExchangeZ-Practice.properties\""
             )
 
             executeCmd(jPackageFilePath + commonOpts + windowsOpts + " --verbose > desktop/build/output.txt --type exe")

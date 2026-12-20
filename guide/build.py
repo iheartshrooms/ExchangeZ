@@ -23,6 +23,7 @@ LOGO = REPO / "desktop" / "package" / "branding" / "exchangez-wordmark.png"
 PAGES = [
     "index",
     "getting-started",
+    "practice",
     "buying",
     "selling",
     "swaps",

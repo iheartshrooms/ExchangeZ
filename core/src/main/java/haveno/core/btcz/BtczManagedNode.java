@@ -88,6 +88,8 @@ public class BtczManagedNode {
     private final String network;
     private final int prune;
     private final List<String> extraArgs;
+    private final int rpcPort; // 0 for the network's usual port of the app's node
+    private static final Object PARAMS_LOCK = new Object(); // two nodes starting at once (practice mode) download the files once
     private volatile String preparing; // what the node is waiting for before it can start, null once it has started
     private volatile String error;     // why the node could not be started, null if it could
     @Nullable
@@ -104,24 +106,36 @@ public class BtczManagedNode {
      */
     public static Optional<BtczManagedNode> create(Config config) {
         if (!config.btczRunNode || !config.btczNodePassword.isEmpty()) return Optional.empty();
-        Optional<File> binary = config.btczNodeBinary.isEmpty() ? findInstalledBinary() : Optional.of(new File(config.btczNodeBinary));
-        if (binary.isEmpty() || !binary.get().isFile()) {
+        Optional<File> binary = findBinary(config);
+        if (binary.isEmpty()) {
             if (!config.btczNodeBinary.isEmpty()) log.warn("No bitcoinzd program at {}", config.btczNodeBinary);
             return Optional.empty();
         }
         List<String> extraArgs = new ArrayList<>();
+        // in practice mode the node joins only the practice network on this computer
+        if (config.practice) extraArgs.add("connect=127.0.0.1:" + Config.PRACTICE_NETWORK_P2P_PORT);
         for (String arg : config.btczNodeArgs.split(",")) if (!arg.isBlank()) extraArgs.add(arg.trim());
         return Optional.of(new BtczManagedNode(binary.get(), new File(config.storageDir.getParentFile(), "bitcoinz"), getDefaultParamsDir(),
-                config.btczNetwork, config.btczNodePrune, extraArgs));
+                config.btczNetwork, config.btczNodePrune, extraArgs, 0));
     }
 
-    BtczManagedNode(File binary, File dataDir, File paramsDir, String network, int prune, List<String> extraArgs) {
+    /**
+     * The bitcoinzd program the app runs: the one given with btczNodeBinary, or the one installed
+     * with the app.
+     */
+    public static Optional<File> findBinary(Config config) {
+        Optional<File> binary = config.btczNodeBinary.isEmpty() ? findInstalledBinary() : Optional.of(new File(config.btczNodeBinary));
+        return binary.filter(File::isFile);
+    }
+
+    public BtczManagedNode(File binary, File dataDir, File paramsDir, String network, int prune, List<String> extraArgs, int rpcPort) {
         this.binary = binary;
         this.dataDir = dataDir;
         this.paramsDir = paramsDir;
         this.network = network;
         this.prune = prune;
         this.extraArgs = List.copyOf(extraArgs);
+        this.rpcPort = rpcPort;
     }
 
     /**
@@ -169,6 +183,7 @@ public class BtczManagedNode {
     }
 
     public int getRpcPort() {
+        if (rpcPort != 0) return rpcPort;
         return Config.BTCZ_MAINNET.equals(network) ? MAINNET_RPC_PORT : TESTNET_RPC_PORT;
     }
 
@@ -285,6 +300,12 @@ public class BtczManagedNode {
      * before putting it in place.
      */
     void ensureParamsFiles() throws IOException {
+        synchronized (PARAMS_LOCK) {
+            downloadMissingParamsFiles();
+        }
+    }
+
+    private void downloadMissingParamsFiles() throws IOException {
         Files.createDirectories(paramsDir.toPath());
         long total = 0;
         for (ParamsFile file : PARAMS_FILES) if (!isValid(file)) total += file.getSize();

@@ -2,6 +2,8 @@
 
 This page takes you from installing ExchangeZ to being ready for your first trade.
 
+Want to look around first, with pretend coins? The Windows installer also adds **ExchangeZ Practice**. See [Practice mode](practice.md).
+
 ## What you need
 
 - **A computer** running Windows, macOS or Linux, which stays on while you trade.
