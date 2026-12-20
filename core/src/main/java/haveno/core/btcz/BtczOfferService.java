@@ -19,6 +19,7 @@ package haveno.core.btcz;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import haveno.common.config.BaseCurrencyNetwork;
 import haveno.common.config.Config;
 import haveno.core.btcz.BtczTradeRules.PaymentGroup;
 import haveno.core.btcz.BtczTradeRules.Shares;
@@ -477,13 +478,17 @@ public class BtczOfferService {
 
     /**
      * The float fund's address in a coin: BTCZ, or a swap coin, set with the btcFloatFundAddress
-     * or ltcFloatFundAddress option.
+     * or ltcFloatFundAddress option, or the fund's published address on BitcoinZ mainnet.
      *
      * @throws IllegalStateException if none is set
      */
     public String getFloatFundAddress(String coin) {
         if (BTCZ.equals(coin)) return getFloatFundAddress();
         String address = swapFloatFundAddressOptions.get(coin);
+        if (address == null && Config.baseCurrencyNetwork() == BaseCurrencyNetwork.BTCZ_MAINNET) {
+            if ("BTC".equals(coin)) address = BtczTradeRules.BTC_FLOAT_FUND_ADDRESS_MAINNET;
+            if ("LTC".equals(coin)) address = BtczTradeRules.LTC_FLOAT_FUND_ADDRESS_MAINNET;
+        }
         if (address == null) {
             throw new IllegalStateException("No float fund address is set for " + coin + ", which swap fees and penalties in " + coin
                     + " need: start the app with --" + coin.toLowerCase(Locale.ROOT) + "FloatFundAddress");
