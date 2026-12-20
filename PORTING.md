@@ -208,6 +208,60 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 16. **Swap watchers** (requested for ExchangeZ, after comparing with Komodo's DEX, which has them): a swap still completes, or is refunded, while a trader's app is off. Each trader hands a watcher what it needs, signed in advance: the buyer its claim of the seller's BTCZ lock and the refund of its own lock; the seller its claim of the buyer's lock (to be completed with the secret once the buyer's claim reveals it, since the secret sits in the part of the transaction a signature does not cover) and the refund of its own lock. Every one of them pays only that trader, so a watcher can broadcast them but not redirect them. The watcher broadcasts a claim when a trader's app has not done so well before the deadline, and a refund once its refund height has passed. The arbitrator of the trade is the natural first watcher, since it already follows the trade on both chains; other traders' apps could offer to watch too. Points to settle when it is built: the buyer's claim carries the secret, so a watcher holding it early could pass it to the seller, who could then claim the buyer's lock before the buyer has claimed (the watcher can still claim for the buyer, so the buyer is not left without its BTCZ, but this needs checking end to end), and whether watchers are paid for this.
 17. **Automatic confirmation of crypto payments** (requested for ExchangeZ; Haveno does the same for Monero payments): in a trade paid with BTC or LTC as a payment method (stage 5, not a swap), the seller's app checks the buyer's payment itself, using the transaction ID the buyer gives (5g) and the seller's own node for that coin (6a), and confirms "Payment received" on its own once the transaction pays at least the trade's amount to the seller's address in the trade and has enough confirmations. A setting, off by default, switches it on per coin, with the confirmations to wait for (at least the coin's swap lock confirmations: 2 for BTC, 6 for LTC) and a largest trade amount above which the seller still checks and clicks by hand. A payment that does not match (wrong address, too little, unconfirmed, or no transaction ID) is never confirmed automatically: the seller is told what did not match and decides. Only coins with a node in the app qualify, since an explorer website is not trusted for this; bank and cash payments always stay manual.
 
+18. **Keep up with Haveno** (requested for ExchangeZ; recommended next, before the installer, since the gap only grows): ExchangeZ forked Haveno at `f3b858c` (1 December 2026, Haveno 1.14.0). By 20 December 2026 Haveno had 66 more commits on master, several of them security fixes in code ExchangeZ shares. Examples:
+    - checking multisig deposits and limiting who can authorize payouts;
+    - taking an arbitrator's dispute messages only for the trader's own dispute;
+    - refusing a take above the taker's trade limit;
+    - stricter checks on signed alerts, account signing chains and offer extra info;
+    - command-line fixes;
+    - a security policy.
+
+    The work:
+    - Add Haveno as an `upstream` remote. Sort each commit into: applies to shared code (port it, with a test where it has one), Monero-only (skip, with a line saying why), or a screen or wording change (port if it fits ExchangeZ's words from step 11).
+    - Merge in groups, each its own pull request.
+    - After that, a standing routine: check Haveno every month, and at once when Haveno announces a security fix. Each check is noted here with the last Haveno commit reviewed.
+19. **Updates inside the app** (requested for ExchangeZ; built with the installer, step 12, since both need ExchangeZ's release signing key). Haveno already has half of this:
+    - **What Haveno has:** a download window (`DisplayUpdateDownloadWindow`, `HavenoInstaller`) downloads the installer for the user's system from the GitHub release. It checks the installer's signature against signing keys built into the app before offering to run it. Haveno opens it from a signed "update available" alert that its developers broadcast on the trading network.
+    - **What ExchangeZ adds:** the app checks GitHub for the latest ExchangeZ release (`releases/latest` of `iheartshrooms/ExchangeZ`), through Tor, at startup and once a day. A setting switches this off, for people who want no contact with GitHub. When a newer version is out, a message shows its version and release notes, with **Download** and **Later**.
+    - **Download:** reuses Haveno's download and signature check, with ExchangeZ's release key in place of Haveno's. After a good check, the app offers to close and run the installer. The installer updates the app and, when needed, the bundled nodes (step 12), keeping the wallet and data. Nothing installs without the user clicking, and a download that fails the signature check is deleted, with a warning.
+    - **Urgent notices:** the signed alerts on the trading network stay for urgent security notices, signed with ExchangeZ's alert key (step 23).
+    - **Releases:** each GitHub release carries the installers, their signatures and release notes in plain words. A GitHub Actions workflow can build them, but the signing key stays off GitHub: whoever holds it signs on their own computer, and the steps for that go in a short release checklist.
+20. **Float fund page** (requested for ExchangeZ), on iheartshrooms.com (PHP on the IONOS hosting, like the price service; can be built at any time, since it does not touch the app):
+    - **Public page:** the float fund's BTCZ, BTC and LTC addresses with QR codes; their balances and incoming and outgoing transactions; and the spending log. The page reads the chain data from public block explorers (a BitcoinZ explorer, mempool.space for BTC, a Litecoin explorer), checking a second explorer where one exists. It caches the results for a few minutes, so visitors don't slow it down.
+    - **Spending log:** for each approved spend, the date, coin, amount, transaction ID (linked to the explorer), what it paid for, and a link to the community vote or approval.
+    - **Check:** the page flags any outgoing transaction with no log entry as "not yet explained", so the log can't silently miss a spend.
+    - **Updating it:** a password-protected admin form on the same site adds, edits or hides a log entry. The password hash is kept in the private config file with the price API keys, and no keys are ever needed for the page.
+    - **History:** the log is a small data file outside the public web folder, backed up daily. Each change can also be saved as a dated copy, so the log's history is public too.
+    - **Wording:** the page presents the float fund as the BitcoinZ community's, never as owned by any one person, with spending approved by community vote (DESIGN.md).
+    - **Links:** the app's fee screens, the fee document and the guide link to it.
+21. **Documentation refresh before release** (requested for ExchangeZ):
+    - **README:** rewrite it for users and contributors. Its status table still shows the first plan:
+        - what ExchangeZ is;
+        - its status;
+        - download and install;
+        - the guide;
+        - building from source;
+        - how to report bugs and security problems;
+        - the license: AGPL-3.0, with credit to Haveno and Bisq.
+    - **SECURITY.md:** how to report a vulnerability privately. Haveno just added one, which can be adapted.
+    - **CONTRIBUTING.md:** update it for ExchangeZ.
+    - **DESIGN.md:** check it against the decisions made since it was written.
+    - **`docs/`:** go through Haveno's documents (deployment guide, mainnet setup, installing, Tor, user guide, bounties). Each is rewritten for ExchangeZ, folded into the guide, or removed.
+    - **Translations:** the other languages in the app still have Haveno-era wording. They are refreshed from the English text, or marked as needing help from translators in the community.
+    - **Version number:** the app still calls itself version 1.14.0 (Haveno's). ExchangeZ gets its own (for example 0.9.0 for the first public test, 1.0.0 at launch), shown in the app, the installer and the releases.
+22. **Security and legal review** (before launch; the README already lists it): an independent review of the escrow, swap and reserve code, and a check of what the guide, the fee document and the float fund page promise.
+23. **Launch infrastructure** (before mainnet; not needed for practice mode):
+    - **Seed nodes:** at least two, running all the time, so new apps can find the network. These need small servers (the IONOS web hosting can't run them).
+    - **ExchangeZ's own keys** for the network's privileged messages: alerts and update notices (step 19), filters, arbitrator registration and account signing. The lists for BitcoinZ mainnet are empty today ("keys are chosen by whoever runs the BitcoinZ network"). Who holds each key is decided and written down.
+    - **The first arbitrators:** registered with their keys, each with a BTCZ (and BTC/LTC) payout address.
+    - **Optional:** a Windows code-signing certificate, so Windows SmartScreen doesn't warn about the installer (it costs a yearly fee).
+
+**Order of the remaining steps** (as planned on 20 December 2026):
+- 18 (Haveno updates) first.
+- Then 12 with practice mode and 19 (installer, practice, updates).
+- Then 13–17 (features), then 7 (BTCZ ⇄ XMR), then 21–23 before launch.
+- Step 20 (float fund page) can be done at any point.
+
 ## Fees, amounts and prices
 
 **Rules.** `BtczTradeRules` implements the ExchangeZ fee document: maker fee 0.1%; taker fee 1.5% (bank, cash and transfers) or 0.5% (crypto); both fees together $0.05 to $7, split between maker and taker in proportion to their rates; 85% of fees to the arbitrator and 15% to the community float fund; fixed deposits (15% each for crypto; 30% buyer and 15% seller otherwise; at least $1); penalty 25% of the deposit, 2.5% to the arbitrator and 97.5% to the float fund; trades from $1 up to $2,000 (crypto), $1,000 (cash in person or by mail), $500 (money transfer services) or $250 (bank transfers, payment apps and everything else); no-deposit offers only as private crypto offers of at most $50. Dollar values are converted to BTCZ with a price the caller passes in, rounding minimums up and maximums down. Haveno payment methods are sorted into the four groups by id; any method not named (including cash deposits and cash at ATMs, which go through a bank) counts as bank and apps.
