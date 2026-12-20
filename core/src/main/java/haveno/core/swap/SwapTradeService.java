@@ -581,8 +581,42 @@ public class SwapTradeService {
         try {
             btczWallet.sendRawTransaction(self.getSwapClaimTxHex());
         } catch (RuntimeException e) {
-            if (!isAlreadyKnown(e)) throw e;
+            if (isAlreadyKnown(e)) return;
+
+            // a claim signed before a BitcoinZ network upgrade is refused after it, so it is signed again
+            SwapLock sellerLock = trade.getSeller().getSwapLock();
+            SwapSecrets secrets = trade.getProcessModel().getSwapSecrets();
+            String claimHex = signBtczSpendAgain(self.getSwapClaimTxHex(), (lockAmount, payToScriptPubKey, branchId) -> SwapSpend.createClaim(SwapChain.BTCZ,
+                    getSellerLockScript(trade, sellerLock.getRefundHeight()), sellerLock.getTxid(), sellerLock.getVout(), lockAmount, payToScriptPubKey,
+                    BtczFees.DEFAULT_FEE.longValueExact(), secrets.getSwapKey(), secrets.getSecretBytes(), branchId));
+            if (claimHex == null) throw e;
+            self.setSwapClaimTxId(btczWallet.decodeRawTransaction(claimHex).get("txid").getAsString());
+            self.setSwapClaimTxHex(claimHex);
+            persistNow(trade);
+            log.info("Signed the BTCZ claim of {} {} again after a BitcoinZ network upgrade: {}", trade.getClass().getSimpleName(), trade.getShortId(), self.getSwapClaimTxId());
+            btczWallet.sendRawTransaction(claimHex);
         }
+    }
+
+    // signs a BitcoinZ swap claim or refund
+    private interface BtczSpendSigner {
+        String sign(long lockAmount, byte[] payToScriptPubKey, long branchId);
+    }
+
+    /**
+     * Signs a saved BitcoinZ claim or refund again, with the same lock, amount and address, under
+     * the network upgrade of the next block. A BitcoinZ signature commits to the network upgrade
+     * it was made under, so one made before an upgrade is refused once it is active.
+     *
+     * @return the spend signed again, or null if that changes nothing (its upgrade is still current)
+     */
+    @Nullable
+    private String signBtczSpendAgain(String savedHex, BtczSpendSigner signer) {
+        JsonObject output = btczWallet.decodeRawTransaction(savedHex).getAsJsonArray("vout").get(0).getAsJsonObject();
+        long lockAmount = SwapCoin.toSatoshis(output.get("value")) + BtczFees.DEFAULT_FEE.longValueExact();
+        byte[] payToScriptPubKey = Utils.HEX.decode(output.getAsJsonObject("scriptPubKey").get("hex").getAsString());
+        String hex = signer.sign(lockAmount, payToScriptPubKey, btczWallet.getNextBlockBranchId());
+        return hex.equalsIgnoreCase(savedHex) ? null : hex;
     }
 
     /**
@@ -659,7 +693,7 @@ public class SwapTradeService {
     private boolean maybeRefundBtcz(Trade trade) {
         TradePeer self = trade.getSelf();
         if (self.getSwapRefundTxHex() != null) {
-            rebroadcast(trade, null, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+            rebroadcastBtczRefund(trade);
             return true;
         }
         SwapLock lock = self.getSwapLock();
@@ -671,8 +705,29 @@ public class SwapTradeService {
         String refundHex = SwapSpend.createRefund(SwapChain.BTCZ, getSellerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(), amount,
                 btczWallet.getScriptPubKey(payTo), BtczFees.DEFAULT_FEE.longValueExact(), trade.getProcessModel().getSwapSecrets().getSwapKey(), btczWallet.getNextBlockBranchId());
         saveRefund(trade, btczWallet.decodeRawTransaction(refundHex).get("txid").getAsString(), refundHex, amount, lock.getCoin(), payTo);
-        rebroadcast(trade, null, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+        rebroadcastBtczRefund(trade);
         return true;
+    }
+
+    // broadcasts the seller's BTCZ refund until it confirms
+    private void rebroadcastBtczRefund(Trade trade) {
+        TradePeer self = trade.getSelf();
+        try {
+            rebroadcast(trade, null, self.getSwapRefundTxId(), self.getSwapRefundTxHex());
+        } catch (RuntimeException e) {
+
+            // a refund signed before a BitcoinZ network upgrade is refused after it, so it is signed again
+            SwapLock lock = self.getSwapLock();
+            String refundHex = signBtczSpendAgain(self.getSwapRefundTxHex(), (lockAmount, payToScriptPubKey, branchId) -> SwapSpend.createRefund(SwapChain.BTCZ,
+                    getSellerLockScript(trade, lock.getRefundHeight()), lock.getTxid(), lock.getVout(), lockAmount, payToScriptPubKey,
+                    BtczFees.DEFAULT_FEE.longValueExact(), trade.getProcessModel().getSwapSecrets().getSwapKey(), branchId));
+            if (refundHex == null) throw e;
+            self.setSwapRefundTxId(btczWallet.decodeRawTransaction(refundHex).get("txid").getAsString());
+            self.setSwapRefundTxHex(refundHex);
+            persistNow(trade);
+            log.info("Signed the BTCZ refund of {} {} again after a BitcoinZ network upgrade: {}", trade.getClass().getSimpleName(), trade.getShortId(), self.getSwapRefundTxId());
+            btczWallet.sendRawTransaction(refundHex);
+        }
     }
 
     // saves a refund before it is broadcast, so a restart broadcasts the same refund again

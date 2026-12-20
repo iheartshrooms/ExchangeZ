@@ -55,6 +55,7 @@ import haveno.core.support.SupportType;
 import haveno.core.support.dispute.messages.DisputeClosedMessage;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.DisputeResult.Winner;
+import haveno.core.swap.script.SwapSpend;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
@@ -163,6 +164,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import static haveno.core.trade.Trade.BTCZ_DEPOSIT_CONFIRMATIONS;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -1803,6 +1805,14 @@ public class TradeTest {
         assertArrayEquals(sellerKey.getPubKey(), sellerLock.getRefundPubKey());
         assertArrayEquals(SwapSecret.hash(secret), buyerLock.getSecretHash());
         assertArrayEquals(buyerLock.getSecretHash(), sellerLock.getSecretHash());
+
+        // a BitcoinZ signature commits to the network upgrade: a claim signs the same under the same
+        // upgrade and differently under a new one, so one signed before an upgrade is signed again
+        byte[] payTo = Utils.HEX.decode("76a914" + "11".repeat(20) + "88ac");
+        String lockTxid = "bb".repeat(32);
+        String claim = SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0x76b809bbL);
+        assertEquals(claim, SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0x76b809bbL));
+        assertNotEquals(claim, SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0xe9ff75a6L));
 
         // a trader's lock is kept if it fits its role, and cannot change
         SwapTradeService service = new SwapTradeService(new SwapNodes(List.of()), mock(User.class));
