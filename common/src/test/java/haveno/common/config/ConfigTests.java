@@ -23,6 +23,8 @@ import static haveno.common.config.Config.APP_NAME;
 import static haveno.common.config.Config.BASE_CURRENCY_NETWORK;
 import static haveno.common.config.Config.BANNED_XMR_NODES;
 import static haveno.common.config.Config.BTCZ_NETWORK;
+import static haveno.common.config.Config.BTCZ_NODE_ARGS;
+import static haveno.common.config.Config.BTCZ_NODE_BINARY;
 import static haveno.common.config.Config.BTCZ_NODE_HOST;
 import static haveno.common.config.Config.BTC_NODE_HOST;
 import static haveno.common.config.Config.BTC_NODE_PASSWORD;
@@ -34,7 +36,9 @@ import static haveno.common.config.Config.LTC_NODE_PORT;
 import static haveno.common.config.Config.LTC_NODE_USERNAME;
 import static haveno.common.config.Config.BTCZ_NODE_PASSWORD;
 import static haveno.common.config.Config.BTCZ_NODE_PORT;
+import static haveno.common.config.Config.BTCZ_NODE_PRUNE;
 import static haveno.common.config.Config.BTCZ_NODE_USERNAME;
+import static haveno.common.config.Config.BTCZ_RUN_NODE;
 import static haveno.common.config.Config.CONFIG_FILE;
 import static haveno.common.config.Config.DEFAULT_CONFIG_FILE_NAME;
 import static haveno.common.config.Config.HELP;
@@ -50,6 +54,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -383,6 +388,29 @@ public class ConfigTests {
         assertEquals(12001, config.btczNodePort);
         assertEquals("user", config.btczNodeUsername);
         assertEquals("secret", config.btczNodePassword);
+    }
+
+    @Test
+    public void whenNoManagedNodeOptionsAreSet_thenTheAppRunsTheBundledNodeWithoutPruning() {
+        Config config = new Config();
+        assertTrue(config.btczRunNode);
+        assertEquals("", config.btczNodeBinary);
+        assertEquals(0, config.btczNodePrune);
+        assertEquals("", config.btczNodeArgs);
+    }
+
+    @Test
+    public void whenManagedNodeOptionsAreSet_thenTheyAreUsedAndTooSmallPruningIsRefused() {
+        Config config = configWithOpts(opt(BTCZ_RUN_NODE, false), opt(BTCZ_NODE_BINARY, "/opt/bitcoinzd"),
+                opt(BTCZ_NODE_PRUNE, 2000), opt(BTCZ_NODE_ARGS, "addnode=127.0.0.1:13001"));
+        assertFalse(config.btczRunNode);
+        assertEquals("/opt/bitcoinzd", config.btczNodeBinary);
+        assertEquals(2000, config.btczNodePrune);
+        assertEquals("addnode=127.0.0.1:13001", config.btczNodeArgs);
+
+        // bitcoinzd keeps at least 550 MB when pruning
+        Exception exception = assertThrows(ConfigException.class, () -> configWithOpts(opt(BTCZ_NODE_PRUNE, 100)));
+        assertThat(exception.getMessage(), containsString("at least 550"));
     }
 
     @Test

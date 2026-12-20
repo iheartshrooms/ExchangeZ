@@ -1,0 +1,416 @@
+/*
+ * This file is part of Haveno.
+ *
+ * Haveno is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Haveno is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Haveno. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package haveno.core.btcz;
+
+import haveno.common.config.Config;
+import haveno.core.locale.Res;
+import haveno.core.btcz.rpc.BtczRpcClient;
+import haveno.core.btcz.rpc.BtczRpcConfig;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import javax.annotation.Nullable;
+import lombok.Value;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * ExchangeZ: the BitcoinZ node the app runs for the user, so nobody has to set one up by hand.
+ *
+ * The node is the bitcoinzd program installed with the app (or given with btczNodeBinary). It
+ * keeps its blocks and wallet in a folder of the app's data folder, has its own settings file
+ * there with a random RPC password, and answers RPC on its own port, so it never meets a
+ * BitcoinZ node or wallet the user runs as well. Before its first start it needs BitcoinZ's
+ * zk-SNARK parameter files (about 770 MB, shared with other Zcash-family wallets): they are
+ * downloaded from the address BitcoinZ's own fetch-params script uses, and each is checked
+ * against its published SHA-256 hash before it is used.
+ *
+ * The node starts on a background thread, since the first download takes a while, and is asked
+ * to stop when the app shuts down.
+ */
+@Slf4j
+public class BtczManagedNode {
+
+    public static final String RPC_USER = "exchangez";
+    public static final int MAINNET_RPC_PORT = 21979; // not BitcoinZ's 1979, so it never meets a node the user runs too
+    public static final int TESTNET_RPC_PORT = 31979;
+    public static final String CONF_FILE_NAME = "bitcoinz.conf";
+    static final String PARAMS_URL = "https://download.z.cash/downloads/";
+
+    // the parameter files bitcoinzd loads at startup, with their sizes and SHA-256 hashes from zcutil/fetch-params.sh in btcz/bitcoinz
+    static final List<ParamsFile> PARAMS_FILES = List.of(
+            new ParamsFile("sapling-spend.params", 47958396L, "8e48ffd23abb3a5fd9c5589204f32d9c31285a04b78096ba40a79b75677efc13"),
+            new ParamsFile("sapling-output.params", 3592860L, "2f0ebbcbb9bb0bcffe95a397e7eba89c29eb4dde6191c339db88570e3f3fb0e4"),
+            new ParamsFile("sprout-groth16.params", 725523612L, "b685d700c60328498fbde589c8c7c484c722b788b265b72af448a5bf0ee55b50"));
+
+    @Value
+    static class ParamsFile {
+        String name;
+        long size;
+        String sha256;
+    }
+
+    private final File binary;
+    private final File dataDir;
+    private final File paramsDir;
+    private final String network;
+    private final int prune;
+    private final List<String> extraArgs;
+    private volatile String preparing; // what the node is waiting for before it can start, null once it has started
+    private volatile String error;     // why the node could not be started, null if it could
+    @Nullable
+    private Process process;
+    @Nullable
+    private BtczRpcConfig rpcConfig;
+    private Thread starter;
+    private volatile boolean stopping;
+    private boolean reindex; // a node that was pruned must rebuild its block index to keep all blocks again
+
+    /**
+     * The node the app runs, if the app should run one: only when no node password is set, the
+     * btczRunNode option is on and a bitcoinzd program is found.
+     */
+    public static Optional<BtczManagedNode> create(Config config) {
+        if (!config.btczRunNode || !config.btczNodePassword.isEmpty()) return Optional.empty();
+        Optional<File> binary = config.btczNodeBinary.isEmpty() ? findInstalledBinary() : Optional.of(new File(config.btczNodeBinary));
+        if (binary.isEmpty() || !binary.get().isFile()) {
+            if (!config.btczNodeBinary.isEmpty()) log.warn("No bitcoinzd program at {}", config.btczNodeBinary);
+            return Optional.empty();
+        }
+        List<String> extraArgs = new ArrayList<>();
+        for (String arg : config.btczNodeArgs.split(",")) if (!arg.isBlank()) extraArgs.add(arg.trim());
+        return Optional.of(new BtczManagedNode(binary.get(), new File(config.storageDir.getParentFile(), "bitcoinz"), getDefaultParamsDir(),
+                config.btczNetwork, config.btczNodePrune, extraArgs));
+    }
+
+    BtczManagedNode(File binary, File dataDir, File paramsDir, String network, int prune, List<String> extraArgs) {
+        this.binary = binary;
+        this.dataDir = dataDir;
+        this.paramsDir = paramsDir;
+        this.network = network;
+        this.prune = prune;
+        this.extraArgs = List.copyOf(extraArgs);
+    }
+
+    /**
+     * The bitcoinzd program installed with the app, in the bitcoinz folder beside the app's
+     * launcher (where the Windows installer puts it), if there is one.
+     */
+    public static Optional<File> findInstalledBinary() {
+        String appPath = System.getProperty("jpackage.app-path");
+        if (appPath == null) return Optional.empty();
+        String name = isWindows() ? "bitcoinzd.exe" : "bitcoinzd";
+        File appDir = new File(appPath).getAbsoluteFile().getParentFile();
+        for (File dir : new File[] {appDir, new File(appDir, "app"), appDir.getParentFile()}) {
+            if (dir == null) continue;
+            File binary = new File(new File(dir, "bitcoinz"), name);
+            if (binary.isFile()) return Optional.of(binary);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Where bitcoinzd looks for the parameter files (ZC_GetParamsDir in src/util.cpp of btcz/bitcoinz).
+     */
+    public static File getDefaultParamsDir() {
+        String home = System.getProperty("user.home");
+        if (isWindows()) {
+            String appData = System.getenv("APPDATA");
+            return new File(appData != null ? appData : home, "ZcashParams");
+        }
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
+            return new File(home, "Library/Application Support/ZcashParams");
+        }
+        return new File(home, ".zcash-params");
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+    }
+
+    public File getDataDir() {
+        return dataDir;
+    }
+
+    public File getBackupDir() {
+        return new File(dataDir, "backups");
+    }
+
+    public int getRpcPort() {
+        return Config.BTCZ_MAINNET.equals(network) ? MAINNET_RPC_PORT : TESTNET_RPC_PORT;
+    }
+
+    /**
+     * Writes the node's settings file, keeping the RPC password of an earlier one, and returns
+     * the RPC settings for reaching the node. The settings are written again at every start, so
+     * a change of pruning applies from the next start.
+     */
+    public synchronized BtczRpcConfig prepareConfig() throws IOException {
+        if (rpcConfig != null) return rpcConfig;
+        Files.createDirectories(dataDir.toPath());
+        Files.createDirectories(getBackupDir().toPath());
+        File confFile = new File(dataDir, CONF_FILE_NAME);
+        Map<String, String> earlier = confFile.isFile() ? readSettings(confFile) : Map.of();
+        String password = earlier.get("rpcpassword");
+        String earlierPrune = earlier.get("prune");
+        reindex = prune == 0 && earlierPrune != null && !"0".equals(earlierPrune);
+        if (password == null || password.isEmpty()) {
+            byte[] bytes = new byte[32];
+            new SecureRandom().nextBytes(bytes);
+            password = HexFormat.of().formatHex(bytes);
+        }
+        Files.writeString(confFile.toPath(), buildSettings(password), StandardCharsets.UTF_8);
+        rpcConfig = new BtczRpcConfig(BtczRpcConfig.DEFAULT_HOST, getRpcPort(), RPC_USER, password).withNodeName("ExchangeZ BitcoinZ");
+        return rpcConfig;
+    }
+
+    // the node's settings file: RPC only from this computer, no incoming connections, and the network of the app
+    String buildSettings(String password) {
+        StringBuilder settings = new StringBuilder();
+        settings.append("# written by ExchangeZ at each start; ExchangeZ runs this node for you\n");
+        if (Config.BTCZ_TESTNET.equals(network)) settings.append("testnet=1\n");
+        if (Config.BTCZ_REGTEST.equals(network)) settings.append("regtest=1\n");
+        settings.append("server=1\n");
+        settings.append("listen=0\n");
+        settings.append("rpcuser=").append(RPC_USER).append('\n');
+        settings.append("rpcpassword=").append(password).append('\n');
+        settings.append("rpcport=").append(getRpcPort()).append('\n');
+        settings.append("rpcbind=127.0.0.1\n");
+        settings.append("rpcallowip=127.0.0.1\n");
+        settings.append("showmetrics=0\n");
+        settings.append("exportdir=").append(getBackupDir().getAbsolutePath()).append('\n'); // where the wallet backups of Account → Backup go
+        if (prune > 0) settings.append("prune=").append(prune).append('\n');
+        return settings.toString();
+    }
+
+    static Map<String, String> readSettings(File confFile) throws IOException {
+        Map<String, String> settings = new LinkedHashMap<>();
+        for (String line : Files.readAllLines(confFile.toPath(), StandardCharsets.UTF_8)) {
+            int equals = line.indexOf('=');
+            if (line.startsWith("#") || equals <= 0) continue;
+            settings.put(line.substring(0, equals).trim(), line.substring(equals + 1).trim());
+        }
+        return settings;
+    }
+
+    /**
+     * What the node waits for before it can start, e.g. a download in progress; null once it
+     * has started, or if it was not started.
+     */
+    @Nullable
+    public String getPreparing() {
+        return preparing;
+    }
+
+    /**
+     * Why the node could not be started, or null.
+     */
+    @Nullable
+    public String getError() {
+        return error;
+    }
+
+    /**
+     * Starts the node on a background thread: downloads any missing parameter files, then runs
+     * bitcoinzd, unless a node already answers with this node's settings (e.g. left running when
+     * the app stopped). Calling it again has no effect.
+     */
+    public synchronized void startInBackground() {
+        if (starter != null) return;
+        preparing = Res.get("btczNode.starting");
+        starter = new Thread(() -> {
+            try {
+                BtczRpcConfig config = prepareConfig();
+                if (answers(config)) {
+                    log.info("The BitcoinZ node of ExchangeZ is already running");
+                } else {
+                    ensureParamsFiles();
+                    launch();
+                }
+                error = null;
+            } catch (Exception e) {
+                log.warn("Could not start the BitcoinZ node of ExchangeZ: {}", e.toString());
+                error = e.getMessage() != null ? e.getMessage() : e.toString();
+            } finally {
+                preparing = null;
+            }
+        }, "BtczManagedNode");
+        starter.setDaemon(true);
+        starter.start();
+    }
+
+    private static boolean answers(BtczRpcConfig config) {
+        try {
+            new BtczRpcClient(config).call("getblockcount");
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Downloads each parameter file that is missing or does not match its hash, checking it
+     * before putting it in place.
+     */
+    void ensureParamsFiles() throws IOException {
+        Files.createDirectories(paramsDir.toPath());
+        long total = 0;
+        for (ParamsFile file : PARAMS_FILES) if (!isValid(file)) total += file.getSize();
+        long done = 0;
+        for (ParamsFile file : PARAMS_FILES) {
+            if (isValid(file)) continue;
+            download(file, done, total);
+            done += file.getSize();
+        }
+    }
+
+    private boolean isValid(ParamsFile file) throws IOException {
+        File target = new File(paramsDir, file.getName());
+        return target.isFile() && target.length() == file.getSize() && file.getSha256().equals(sha256(target));
+    }
+
+    private void download(ParamsFile file, long doneBefore, long total) throws IOException {
+        File part = new File(paramsDir, file.getName() + ".part");
+        log.info("Downloading {} for the BitcoinZ node", file.getName());
+        HttpURLConnection connection = (HttpURLConnection) new URL(PARAMS_URL + file.getName()).openConnection();
+        connection.setConnectTimeout((int) Duration.ofSeconds(30).toMillis());
+        connection.setReadTimeout((int) Duration.ofSeconds(60).toMillis());
+        try (InputStream in = connection.getInputStream(); OutputStream out = Files.newOutputStream(part.toPath())) {
+            byte[] buffer = new byte[1 << 16];
+            long received = 0;
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+                received += read;
+                preparing = Res.get("btczNode.downloading", (doneBefore + received) / 1_000_000, total / 1_000_000);
+            }
+        } finally {
+            connection.disconnect();
+        }
+        if (part.length() != file.getSize() || !file.getSha256().equals(sha256(part))) {
+            Files.deleteIfExists(part.toPath());
+            throw new IOException(Res.get("btczNode.badDownload", file.getName()));
+        }
+        Files.move(part.toPath(), new File(paramsDir, file.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    static String sha256(File file) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = Files.newInputStream(file.toPath())) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) digest.update(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // the command that runs the node, with its data folder and settings file
+    List<String> buildCommand() {
+        List<String> command = new ArrayList<>();
+        command.add(binary.getAbsolutePath());
+        command.add("-datadir=" + dataDir.getAbsolutePath());
+        command.add("-conf=" + new File(dataDir, CONF_FILE_NAME).getAbsolutePath());
+        command.add("-printtoconsole=0");
+        if (reindex) command.add("-reindex");
+        for (String arg : extraArgs) command.add(arg.startsWith("-") ? arg : "-" + arg);
+        return command;
+    }
+
+    /**
+     * Whether the node this app started is still running.
+     */
+    public boolean isRunning() {
+        Process running = process;
+        return running != null && running.isAlive();
+    }
+
+    /**
+     * Whether the node this app started has stopped by itself.
+     */
+    public boolean hasExited() {
+        Process running = process;
+        return running != null && !running.isAlive() && !stopping;
+    }
+
+    /**
+     * Why the node stopped by itself, for the trader, with where its log is.
+     */
+    public String getExitMessage() {
+        return Res.get("btczNode.exited", new File(dataDir, "node-output.log").getAbsolutePath());
+    }
+
+    private synchronized void launch() throws IOException {
+        preparing = Res.get("btczNode.starting");
+        ProcessBuilder builder = new ProcessBuilder(buildCommand());
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(dataDir, "node-output.log")));
+        process = builder.start();
+        log.info("Started the BitcoinZ node of ExchangeZ: {}", String.join(" ", buildCommand()));
+    }
+
+    /**
+     * Asks the node to stop and waits up to 30 seconds for it to finish, ending it after that.
+     * A node left running by an earlier start is asked to stop too.
+     */
+    public void stop() {
+        BtczRpcConfig config;
+        synchronized (this) {
+            if (starter == null) return;
+            config = rpcConfig;
+            stopping = true;
+        }
+        try {
+            if (config != null) new BtczRpcClient(config).call("stop");
+        } catch (RuntimeException e) {
+            log.info("The BitcoinZ node of ExchangeZ did not take the stop request: {}", e.getMessage());
+        }
+        Process running = process;
+        if (running == null) return;
+        try {
+            if (!running.waitFor(30, TimeUnit.SECONDS)) {
+                log.warn("The BitcoinZ node of ExchangeZ did not stop within 30 seconds, ending it");
+                running.destroy();
+            } else {
+                log.info("The BitcoinZ node of ExchangeZ stopped");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

@@ -34,6 +34,7 @@ import java.util.Map;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -64,9 +65,12 @@ class NodeSettingsPane extends VBox {
         }
     }
 
+    static final int PRUNE_MB = 2000; // the recent blocks a pruned node keeps
     private final Config config;
     private final List<NodeRow> rows = new ArrayList<>();
     private final Button saveButton = new Button(Res.get("settings.nodes.save"));
+    private final CheckBox runNode = new CheckBox(Res.get("settings.nodes.runNode"));
+    private final CheckBox pruneNode = new CheckBox(Res.get("settings.nodes.prune"));
 
     NodeSettingsPane(Config config, BtczConnectionService btczConnection, SwapNodes swapNodes) {
         this.config = config;
@@ -89,6 +93,7 @@ class NodeSettingsPane extends VBox {
         ChangeListener<BtczNodeStatus> btczListener = (observable, oldValue, status) -> btcz.status.setText(MainViewModel.formatBtczInfo(status));
         btczConnection.statusProperty().addListener(btczListener);
         btcz.status.setText(MainViewModel.formatBtczInfo(btczConnection.statusProperty().get()));
+        addRunNodeChoice(btczConnection);
 
         NodeRow btc = addNode("BTC", SwapCoin.BTC.getDisplayName(), config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword,
                 config.btcNodeWallet, Config.BTC_NODE_HOST, Config.BTC_NODE_PORT, Config.BTC_NODE_USERNAME, Config.BTC_NODE_PASSWORD, Config.BTC_NODE_WALLET);
@@ -106,6 +111,21 @@ class NodeSettingsPane extends VBox {
         saveRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(note, Priority.ALWAYS);
         getChildren().add(saveRow);
+    }
+
+    // ExchangeZ runs the BitcoinZ node that comes with it when no node password is filled in
+    private void addRunNodeChoice(BtczConnectionService btczConnection) {
+        runNode.setSelected(config.btczRunNode);
+        pruneNode.setSelected(config.btczNodePrune > 0);
+        pruneNode.disableProperty().bind(runNode.selectedProperty().not());
+        Label help = new Label(btczConnection.isRunningOwnNode()
+                ? Res.get("settings.nodes.runNode.running", btczConnection.getManagedNodeDataDir().getAbsolutePath())
+                : Res.get("settings.nodes.runNode.help"));
+        help.setWrapText(true);
+        help.getStyleClass().add("network-hint");
+        help.setMinHeight(Region.USE_PREF_SIZE);
+        VBox box = new VBox(6, runNode, pruneNode, help);
+        getChildren().add(box);
     }
 
     private void listenToSwapNode(NodeRow row, SwapNodeService node, SwapCoin coin) {
@@ -178,6 +198,16 @@ class NodeSettingsPane extends VBox {
                 }
             }
         }
+        if (config.btczNodePrune > 0 && !pruneNode.isSelected() && runNode.isSelected()) {
+            // a pruned node has thrown old blocks away, so keeping all of them again means downloading them again
+            new Popup().warning(Res.get("settings.nodes.prune.off")).actionButtonText(Res.get("settings.nodes.save")).onAction(this::write)
+                    .closeButtonText(Res.get("shared.cancel")).show();
+            return;
+        }
+        write();
+    }
+
+    private void write() {
         try {
             ConfigFileEditor editor = new ConfigFileEditor(config.configFile);
             for (NodeRow row : rows) {
@@ -187,6 +217,10 @@ class NodeSettingsPane extends VBox {
                     else editor.setOption(entry.getKey(), value);
                 }
             }
+            if (runNode.isSelected()) editor.clearOption(Config.BTCZ_RUN_NODE);
+            else editor.setOption(Config.BTCZ_RUN_NODE, "false");
+            if (pruneNode.isSelected()) editor.setOption(Config.BTCZ_NODE_PRUNE, String.valueOf(PRUNE_MB));
+            else editor.clearOption(Config.BTCZ_NODE_PRUNE);
             new Popup().feedback(Res.get("settings.nodes.saved", config.configFile.getAbsolutePath())).show();
         } catch (RuntimeException e) {
             log.warn("Could not save the node settings to {}", config.configFile, e);
