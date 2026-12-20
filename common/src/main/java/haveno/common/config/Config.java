@@ -708,11 +708,11 @@ public class Config {
 
         // the float fund's addresses for its share of fees and penalties paid in Bitcoin or Litecoin, by swap traders whose security deposit is in that coin
         ArgumentAcceptingOptionSpec<String> btcFloatFundAddressOpt =
-                parser.accepts(BTC_FLOAT_FUND_ADDRESS, "Bitcoin address of the network's float fund, for its share of fees and penalties paid in Bitcoin in atomic swaps")
+                parser.accepts(BTC_FLOAT_FUND_ADDRESS, "Bitcoin address of the network's float fund, for its share of fees and penalties paid in Bitcoin in atomic swaps (default: the fund's address on mainnet)")
                         .withRequiredArg()
                         .defaultsTo("");
         ArgumentAcceptingOptionSpec<String> ltcFloatFundAddressOpt =
-                parser.accepts(LTC_FLOAT_FUND_ADDRESS, "Litecoin address of the network's float fund, for its share of fees and penalties paid in Litecoin in atomic swaps")
+                parser.accepts(LTC_FLOAT_FUND_ADDRESS, "Litecoin address of the network's float fund, for its share of fees and penalties paid in Litecoin in atomic swaps (default: the fund's address on mainnet)")
                         .withRequiredArg()
                         .defaultsTo("");
 

@@ -17,6 +17,7 @@
 
 package haveno.core.payment;
 
+import haveno.common.config.Config;
 import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczTradeRules;
@@ -210,6 +211,17 @@ public class PaymentAccountsTest {
         assertEquals(BigInteger.valueOf(97_500), penalty.get("bcrt1qfund"));
         assertEquals(Map.of("bcrt1qfund", BigInteger.valueOf(6_750)), offerService.getPenaltyOutputs(BigInteger.valueOf(6_750), "bcrt1qarbitrator", "BTC"));
         assertThrows(IllegalStateException.class, () -> offerService.getFloatFundAddress("LTC"));
+
+        // on BitcoinZ mainnet the fund's published addresses are used when no option sets them
+        try {
+            new Config("--" + Config.BASE_CURRENCY_NETWORK + "=BTCZ_MAINNET");
+            BtczOfferService mainnet = new BtczOfferService(mock(BtczWalletService.class), mock(BtczReservedFundsService.class), "", null, Map.of());
+            assertEquals("t1TKz2viDESNkHNUx8rnnaLUJFQVTZ6s8iv", mainnet.getFloatFundAddress());
+            assertEquals("bc1qheckg0240nz5zrnj85wcnm5szmfqgs980n99fl", mainnet.getFloatFundAddress("BTC"));
+            assertEquals("ltc1qum972nh0t0awfmvpddepryu9v3e4lvyam67nxy", mainnet.getFloatFundAddress("LTC"));
+        } finally {
+            new Config();
+        }
 
         // a minimum trade fee of 546, whose shares are both too small to send, goes whole to the arbitrator, whose share is larger
         assertEquals(Map.of("bcrt1qarbitrator", BigInteger.valueOf(546)), offerService.getTradeFeeOutputs(BigInteger.valueOf(546), "bcrt1qarbitrator", "BTC"));

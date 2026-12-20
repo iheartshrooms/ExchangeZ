@@ -93,7 +93,11 @@ public final class BtczTradeRules {
     public static final BigDecimal NEW_ACCOUNT_LIMIT_PCT = new BigDecimal("0.5");
 
     // community float fund, which receives 15% of trade fees and 97.5% of penalties
-    public static final String FLOAT_FUND_ADDRESS_MAINNET = "t1HtWnuL5vgsapqDMsEbQ5wTbL4E8Cex2xD";
+    public static final String FLOAT_FUND_ADDRESS_MAINNET = "t1TKz2viDESNkHNUx8rnnaLUJFQVTZ6s8iv";
+
+    // the float fund's addresses for its share of swap fees and penalties paid in a swap coin
+    public static final String BTC_FLOAT_FUND_ADDRESS_MAINNET = "bc1qheckg0240nz5zrnj85wcnm5szmfqgs980n99fl";
+    public static final String LTC_FLOAT_FUND_ADDRESS_MAINNET = "ltc1qum972nh0t0awfmvpddepryu9v3e4lvyam67nxy";
 
     private static final BigDecimal ATOMIC_UNITS_PER_BTCZ = BigDecimal.TEN.pow(BtczAmounts.DECIMALS);
 
