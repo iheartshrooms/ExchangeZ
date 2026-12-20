@@ -48,6 +48,7 @@ import haveno.core.trade.HavenoUtils;
 import org.bitcoinj.core.Monetary;
 import org.bitcoinj.utils.MonetaryFormat;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
@@ -57,13 +58,18 @@ import java.util.Locale;
 public class VolumeUtil {
 
     private static final MonetaryFormat VOLUME_FORMAT_UNIT = new MonetaryFormat().shift(0).minDecimals(0).repeatOptionalDecimals(0, 0);
+    private static final MonetaryFormat VOLUME_FORMAT_CENTS = new MonetaryFormat().shift(0).minDecimals(2).repeatOptionalDecimals(0, 0);
     private static final MonetaryFormat VOLUME_FORMAT_PRECISE = new MonetaryFormat().shift(0).minDecimals(4).repeatOptionalDecimals(0, 0);
+
+    public static final BigDecimal CENT = new BigDecimal("0.01");
 
     private static double EXPONENT = Math.pow(10, TraditionalMoney.SMALLEST_UNIT_EXPONENT); // 1000000000000 with precision 8
 
     public static Volume getAdjustedVolume(Volume volumeByAmount, String paymentMethodId) {
         if (PaymentMethod.isRoundedForAtmCash(paymentMethodId))
             return VolumeUtil.getRoundedAtmCashVolume(volumeByAmount);
+        else if (CurrencyUtil.isVolumeRoundedToCents(volumeByAmount.getCurrencyCode()))
+            return VolumeUtil.getAdjustedVolumeStep(volumeByAmount, CENT);
         else if (CurrencyUtil.isVolumeRoundedToNearestUnit(volumeByAmount.getCurrencyCode()))
             return VolumeUtil.getRoundedVolumeUnit(volumeByAmount);
         else if (CurrencyUtil.isTraditionalCurrency(volumeByAmount.getCurrencyCode()))
@@ -96,12 +102,16 @@ public class VolumeUtil {
      * @return The adjusted Fiat volume
      */
     public static Volume getAdjustedVolumeUnit(Volume volumeByAmount, int factor) {
-        // Fiat currencies use precision TraditionalMoney.SMALLEST_UNIT_EXPONENT and we want multiple of factor so we divide
-        // by EXPONENT * factor then round and multiply with factor
-        long roundedVolume = Math.round((double) volumeByAmount.getValue() / (EXPONENT * factor)) * factor;
-        // Smallest allowed volume is factor (e.g. 10 EUR or 1 EUR,...)
-        roundedVolume = Math.max(factor, roundedVolume);
-        return Volume.parse(String.valueOf(roundedVolume), volumeByAmount.getCurrencyCode());
+        return getAdjustedVolumeStep(volumeByAmount, BigDecimal.valueOf(factor));
+    }
+
+    // rounds a volume to a multiple of step (e.g. 10 EUR, 1 EUR or 0.01 USD), never below one step
+    public static Volume getAdjustedVolumeStep(Volume volumeByAmount, BigDecimal step) {
+        // Fiat currencies use precision TraditionalMoney.SMALLEST_UNIT_EXPONENT, so we divide by EXPONENT * step,
+        // round and multiply with step
+        long steps = Math.round((double) volumeByAmount.getValue() / (EXPONENT * step.doubleValue()));
+        steps = Math.max(1, steps);
+        return Volume.parse(step.multiply(BigDecimal.valueOf(steps)).toPlainString(), volumeByAmount.getCurrencyCode());
     }
 
     public static Volume getVolume(BigInteger amount, Price price) {
@@ -186,6 +196,7 @@ public class VolumeUtil {
     }
 
     private static MonetaryFormat getMonetaryFormat(String currencyCode) {
+        if (CurrencyUtil.isVolumeRoundedToCents(currencyCode)) return VOLUME_FORMAT_CENTS;
         return CurrencyUtil.isVolumeRoundedToNearestUnit(currencyCode) ? VOLUME_FORMAT_UNIT : VOLUME_FORMAT_PRECISE;
     }
 

@@ -24,6 +24,7 @@ import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.util.VolumeUtil;
 import haveno.core.xmr.wallet.Restrictions;
 import org.bitcoinj.core.Coin;
 
@@ -32,7 +33,7 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static haveno.core.util.VolumeUtil.getAdjustedVolumeUnit;
+import static haveno.core.util.VolumeUtil.getAdjustedVolumeStep;
 
 public class CoinUtil {
 
@@ -78,6 +79,8 @@ public class CoinUtil {
         if (price != null) {
             if (PaymentMethod.isRoundedForAtmCash(paymentMethodId)) {
                 return getRoundedAtmCashAmount(amount, price, minAmount, maxAmount);
+            } else if (CurrencyUtil.isVolumeRoundedToCents(currencyCode)) {
+                return getAdjustedAmount(amount, price, minAmount, maxAmount, VolumeUtil.CENT);
             } else if (CurrencyUtil.isVolumeRoundedToNearestUnit(currencyCode)) {
                 return getRoundedAmountUnit(amount, price, minAmount, maxAmount);
             }
@@ -117,15 +120,25 @@ public class CoinUtil {
      */
     @VisibleForTesting
     static BigInteger getAdjustedAmount(BigInteger amount, Price price, BigInteger minAmount, BigInteger maxAmount, int factor) {
-        if (minAmount == null) minAmount = Restrictions.getMinTradeAmount();
-        checkOfferAmountRange(amount, minAmount, maxAmount);
         checkArgument(
                 factor > 0,
                 "factor must be positive"
         );
+        return getAdjustedAmount(amount, price, minAmount, maxAmount, BigDecimal.valueOf(factor));
+    }
 
-        // Amount must result in a volume of min factor units of the fiat currency, e.g. 1 EUR or 10 EUR in case of HalCash.
-        Volume smallestUnitForVolume = Volume.parse(String.valueOf(factor), price.getCurrencyCode());
+    // same as above, for a volume step that can be a fraction of a unit, e.g. 0.01 USD
+    @VisibleForTesting
+    static BigInteger getAdjustedAmount(BigInteger amount, Price price, BigInteger minAmount, BigInteger maxAmount, BigDecimal step) {
+        if (minAmount == null) minAmount = Restrictions.getMinTradeAmount();
+        checkOfferAmountRange(amount, minAmount, maxAmount);
+        checkArgument(
+                step.signum() > 0,
+                "step must be positive"
+        );
+
+        // Amount must result in a volume of at least one step of the fiat currency, e.g. 1 EUR or 10 EUR in case of HalCash.
+        Volume smallestUnitForVolume = Volume.parse(step.toPlainString(), price.getCurrencyCode());
         if (smallestUnitForVolume.getValue() <= 0) return BigInteger.ZERO;
         BigInteger smallestUnitForAmount = price.getAmountByVolume(smallestUnitForVolume);
         smallestUnitForAmount = BigInteger.valueOf(Math.max(minAmount.longValueExact(), smallestUnitForAmount.longValueExact()));
@@ -133,8 +146,8 @@ public class CoinUtil {
         // We get the adjusted volume from our amount
         boolean useSmallestUnitForAmount = amount.compareTo(smallestUnitForAmount) < 0;
         Volume volume = useSmallestUnitForAmount
-                ? getAdjustedVolumeUnit(price.getVolumeByAmount(smallestUnitForAmount), factor)
-                : getAdjustedVolumeUnit(price.getVolumeByAmount(amount), factor);
+                ? getAdjustedVolumeStep(price.getVolumeByAmount(smallestUnitForAmount), step)
+                : getAdjustedVolumeStep(price.getVolumeByAmount(amount), step);
         if (volume.getValue() <= 0) return BigInteger.ZERO;
 
         // From that adjusted volume we calculate back the amount. It might be a bit different as

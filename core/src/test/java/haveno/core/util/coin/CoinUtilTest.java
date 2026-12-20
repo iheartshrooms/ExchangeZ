@@ -19,7 +19,9 @@ package haveno.core.util.coin;
 
 import haveno.common.config.Config;
 import haveno.core.monetary.Price;
+import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.util.VolumeUtil;
 import haveno.core.xmr.wallet.Restrictions;
 import org.bitcoinj.core.Coin;
 import org.junit.jupiter.api.Test;
@@ -170,12 +172,30 @@ public class CoinUtilTest {
 
     @Test
     public void testRoundedAmount4DecimalsUsesBitcoinZDecimals() {
+        Restrictions.getMinTradeAmount(); // load its monero constants before switching networks, for the other tests
         new Config("--" + Config.BASE_CURRENCY_NETWORK + "=BTCZ_MAINNET");
         try {
             // 317020.0119 BTCZ keeps its 4 decimals instead of being rounded to a whole coin
             BigInteger amount = new BigInteger("31702001190000");
             assertEquals(amount, CoinUtil.getRoundedAmount4Decimals(amount, null, null));
             assertEquals(new BigInteger("31702001190000"), CoinUtil.getRoundedAmount4Decimals(new BigInteger("31702001189999"), null, null));
+        } finally {
+            new Config();
+        }
+    }
+
+    @Test
+    public void testBitcoinZMoneyAmountsAreRoundedToCents() {
+        Restrictions.getMinTradeAmount(); // load its monero constants before switching networks, for the other tests
+        new Config("--" + Config.BASE_CURRENCY_NETWORK + "=BTCZ_MAINNET");
+        try {
+            Price price = Price.parse("USD", "0.000025235");
+            BigInteger max = new BigInteger("100000000000000"); // 1,000,000 BTCZ
+
+            // 300,000 BTCZ is 7.5705 USD: the amount moves to the BTCZ for 7.57 USD, not for a whole dollar
+            BigInteger amount = CoinUtil.getRoundedAmount(new BigInteger("30000000000000"), price, null, max, "USD", PaymentMethod.ZELLE_ID);
+            assertEquals(new BigInteger("29998018620000"), amount); // 299,980.1862 BTCZ
+            assertEquals("7.57", VolumeUtil.formatVolume(VolumeUtil.getAdjustedVolume(price.getVolumeByAmount(amount), PaymentMethod.ZELLE_ID)));
         } finally {
             new Config();
         }

@@ -22,7 +22,7 @@ Click **Buy BTCZ** on the offer you want.
 
 ## 2. Take the offer
 
-Enter the amount you want to buy, then click **Next step**. For money (fiat) trades, ExchangeZ rounds the money amount to whole units (for example whole dollars), so the BTCZ amount may change a little.
+Enter the amount you want to buy, then click **Next step**. For money (fiat) trades, ExchangeZ rounds the money amount to the cent, so the BTCZ amount may change very slightly.
 
 ![Taking an offer](images/take-offer.png)
 

@@ -276,6 +276,11 @@ public class CurrencyUtil {
                 "XGB".equals(currencyCode.toUpperCase());
     }
 
+    // ExchangeZ: BitcoinZ trades are small, so their money amounts are rounded to cents instead of whole units
+    public static boolean isVolumeRoundedToCents(String currencyCode) {
+        return !Config.baseCurrencyNetwork().isMonero() && isVolumeRoundedToNearestUnit(currencyCode);
+    }
+
     public static boolean isPricePrecise(String currencyCode) {
         return isCryptoCurrency(currencyCode) ||
             "XAU".equals(currencyCode.toUpperCase()) || 

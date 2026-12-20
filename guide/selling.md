@@ -13,7 +13,7 @@ Click **Sell BTCZ**, pick **Money (fiat)** or **Crypto**, then click **Create of
 - **Amount:** the most BTCZ you want to sell in this offer.
 - **Minimum amount:** the smallest trade you accept. A buyer can take any amount between the two. Leave it equal to the amount if you only want to sell all at once.
 - **Price:** either a **fixed price**, or a **% above or below the market price**, which follows the market until someone takes the offer.
-- For money (fiat) offers, ExchangeZ rounds the money amount to whole units (for example whole dollars) and adjusts the BTCZ amounts to match, so they may change a little after you type them.
+- For money (fiat) offers, ExchangeZ rounds the money amount to the cent and adjusts the BTCZ amounts to match, so they may change very slightly after you type them. Cash at an ATM and HalCash are the exception: they round to 10 units, because ATMs pay out notes.
 - **Auto-pause price (optional):** with a market-based price, your offer pauses by itself if the market price moves past this.
 
 Under the options you can also make a **private offer (needs a passphrase)**: only people you give the passphrase to can take it.
