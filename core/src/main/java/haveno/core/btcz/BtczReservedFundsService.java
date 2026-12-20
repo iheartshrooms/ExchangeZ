@@ -226,6 +226,27 @@ public class BtczReservedFundsService {
         return removed;
     }
 
+    /**
+     * Signs an offer's BitcoinZ reserve transaction again if a network upgrade has made its
+     * signatures invalid: it keeps its inputs and outputs, but gets a new id. Reserves in a swap
+     * coin are left alone, since Bitcoin and Litecoin signatures do not depend on network upgrades.
+     *
+     * @return the funds with the reserve transaction signed again, or empty if it is still valid
+     */
+    public synchronized Optional<BtczReservedFunds> signAgainIfStale(String offerId) {
+        Optional<BtczReservedFunds> reserved = reservedFundsList.get(offerId);
+        if (reserved.isEmpty() || !BtczReservedFunds.BTCZ.equals(reserved.get().getCoin())) return Optional.empty();
+        BtczReservedFunds funds = reserved.get();
+        String hex = walletService.signAgain(funds.getReserveTxHex());
+        if (hex.equalsIgnoreCase(funds.getReserveTxHex())) return Optional.empty();
+        String txid = walletService.decodeRawTransaction(hex).get("txid").getAsString();
+        BtczReservedFunds updated = new BtczReservedFunds(offerId, txid, hex, funds.getInputs(), funds.getDate(), funds.getCoin());
+        reservedFundsList.remove(offerId); // its outputs stay locked for the same reserve
+        reservedFundsList.add(updated);
+        log.info("Signed the reserve tx of offer {} again after a BitcoinZ network upgrade: {} is now {}", offerId, funds.getReserveTxId(), txid);
+        return Optional.of(updated);
+    }
+
     public Optional<BtczReservedFunds> getReservedFunds(String offerId) {
         return reservedFundsList.get(offerId);
     }

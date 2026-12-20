@@ -52,6 +52,10 @@ While the trade is open, open a dispute: the arbitrator can return extra coins i
 
 Yes, with XMR as the payment method: your trade partner sends XMR by hand, like any other crypto. Trades with the XMR locked in escrow too are planned.
 
+## What happens to my offers when BitcoinZ has a network upgrade?
+
+Nothing you need to do. A network upgrade changes how BitcoinZ transactions are signed, so ExchangeZ signs your offer's reserved funds again when the upgrade arrives and sends the offer back to its arbitrator. Your offer may disappear from the offer list for a moment while that happens. Keep ExchangeZ open around an upgrade so this can happen; if it was closed, it happens when you start it again.
+
 ## Where do I get help?
 
 Ask on [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf), or report a bug on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues).
