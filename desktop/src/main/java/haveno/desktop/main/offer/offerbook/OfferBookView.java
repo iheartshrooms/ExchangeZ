@@ -26,6 +26,7 @@ import haveno.common.app.DevEnv;
 import haveno.core.account.sign.SignedWitnessService;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.alert.PrivateNotificationManager;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
@@ -690,7 +691,8 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         avatarColumn.setTitle(direction == OfferDirection.SELL ? Res.get("shared.buyerUpperCase") : Res.get("shared.sellerUpperCase"));
 
         // no-deposit offers are sell offers taken by a buyer, so the filter only applies to the buy book
-        if (direction == OfferDirection.SELL) {
+        // ExchangeZ: BitcoinZ offers always have a buyer trade bond
+        if (direction == OfferDirection.SELL || BtczOfferService.isBitcoinZ()) {
             noDepositOffersToggleButton.setVisible(false);
             noDepositOffersToggleButton.setManaged(false);
         }
@@ -1100,7 +1102,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     }
 
     private AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> getPaymentMethodColumn() {
-        AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>(Res.get("shared.paymentMethod")) {
+        // ExchangeZ: what a payment method shares with the trade partner, where offers are picked
+        AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>(Res.get("shared.paymentMethod"),
+                Res.get("offerbook.paymentMethod.privacy.help")) {
             {
                 setMinWidth(80);
             }

@@ -2962,6 +2962,17 @@ textfield */
     -fx-font-size: 1.077em;
 }
 
+/* ExchangeZ: the note that a payment method's details go to trade partners */
+.payment-details-privacy-note {
+    -fx-text-fill: -bs-rd-error-red;
+    -fx-font-weight: bold;
+}
+
+/* ExchangeZ: an escrow address in the wallet history, which must never receive coins */
+.btcz-escrow-warning {
+    -fx-text-fill: -bs-rd-error-red;
+}
+
 .deposit-hero-title {
     -fx-font-size: 1.462em;
     -fx-font-family: "IBM Plex Sans Medium";

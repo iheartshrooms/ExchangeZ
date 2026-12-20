@@ -45,12 +45,14 @@ import haveno.core.payment.payload.SepaAccountPayload;
 import haveno.core.payment.payload.SpecificBanksAccountPayload;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
+import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.statistics.TradeStatisticsManager;
 import haveno.core.user.Preferences;
 import haveno.core.user.User;
 import haveno.core.util.PriceUtil;
 import haveno.core.util.coin.CoinFormatter;
 import haveno.core.util.coin.ImmutableCoinFormatter;
+import haveno.core.xmr.wallet.Restrictions;
 import haveno.desktop.maker.OfferMaker;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
@@ -250,6 +252,24 @@ public class OfferBookViewModelTest {
         final OfferBookViewModel model = new FiatOfferBookViewModel(null, null, offerBook, empty, null, null, null,
                 null, null, null, getPriceUtil(), null, coinFormatter, null);
         assertEquals(0, model.maxPlacesForAmount.intValue());
+    }
+
+    @Test
+    public void testTradeBondColumnNamesTheMinimumBond() {
+        OfferBook offerBook = mock(OfferBook.class);
+        when(offerBook.getOfferBookListItems()).thenReturn(FXCollections.observableArrayList());
+        final OfferBookViewModel model = new FiatOfferBookViewModel(null, null, offerBook, empty, null, null, null,
+                null, null, null, getPriceUtil(), null, coinFormatter, null);
+        long amount = HavenoUtils.xmrToAtomicUnits(10).longValueExact();
+
+        // the minimum bond is a set amount, labelled as such instead of a misleading share of the trade
+        String minimum = model.formatDepositString(Restrictions.getMinSecurityDeposit(), amount, false);
+        assertTrue(minimum.endsWith("(" + Res.get("offerbook.deposit.minimum") + ")"), minimum);
+        assertFalse(minimum.contains("%"), minimum);
+
+        // a larger bond shows its share of the trade amount
+        String larger = model.formatDepositString(HavenoUtils.xmrToAtomicUnits(1.5), amount, false);
+        assertTrue(larger.endsWith("(15%)"), larger);
     }
 
     @Test

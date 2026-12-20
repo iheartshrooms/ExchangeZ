@@ -153,7 +153,9 @@ public class PaymentAccountsTest {
         assertEquals(new BigDecimal("2000"), BtczTradeRules.getMaxTradeUsd(group, false));
         assertThrows(IllegalArgumentException.class, () -> BtczOfferService.getMakerFeePct(PaymentMethod.ATOMIC_SWAP_ID, "BTC", true));
         assertThrows(IllegalArgumentException.class, () -> BtczTradeRules.getMaxTradeUsd(group, true));
-        assertEquals(0.006, BtczOfferService.getMakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", true));
+        // decided for ExchangeZ: no offers without a buyer trade bond, for any payment method
+        assertThrows(IllegalArgumentException.class, () -> BtczOfferService.getMakerFeePct(PaymentMethod.BLOCK_CHAINS_ID, "BTC", true));
+        assertFalse(BtczTradeRules.allowsNoDeposit(PaymentGroup.CRYPTO));
 
         // the app adds a swap payment method for each coin whose node is set up, once
         List<AtomicSwapAccount> missing = AtomicSwapAccount.getMissing(List.of(), List.of("BTC", "LTC"));

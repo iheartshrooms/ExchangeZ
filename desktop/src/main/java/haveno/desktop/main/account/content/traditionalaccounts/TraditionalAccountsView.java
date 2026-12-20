@@ -78,6 +78,7 @@ import haveno.core.payment.validation.USPostalMoneyOrderValidator;
 import haveno.core.payment.validation.UpholdValidator;
 import haveno.core.payment.validation.WeChatPayValidator;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.user.DontShowAgainLookup;
 import haveno.core.util.FormattingUtils;
 import haveno.core.util.coin.CoinFormatter;
 import haveno.desktop.common.view.FxmlView;
@@ -525,14 +526,35 @@ public class TraditionalAccountsView extends PaymentAccountsView<GridPane, Tradi
         importButton = tuple3.third;
     }
 
-    // Add new account form
+    // ExchangeZ: before the first money payment method, a warning that its details go to trade partners
+    static final String PRIVACY_WARNING_KEY = "moneyPaymentMethodPrivacyWarning";
+
     @Override
     protected void addNewAccount() {
+        if (!DontShowAgainLookup.showAgain(PRIVACY_WARNING_KEY)) {
+            addNewAccountForm();
+            return;
+        }
+        new Popup().headLine(Res.get("account.traditional.privacyWarning.headline"))
+                .warning(Res.get("account.traditional.privacyWarning"))
+                .width(800)
+                .actionButtonText(Res.get("shared.iUnderstand"))
+                .onAction(() -> {
+                    DontShowAgainLookup.dontShowAgain(PRIVACY_WARNING_KEY, true);
+                    addNewAccountForm();
+                })
+                .closeButtonText(Res.get("shared.cancel"))
+                .show();
+    }
+
+    // Add new account form
+    private void addNewAccountForm() {
         paymentAccountsListView.getSelectionModel().clearSelection();
         removeAccountRows();
         addAccountButton.setDisable(true);
         accountTitledGroupBg = addTitledGroupBg(root, ++gridRow, 2, Res.get("shared.createNewAccount"), Layout.COMPACT_GROUP_DISTANCE);
-        addLabel(root, gridRow, Res.get("shared.createNewAccountDescription"));
+        Label privacyNote = addLabel(root, gridRow, Res.get("shared.createNewAccountDescription"));
+        privacyNote.getStyleClass().add("payment-details-privacy-note");
         paymentMethodComboBox = FormBuilder.addAutocompleteComboBox(
             root, gridRow, Res.get("shared.selectPaymentMethod"), Layout.TWICE_FIRST_ROW_AND_COMPACT_GROUP_DISTANCE + Layout.PADDING
         );

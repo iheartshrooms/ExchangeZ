@@ -27,6 +27,10 @@ import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.Res;
+import haveno.core.trade.ClosedTradableManager;
+import haveno.core.trade.Trade;
+import haveno.core.trade.TradeManager;
+import haveno.core.trade.failed.FailedTradesManager;
 import haveno.desktop.common.view.ActivatableView;
 import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.components.AutoTooltipButton;
@@ -44,7 +48,9 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +65,7 @@ import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.image.Image;
@@ -111,6 +118,10 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
 
     private CoreAccountService accountService;
     private WalletPasswordWindow walletPasswordWindow;
+    private TradeManager tradeManager;
+    private ClosedTradableManager closedTradableManager;
+    private FailedTradesManager failedTradesManager;
+    private final Set<String> escrowAddresses = new HashSet<>();
 
     @Inject
     public BtczWalletView(BtczWalletService walletService, BtczConnectionService connectionService) {
@@ -123,6 +134,14 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     public void setAccountPasswordCheck(CoreAccountService accountService, WalletPasswordWindow walletPasswordWindow) {
         this.accountService = accountService;
         this.walletPasswordWindow = walletPasswordWindow;
+    }
+
+    // set by Guice: the trades whose escrow addresses the history must never offer to copy
+    @Inject
+    public void setTrades(TradeManager tradeManager, ClosedTradableManager closedTradableManager, FailedTradesManager failedTradesManager) {
+        this.tradeManager = tradeManager;
+        this.closedTradableManager = closedTradableManager;
+        this.failedTradesManager = failedTradesManager;
     }
 
     @Override
@@ -236,12 +255,12 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.getColumns().add(column(Res.get("funds.btcz.tx.date"), 160,
                 tx -> DisplayUtils.formatDateTime(new Date(tx.getTime() * 1000))));
-        table.getColumns().add(column(Res.get("funds.btcz.tx.type"), 110, BtczWalletView::typeText));
+        table.getColumns().add(column(Res.get("funds.btcz.tx.type"), 110, this::typeText));
         table.getColumns().add(column(Res.get("funds.btcz.tx.amount"), 120, tx -> BtczAmounts.format(tx.getAmount())));
         table.getColumns().add(column(Res.get("funds.btcz.tx.fee"), 90,
                 tx -> tx.getFee() == null ? "" : BtczAmounts.format(tx.getFee().negate())));
         table.getColumns().add(column(Res.get("funds.btcz.tx.confirmations"), 100, tx -> String.valueOf(tx.getConfirmations())));
-        table.getColumns().add(column(Res.get("funds.btcz.tx.address"), 260, tx -> tx.getAddress() == null ? "" : tx.getAddress()));
+        table.getColumns().add(addressColumn());
         table.getColumns().add(column(Res.get("funds.btcz.tx.id"), 260, BtczWalletTx::getTxid));
         VBox.setVgrow(table, Priority.ALWAYS);
 
@@ -258,7 +277,8 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
         return column;
     }
 
-    private static String typeText(BtczWalletTx tx) {
+    private String typeText(BtczWalletTx tx) {
+        if ("send".equals(tx.getCategory()) && isEscrowDeposit(tx)) return Res.get("funds.btcz.tx.escrowDeposit");
         switch (tx.getCategory()) {
             case "receive":
                 return Res.get("funds.btcz.tx.received");
@@ -320,7 +340,59 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
         reservedLabel.setText(BtczAmounts.format(reserved) + " BTCZ");
         if (sendAllCheckBox.isSelected()) sendAmountField.setText(BtczAmounts.format(availableNow));
         showAddress(address);
+        updateEscrowAddresses();
         if (!transactions.equals(txs)) transactions.setAll(txs);
+    }
+
+    // ExchangeZ: the escrow addresses of every trade, open, closed or failed
+    private void updateEscrowAddresses() {
+        escrowAddresses.clear();
+        List<Trade> trades = new ArrayList<>();
+        if (tradeManager != null) trades.addAll(tradeManager.getObservableList());
+        if (failedTradesManager != null) trades.addAll(failedTradesManager.getObservableList());
+        if (closedTradableManager != null) {
+            closedTradableManager.getObservableList().stream().filter(Trade.class::isInstance).map(Trade.class::cast).forEach(trades::add);
+        }
+        for (Trade trade : trades) {
+            String escrowAddress = trade.getProcessModel().getMultisigAddress();
+            if (escrowAddress != null) escrowAddresses.add(escrowAddress);
+        }
+    }
+
+    private boolean isEscrowDeposit(BtczWalletTx tx) {
+        return tx.getAddress() != null && escrowAddresses.contains(tx.getAddress());
+    }
+
+    // an escrow address is never shown outright: it only ever takes a trade's deposits, and coins sent there later are lost
+    private TableColumn<BtczWalletTx, BtczWalletTx> addressColumn() {
+        TableColumn<BtczWalletTx, BtczWalletTx> column = new TableColumn<>(Res.get("funds.btcz.tx.address"));
+        column.setMinWidth(260);
+        column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
+        column.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(BtczWalletTx tx, boolean empty) {
+                super.updateItem(tx, empty);
+                setText(null);
+                setGraphic(null);
+                if (empty || tx == null || tx.getAddress() == null) return;
+                if (!isEscrowDeposit(tx)) {
+                    setText(tx.getAddress());
+                    return;
+                }
+                Label warning = new Label(Res.get("funds.btcz.tx.escrowAddress"));
+                warning.getStyleClass().add("btcz-escrow-warning");
+                Hyperlink show = new Hyperlink(Res.get("funds.btcz.tx.escrowAddress.show"));
+                show.setOnAction(e -> {
+                    warning.setText(tx.getAddress() + " · " + Res.get("funds.btcz.tx.escrowAddress"));
+                    show.setVisible(false);
+                    show.setManaged(false);
+                });
+                HBox box = new HBox(6, warning, show);
+                box.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(box);
+            }
+        });
+        return column;
     }
 
     private void showAddress(String address) {

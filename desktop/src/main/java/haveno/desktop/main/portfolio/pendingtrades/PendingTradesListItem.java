@@ -120,7 +120,7 @@ public class PendingTradesListItem implements FilterableListItem {
     }
 
     public String getRole() {
-        return Res.get(trade.isArbitrator() ? "shared.arbitrator" : trade.isMaker() ? "shared.maker" : "shared.taker");
+        return Res.get(trade.isArbitrator() ? "shared.arbitrator" : trade.isMaker() ? "portfolio.pending.role.maker" : "portfolio.pending.role.taker");
     }
 
     public String getDirection() {
@@ -189,6 +189,10 @@ public class PendingTradesListItem implements FilterableListItem {
             return true;
         }
         if (StringUtils.containsIgnoreCase(getRole(), filterString)) {
+            return true;
+        }
+        // the role column says "Made the offer", but searching "maker" or "taker" still finds the trade
+        if (!trade.isArbitrator() && StringUtils.containsIgnoreCase(Res.get(trade.isMaker() ? "shared.maker" : "shared.taker"), filterString)) {
             return true;
         }
         if (StringUtils.containsIgnoreCase(getDirection(), filterString)) {

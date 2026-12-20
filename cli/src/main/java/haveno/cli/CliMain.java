@@ -66,12 +66,14 @@ import haveno.proto.grpc.XmrTx;
 import io.grpc.StatusRuntimeException;
 import java.util.Locale;
 import java.util.TimeZone;
+import javax.annotation.Nullable;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import lombok.extern.slf4j.Slf4j;
 import protobuf.ChatMessage;
 import protobuf.Dispute;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -79,6 +81,7 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.nio.channels.Channels;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -277,6 +280,7 @@ public class CliMain {
         }
 
         GrpcClient client = new GrpcClient(host, port, password);
+        PrintStream consoleOut = useDaemonBaseCoin(client);
         try {
             switch (method) {
                 case getversion: {
@@ -1297,7 +1301,35 @@ public class CliMain {
                 throw new RuntimeException(message + ", server may not be running", ex);
             else
                 throw new RuntimeException(message, ex);
+        } finally {
+            if (consoleOut != null) printForBaseCoin(consoleOut);
         }
+    }
+
+    // ExchangeZ: on a BitcoinZ network the daemon's base coin is BTCZ, which decides the units of
+    // amounts typed in, and the coin named in the output, written for Monero ("XMR")
+    private static ByteArrayOutputStream bufferedOut;
+
+    @Nullable
+    private static PrintStream useDaemonBaseCoin(GrpcClient client) {
+        try {
+            if (client.getNodeStatuses().stream().noneMatch(status -> "BTCZ".equals(status.getCoin()))) return null;
+        } catch (RuntimeException e) {
+            return null; // Monero networks have no node statuses, nor does a closed account
+        }
+        CurrencyFormat.useBaseCoin("BTCZ", 8);
+        PrintStream consoleOut = System.out;
+        bufferedOut = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(bufferedOut, true, StandardCharsets.UTF_8));
+        return consoleOut;
+    }
+
+    private static void printForBaseCoin(PrintStream consoleOut) {
+        System.out.flush();
+        System.setOut(consoleOut);
+        String text = bufferedOut.toString(StandardCharsets.UTF_8);
+        consoleOut.print(text.replace("XMR", "BTCZ").replace("Monero", "BitcoinZ").replace("monero", "BitcoinZ"));
+        consoleOut.flush();
     }
 
     private static Method getMethodFromCmd(String methodName) {
