@@ -55,7 +55,7 @@ public class PriceAlert {
             PriceAlertFilter filter = user.getPriceAlertFilter();
             String currencyCode = filter.getCurrencyCode();
             MarketPrice marketPrice = priceFeedService.getMarketPrice(currencyCode);
-            if (marketPrice != null) {
+            if (marketPrice != null && marketPrice.isRecentExternalPriceAvailable()) {
                 int exp = Price.getPriceExponent();
                 double priceAsDouble = marketPrice.getPrice();
                 long priceAsLong = MathUtils.roundDoubleToLong(MathUtils.scaleUpByPowerOf10(priceAsDouble, exp));

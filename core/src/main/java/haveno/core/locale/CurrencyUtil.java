@@ -247,7 +247,7 @@ public class CurrencyUtil {
     }
 
     public static boolean isTraditionalCurrency(String currencyCode) {
-        if (currencyCode != null) currencyCode = currencyCode.toUpperCase();
+        if (currencyCode != null) currencyCode = currencyCode.toUpperCase(Locale.ROOT);
 
         Boolean cached = currencyCode == null ? null : isTraditionalCurrencyMap.get(currencyCode); // read once, the entry can be evicted
         if (cached != null) {
@@ -273,7 +273,7 @@ public class CurrencyUtil {
 
     public static boolean isVolumeRoundedToNearestUnit(String currencyCode) {
         return isFiatCurrency(currencyCode) ||
-                "XGB".equals(currencyCode.toUpperCase());
+                "XGB".equals(currencyCode.toUpperCase(Locale.ROOT));
     }
 
     // ExchangeZ: BitcoinZ trades are small, so their money amounts are rounded to cents instead of whole units
@@ -283,8 +283,8 @@ public class CurrencyUtil {
 
     public static boolean isPricePrecise(String currencyCode) {
         return isCryptoCurrency(currencyCode) ||
-            "XAU".equals(currencyCode.toUpperCase()) || 
-            "XAG".equals(currencyCode.toUpperCase());
+            "XAU".equals(currencyCode.toUpperCase(Locale.ROOT)) ||
+            "XAG".equals(currencyCode.toUpperCase(Locale.ROOT));
     }
 
     public static Optional<TraditionalCurrency> getTraditionalCurrency(String currencyCode) {
@@ -303,7 +303,7 @@ public class CurrencyUtil {
      * contains 3 entries (CryptoCurrency, Traditional, Undefined).
      */
     public static boolean isCryptoCurrency(String currencyCode) {
-        if (currencyCode != null) currencyCode = currencyCode.toUpperCase();
+        if (currencyCode != null) currencyCode = currencyCode.toUpperCase(Locale.ROOT);
         Boolean cached = currencyCode == null ? null : isCryptoCurrencyMap.get(currencyCode); // read once, the entry can be evicted
         if (cached != null) {
             return cached;
@@ -339,13 +339,13 @@ public class CurrencyUtil {
 
     private static boolean isCryptoCurrencyCodeBase(String currencyCode) {
         if (currencyCode == null) return false;
-        currencyCode = currencyCode.toUpperCase();
+        currencyCode = currencyCode.toUpperCase(Locale.ROOT);
         return currencyCode.equals("USDT") || currencyCode.equals("USDC") || currencyCode.equals("DAI");
     }
 
     public static String getCurrencyCodeBase(String currencyCode) {
         if (currencyCode == null) return null;
-        currencyCode = currencyCode.toUpperCase();
+        currencyCode = currencyCode.toUpperCase(Locale.ROOT);
         if (currencyCode.contains("USDT")) return "USDT";
         if (currencyCode.contains("USDC")) return "USDC";
         if (currencyCode.contains("DAI")) return "DAI";

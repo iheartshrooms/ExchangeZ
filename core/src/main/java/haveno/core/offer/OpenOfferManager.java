@@ -125,11 +125,13 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javax.annotation.Nullable;
 import lombok.Getter;
+import lombok.Setter;
 import monero.common.MoneroRpcConnection;
 import monero.daemon.model.MoneroKeyImageSpentStatus;
 import monero.daemon.model.MoneroTx;
@@ -189,6 +191,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     private Timer periodicRepublishOffersTimer, periodicRefreshOffersTimer, retryRepublishOffersTimer;
     @Getter
     private final ObservableList<Tuple2<OpenOffer, String>> invalidOffers = FXCollections.observableArrayList();
+    @Setter
+    @Nullable
+    private Consumer<OpenOffer> reserveFailureHandler;
     @Getter
     private final AccountAgeWitnessService accountAgeWitnessService;
 
@@ -654,6 +659,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     errorMessageHandler.handleErrorMessage("Cannot create offer because maximum number of " + Restrictions.getMaxOffersWithSharedFunds() + " cloned offers with shared funds reached.");
                     return;
                 }
+
+                // validate cloned offer, since a clone of a pending offer is added without being processed
+                try {
+                    ValidateOffer.validateOffer(offer, accountAgeWitnessService, user);
+                } catch (Exception e) {
+                    errorMessageHandler.handleErrorMessage("Failed to validate offer: " + e.getMessage());
+                    return;
+                }
             }
 
             // create open offer
@@ -694,6 +707,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // done if source offer is pending
             if (sourceOffer != null && sourceOffer.isPending()) {
+                requestPersistence();
                 resultHandler.handleResult(null);
                 return;
             }
@@ -701,7 +715,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             // schedule or post offer
             synchronized (processOffersLock) {
                 CountDownLatch latch = new CountDownLatch(1);
-                processOffer(getOpenOffers(), openOffer, (transaction) -> {
+                processOffer(getOpenOffers(), openOffer, null, (transaction) -> {
                     requestPersistence();
                     latch.countDown();
                     resultHandler.handleResult(transaction);
@@ -1037,15 +1051,21 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     // process offer to sign and publish
                     synchronized (processOffersLock) {
                         CountDownLatch latch = new CountDownLatch(1);
-                        processOffer(getOpenOffers(), editedOpenOffer, (transaction) -> {
+                        processOffer(getOpenOffers(), editedOpenOffer, null, (transaction) -> {
                             offersToBeEdited.remove(openOffer.getId());
                             requestPersistence();
                             latch.countDown();
                             resultHandler.handleResult();
                         }, (errorMsg) -> {
                             offersToBeEdited.remove(openOffer.getId());
+
+                            // the edit is saved if the offer only waits for a current price to be posted
+                            boolean saved = String.valueOf(errorMsg).contains(Offer.PRICE_NOT_AVAILABLE_MSG) &&
+                                    getOpenOffer(openOffer.getId()).orElse(null) == editedOpenOffer && !editedOpenOffer.isCanceled();
+                            if (saved) requestPersistence();
                             latch.countDown();
-                            errorMessageHandler.handleErrorMessage(errorMsg);
+                            if (saved) resultHandler.handleResult();
+                            else errorMessageHandler.handleErrorMessage(errorMsg);
                         });
                         HavenoUtils.awaitLatch(latch);
                     }
@@ -1379,7 +1399,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     if (skipOffersWithTooManyAttempts && offer.getNumProcessingAttempts() > NUM_ATTEMPTS_THRESHOLD &&
                             System.currentTimeMillis() - offer.getLastProcessingAttemptMs() < RETRY_PROCESSING_INTERVAL_MS) continue; // throttle offers with too many attempts
                     CountDownLatch latch = new CountDownLatch(1);
-                    processOffer(openOffers, offer, (transaction) -> {
+                    processOffer(openOffers, offer, reserveFailureHandler, (transaction) -> {
                         latch.countDown();
                     }, errorMessage -> {
                         errorMessages.add(errorMessage);
@@ -1397,7 +1417,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }, THREAD_ID);
     }
 
-    private void processOffer(List<OpenOffer> openOffers, OpenOffer openOffer, TransactionResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+    private void processOffer(List<OpenOffer> openOffers, OpenOffer openOffer, @Nullable Consumer<OpenOffer> onReserveFailure,
+                              TransactionResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         
         // skip if already processing
         if (openOffer.isProcessing()) {
@@ -1422,7 +1443,11 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 // cancel offer if invalid
                 if (openOffer.getOffer().getState() == Offer.State.INVALID) {
                     log.warn("Canceling offer because it's invalid: {}", openOffer.getId());
-                    removeOpenOffer(openOffer, null, null);
+                    boolean canceled = removeOpenOfferAux(openOffer, null, false, null, null);
+                    // notify once cancellation is claimed, even if releasing the outputs later fails
+                    if (canceled && onReserveFailure != null && openOffer.getReserveTxHash() == null && HavenoUtils.isTxNotPossible(errorMsg)) {
+                        onReserveFailure.accept(openOffer);
+                    }
                 }
             }
             errorMessageHandler.handleErrorMessage(errorMsg);
@@ -1903,7 +1928,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     // reserve funds for the offer and post it, invalidating an offer whose funds cannot be spent to reserve it
     private void reserveAndPostOffer(OpenOffer openOffer, TransactionResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         signAndPostOffer(openOffer, true, resultHandler, (errorMessage) -> {
-            if (!openOffer.isCanceled() && String.valueOf(errorMessage).toLowerCase().contains("tx not possible")) openOffer.getOffer().setState(Offer.State.INVALID);
+            if (!openOffer.isCanceled() && HavenoUtils.isTxNotPossible(errorMessage)) openOffer.getOffer().setState(Offer.State.INVALID);
             errorMessageHandler.handleErrorMessage(errorMessage);
         });
     }
@@ -1976,7 +2001,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (!request.getPubKeyRing().equals(request.getOfferPayload().getPubKeyRing())
                 || !peer.equals(request.getSenderNodeAddress())
                 || !peer.equals(request.getOfferPayload().getOwnerNodeAddress())
-                || request.getOfferId().isEmpty() || !request.getOfferId().equals(request.getOfferPayload().getId())) {
+                || !OfferRestrictions.isValidOfferId(request.getOfferPayload().getId())
+                || !request.getOfferPayload().getId().equals(request.getOfferId())) {
             sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, "SignOfferRequest does not match the maker or offer");
             return;
         }
@@ -2090,6 +2116,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 errorMessage = "Fixed price must be positive but was " + request.getOfferPayload().getPrice();
                 log.warn(errorMessage);
                 sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
+                return;
+            }
+
+            // verify amounts, which must give a positive volume at a fixed price
+            if (!OfferRestrictions.hasValidAmounts(request.getOfferPayload())) {
+                errorMessage = "Amounts are out of range or give no volume for offer " + request.offerId;
+                log.warn(errorMessage);
                 return;
             }
 
@@ -2515,6 +2548,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 !accountAgeWitnessService.isPeersSignedWitness(tradeRequest.getAccountAgeWitnessHash(), takerSignaturePubKey))) {
             return AvailabilityResult.UNSIGNED_TAKER_ACCOUNT;
         }
+        if (!accountAgeWitnessService.verifyTakersTradeAmount(offer, BigInteger.valueOf(tradeRequest.getTradeAmount()),
+                takerSignaturePubKey, tradeRequest.getAccountAgeWitnessHash())) {
+            return AvailabilityResult.MAKER_DENIED_TAKER;
+        }
         return null; // TODO (woodser): verify taker like ApplyFilter and VerifyPeersAccountAgeWitness
     }
 
@@ -2783,7 +2820,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             // reprocess offer then publish
             synchronized (processOffersLock) {
                 CountDownLatch latch = new CountDownLatch(1);
-                processOffer(getOpenOffers(), openOffer, (transaction) -> {
+                processOffer(getOpenOffers(), openOffer, reserveFailureHandler, (transaction) -> {
                     requestPersistence();
                     latch.countDown();
 

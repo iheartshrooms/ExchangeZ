@@ -177,6 +177,7 @@ import java.util.Currency;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -1956,7 +1957,7 @@ public class GUIUtil {
     // never snaps against the icon bounds and looks clipped
     private static Image getCurrencyImage(String currencyCode, int boxPx, int marginPx) {
         if (!CurrencyUtil.isCryptoCurrency(currencyCode)) return null;
-        String code = currencyCode.toLowerCase();
+        String code = currencyCode.toLowerCase(Locale.ROOT);
         if (currencyImageMisses.contains(code)) return null; // avoid re-probing the classpath per cell update
         Image image = currencyImageCache.computeIfAbsent(code + "@" + boxPx + "+" + marginPx, k -> {
             try (InputStream in = GUIUtil.class.getResourceAsStream("/images/" + code + "_logo.png")) {
@@ -2205,7 +2206,7 @@ public class GUIUtil {
 
     private static String getImageId(String currencyCode) {
         if (currencyCode == null) return null;
-        if (CurrencyUtil.isCryptoCurrency(currencyCode)) return "image-" + currencyCode.toLowerCase() + "-logo";
+        if (CurrencyUtil.isCryptoCurrency(currencyCode)) return "image-" + currencyCode.toLowerCase(Locale.ROOT) + "-logo";
         if (CurrencyUtil.isFiatCurrency(currencyCode)) return "image-fiat-logo";
         return null;
     }

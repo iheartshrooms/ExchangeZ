@@ -227,14 +227,22 @@ import static org.mockito.Mockito.withSettings;
 public class OverlayTest {
 
     @Test
-    public void popupLinksOnlyAcceptWebSchemes() throws Exception {
+    public void popupLinksOnlyComeFromOwnTexts() throws Exception {
         Res.setup();
+        String ownTag = "[HYPERLINK:https://github.com/iheartshrooms/ExchangeZ/releases]";
+        assertTrue(Res.get("displayUpdateDownloadWindow.download.failed").contains(ownTag));
+        String peerText = "[HYPERLINK:file:///tmp/test] [HYPERLINK:javascript:alert(1)] [HYPERLINK:https://example.org/$1] ";
         A overlay = new A();
-        overlay.information("[HYPERLINK:file:///tmp/test] [HYPERLINK:smb://host/share] "
-                + "[HYPERLINK:javascript:alert(1)] [HYPERLINK:https://example.org] [HYPERLINK:http://example.org]");
+        overlay.error(peerText + ownTag + " [HYPERLINK:http://example.org]");
         Field field = Overlay.class.getDeclaredField("messageHyperlinks");
         field.setAccessible(true);
-        assertEquals(List.of("https://example.org", "http://example.org"), field.get(overlay));
+        assertEquals(List.of("https://github.com/iheartshrooms/ExchangeZ/releases"), field.get(overlay));
+        assertEquals(peerText + "[1] [HYPERLINK:http://example.org]", overlay.message);
+
+        // a message without a tag of our own texts gets no links
+        overlay = new A();
+        overlay.error(peerText);
+        assertNull(field.get(overlay));
     }
 
     @Test
@@ -2410,6 +2418,8 @@ public class OverlayTest {
             Res.setup();
             when(trade.getId()).thenReturn("trade-123");
             when(trade.isBuyer()).thenReturn(true);
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
+            when(trade.getDepositTxsUpdateCounter()).thenReturn(new SimpleIntegerProperty());
             when(trade.stateProperty()).thenReturn(state);
             when(trade.getState()).thenAnswer(invocation -> state.get());
             when(trade.payoutStateProperty()).thenReturn(payout);
@@ -2522,6 +2532,19 @@ public class OverlayTest {
             source.clear();
             showPaymentDetailsEarly.put(trade.getId(), true);
             assertTrue(filtered.isEmpty());
+        }
+
+        @Test
+        void waitsForVerifiedDepositsBeforePromptingPayment() {
+            when(trade.hasValidDepositAmounts()).thenReturn(false);
+            when(trade.isDepositsUnlocked()).thenReturn(true);
+            when(trade.isDepositsFinalized()).thenReturn(true);
+            when(trade.isRecommendedWaitOver()).thenReturn(true); // exchangez ends the recommended wait by confirmations
+            state.set(Trade.State.DEPOSIT_TXS_FINALIZED_IN_BLOCKCHAIN);
+            assertFalse(item.match("send payment"));
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
+            trade.getDepositTxsUpdateCounter().set(1);
+            assertTrue(item.match("send payment"));
         }
 
         @Test
@@ -3845,6 +3868,26 @@ public class OverlayTest {
         }
 
         @Test
+        void countsEachTradeWithAnUnseenUpdateOrUnreadChatOnce() {
+            Trade maker = addTrade(true);
+            Trade taker = addTrade(false);
+            addTrade(true);
+            setPhase(maker, Trade.Phase.DEPOSITS_PUBLISHED);
+            taker.getChatMessages().add(message(taker, true));
+            notificationCenter.onAllServicesAndViewsInitialized();
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+
+            maker.getChatMessages().add(message(maker, true));
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+            viewTrade(maker);
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+            markRead(maker);
+            assertEquals(1, notificationCenter.unreadTradeCountProperty().get());
+            markRead(taker);
+            assertEquals(0, notificationCenter.unreadTradeCountProperty().get());
+        }
+
+        @Test
         void ignoresOutgoingDisplayedSystemAndArbitratorMessages() {
             for (boolean maker : List.of(true, false)) {
                 Trade trade = addTrade(maker);
@@ -4410,6 +4453,34 @@ public class OverlayTest {
         }
 
         @Test
+        void closedDisputesAlertOnlyForUnreadChat() {
+            notificationCenter.onAllServicesAndViewsInitialized();
+            for (boolean agent : List.of(false, true)) {
+                Dispute dispute = addDispute(addTrade(true), agent);
+                ChatMessage system = supportMessage(dispute, !agent);
+                system.setSystemMessage(true);
+                dispute.getChatMessages().addAll(system, supportMessage(dispute, !agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+
+                dispute.setIsClosed();
+                assertEquals(0, dispute.unreadMessageCount(agent));
+                assertEquals(0, dispute.getBadgeCountProperty().get());
+                dispute.reOpen();
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+
+                dispute.getChatMessages().add(supportMessage(dispute, agent));
+                dispute.setIsClosed();
+                assertEquals(1, dispute.unreadMessageCount(agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+                dispute.setChatMessagesSeen(agent);
+                assertEquals(0, dispute.getBadgeCountProperty().get());
+
+                dispute.getChatMessages().add(supportMessage(dispute, agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+            }
+        }
+
+        @Test
         void newTradeLightsPortfolioWithoutChatAndDoesNotRepeatAtConfirmation() {
             notificationCenter.onAllServicesAndViewsInitialized();
             Trade trade = addTrade(true);
@@ -4437,6 +4508,22 @@ public class OverlayTest {
                 setPhase(trade, Trade.Phase.DEPOSITS_UNLOCKED);
                 assertEquals(1, notifications.constructed().size());
                 verify(notifications.constructed().get(0)).message(Res.get("notification.trade.unlocked"));
+            }
+        }
+
+        @Test
+        void doesNotPromptPaymentForInvalidDeposits() {
+            notificationCenter.onAllServicesAndViewsInitialized();
+            Trade trade = addTrade(false);
+            when(trade.hasValidDepositAmounts()).thenReturn(false);
+            seenUpdates.put("NotificationCenter_DEPOSITS_PUBLISHED" + trade.getId(), true);
+            try (MockedConstruction<Notification> notifications = mockNotifications()) {
+                setPhase(trade, Trade.Phase.DEPOSITS_UNLOCKED);
+                assertTrue(notificationCenter.unreadPortfolioProperty().get());
+                setPhase(trade, Trade.Phase.DEPOSITS_FINALIZED);
+                assertTrue(notifications.constructed().isEmpty());
+                seenUpdates.put("NotificationCenter_DEPOSITS_FINALIZED" + trade.getId(), true);
+                assertFalse(notificationCenter.unreadPortfolioProperty().get());
             }
         }
 
@@ -5253,6 +5340,7 @@ public class OverlayTest {
 
         private Trade addTrade(boolean maker) {
             Trade trade = mock(Trade.class);
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
             when(trade.getId()).thenReturn("trade-" + nextTradeId++);
             when(trade.isMaker()).thenReturn(maker);
             when(trade.getChatMessages()).thenReturn(FXCollections.observableArrayList());

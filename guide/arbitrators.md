@@ -60,7 +60,7 @@ Your app signs the payout. A trader's app checks it against your ruling, adds it
 
 ## Penalties
 
-When a trade fails before both trade bonds are in escrow, for example because a trader walked away during setup, your app keeps it under **Portfolio → Failed**.
+When a trade fails before both trade bonds are in escrow, for example because a trader walked away during setup, your app keeps it under **Trades → Failed**.
 
 Right-click it and choose **Penalize … by publishing reserve tx** for the trader at fault. This broadcasts their proof of funds: 25% of their trade bond goes as the penalty (97.5% to the float fund, 2.5% to you), and the rest goes back to them.
 

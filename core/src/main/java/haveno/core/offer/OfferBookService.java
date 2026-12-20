@@ -350,6 +350,7 @@ public class OfferBookService {
     private void addStoredOffer(ProtectedStorageEntry protectedStorageEntry, Map<NodeAddress, Arbitrator> arbitrators, boolean rescan) {
         if (!(protectedStorageEntry.getProtectedStoragePayload() instanceof OfferPayload)) return;
         OfferPayload offerPayload = (OfferPayload) protectedStorageEntry.getProtectedStoragePayload();
+        if (!OfferRestrictions.isValidOfferId(offerPayload.getId())) return;
         Offer offer = new Offer(offerPayload);
         offer.setPriceFeedService(priceFeedService);
         synchronized (validOffers) {
@@ -516,6 +517,16 @@ public class OfferBookService {
             throw new IllegalArgumentException("Fixed price must be positive but was " + offerPayload.getPrice() + " with offerId=" + offerPayload.getId());
         }
 
+        // validate amounts, which must give a positive volume at a fixed price
+        if (!OfferRestrictions.hasValidAmounts(offerPayload)) {
+            throw new IllegalArgumentException("Amounts are out of range or give no volume with offerId=" + offerPayload.getId());
+        }
+
+        // validate extra info length, which the arbitrator signature does not cover
+        if (offerPayload.getExtraInfo() != null && offerPayload.getExtraInfo().length() > Restrictions.getMaxExtraInfoLength()) {
+            throw new IllegalArgumentException("Extra info is too long with offerId=" + offerPayload.getId());
+        }
+
         // validate against existing offers
         synchronized (validOffers) {
             int numOffersWithSharedKeyImages = 0;
@@ -552,7 +563,7 @@ public class OfferBookService {
             for (Offer validOffer : new ArrayList<Offer>(validOffers)) {
                 if (validOffer.getId().equals(offerPayload.getId())) continue;
                 if (conflictsWith(offerPayload, validOffer.getOfferPayload())) {
-                    log.info("Removing offer superseded by more recent offer, old offerId={}, new offerId={}", validOffer.getId(), offerPayload.getId());
+                    log.debug("Removing offer superseded by more recent offer, old offerId={}, new offerId={}", validOffer.getId(), offerPayload.getId());
                     removeValidOffer(validOffer.getId());
                     replaceInvalidOffer(validOffer); // can become valid again, e.g. if the superseding offer is removed
                     announceOfferRemoved(validOffer);

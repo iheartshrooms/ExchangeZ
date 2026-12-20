@@ -35,7 +35,7 @@ Click **Review: Take offer to buy BTCZ with …** (it names the payment method),
 
 ## 3. Wait for the escrow
 
-Go to **Portfolio → Open trades**. The trade screen shows each step.
+Go to **Trades → Open trades**. The trade screen shows each step.
 
 First, both traders' coins go into the **trade escrow**. The screen counts **confirmations**: each new BitcoinZ block, about every 2.5 minutes, adds one.
 
@@ -72,4 +72,4 @@ Bank payments can take a while to show up for the seller. If the seller doesn't 
 
 Your BTCZ is in **Wallet → BitcoinZ**. You can keep it there for your next trade, or send it to your own wallet.
 
-The trade moves to **Portfolio → History**.
+The trade moves to **Trades → History**.
