@@ -2,7 +2,7 @@
 
 There are two ways to sell: **post your own offer** and wait for a buyer, or **take a buyer's offer** from the list. Taking an offer works like [buying](buying.md), with the roles swapped. This page shows how to post an offer.
 
-Before you start, you need [your node connected](getting-started.md#3-connect-your-nodes), [a payment method](getting-started.md#6-add-a-payment-method) for how you want to be paid, and BTCZ in your wallet for the amount you sell plus your trade bond and fee. See [Fees and trade bonds](fees.md).
+Before you start, you need [your node connected](getting-started.md#3-let-your-bitcoinz-node-sync), [a payment method](getting-started.md#6-add-a-payment-method) for how you want to be paid, and BTCZ in your wallet for the amount you sell plus your trade bond and fee. See [Fees and trade bonds](fees.md).
 
 ## 1. Create the offer
 

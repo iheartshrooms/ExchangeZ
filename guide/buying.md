@@ -2,7 +2,7 @@
 
 This page walks you through buying BTCZ with money (fiat), for example US dollars by Zelle. Buying with crypto works the same way, except that you send crypto instead of money.
 
-Before you start, you need [your node connected](getting-started.md#3-connect-your-nodes), [a payment method](getting-started.md#6-add-a-payment-method), and enough BTCZ in your wallet for your trade bond and fee. See [Fees and trade bonds](fees.md).
+Before you start, you need [your node connected](getting-started.md#3-let-your-bitcoinz-node-sync), [a payment method](getting-started.md#6-add-a-payment-method), and enough BTCZ in your wallet for your trade bond and fee. See [Fees and trade bonds](fees.md).
 
 ## 1. Find an offer
 
