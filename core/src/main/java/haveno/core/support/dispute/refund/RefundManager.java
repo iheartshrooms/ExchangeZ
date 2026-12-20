@@ -26,6 +26,7 @@ import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.Res;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.OpenOfferManager;
@@ -126,7 +127,7 @@ public final class RefundManager extends DisputeManager<RefundDisputeList> {
     @Override
     protected String getDisputeInfo(Dispute dispute) {
         String role = Res.get("shared.refundAgent").toLowerCase();
-        String link = "https://docs.haveno.exchange/trading-rules.html#arbitration";
+        String link = AppInfo.GUIDE + "disputes.html";
         return Res.get("support.initialInfo", role, role, link);
     }
 

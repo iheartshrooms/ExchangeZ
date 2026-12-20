@@ -921,7 +921,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     private AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> getAmountColumn() {
         AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>(Res.get("shared.XMRMinMax"), Res.get("shared.amountHelp"));
-        column.setMinWidth(100);
+        column.setMinWidth(BtczOfferService.isBitcoinZ() ? 150 : 100); // bitcoinz amounts have more whole digits
         column.setSortable(true);
         column.getStyleClass().add("number-column");
         column.setCellValueFactory((offer) -> new ReadOnlyObjectWrapper<>(offer.getValue()));
@@ -935,7 +935,8 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                             public void updateItem(final OfferBookListItem item, boolean empty) {
                                 super.updateItem(item, empty);
                                 if (item != null && !empty)
-                                    setGraphic(new ColoredDecimalPlacesWithZerosText(model.getAmount(item), GUIUtil.AMOUNT_DECIMALS_WITH_ZEROS));
+                                    setGraphic(new ColoredDecimalPlacesWithZerosText(model.getAmount(item),
+                                            BtczOfferService.isBitcoinZ() ? 2 : GUIUtil.AMOUNT_DECIMALS_WITH_ZEROS));
                                 else
                                     setGraphic(null);
                             }

@@ -1,0 +1,58 @@
+# Atomic swaps
+
+An **atomic swap** trades BTCZ for Bitcoin (BTC) or Litecoin (LTC) inside ExchangeZ. It is the safest way to trade BTCZ for other crypto, and the cheapest: the person who posts the offer pays no fee, and the person who takes it pays 0.2%.
+
+## Why a swap is safer
+
+In a normal crypto trade, only the BTCZ is locked in escrow, and the buyer sends their Bitcoin by hand. In an atomic swap, **both** coins are locked, each on its own blockchain, by the same secret:
+
+1. The BTCZ buyer locks their BTC (or LTC) first.
+2. Once that lock is confirmed, the BTCZ seller locks their BTCZ.
+3. The buyer claims the BTCZ. Claiming reveals the secret on the BitcoinZ blockchain.
+4. The seller's app reads the secret and claims the BTC.
+
+Either both traders get the other coin, or both get their own coin back. Neither can run off with both. ExchangeZ does all four steps by itself: there is no payment to send and nothing to click until the trade is done.
+
+The arbitrator never touches the coins being swapped. It only holds the two traders' **trade bonds**, as in any trade.
+
+## What you need
+
+- **A node for the other coin.** To swap BTCZ for BTC you need a Bitcoin node; for LTC, a Litecoin node. ExchangeZ uses that node's wallet to lock and claim coins. A **pruned** node, which needs only a few GB of disk space, is enough. Add it under **Settings → Network info → Your nodes**.
+- **Coins in that node's wallet**, if you are buying BTCZ (you pay with BTC or LTC). The Bitcoin and Litecoin tabs under **Wallet** show them, with a receive address and a send button.
+- **ExchangeZ running** until the swap is done. Each step needs your app online. See [If an app goes offline](#if-an-app-goes-offline).
+
+## Trading a swap
+
+There's no payment method to set up: ExchangeZ creates **Atomic swap using BTC** and **Atomic swap using LTC** by itself for each coin whose node is set up. Pick one when you create or take an offer under **Crypto**.
+
+When you create or take a swap offer, choose which coin your **trade bond** is in:
+
+- **BTCZ (recommended).** BitcoinZ network fees are tiny.
+- **The swap's other coin.** Its network fees come out of your bond twice: once to lock it, once to get it back. On a small trade that can eat much of a BTC bond. The screen warns you when fees would take more than 10% of it, with a link to use BTCZ instead.
+
+The screen lists every cost before you confirm: the trade fee, the trade bond, and the network fees to lock, claim, and put your bond in and get it back.
+
+## How long it takes
+
+- The buyer's lock needs **2 Bitcoin** confirmations (about 20 minutes) or **6 Litecoin** confirmations (about 15 minutes).
+- The seller's BTCZ lock needs **10 BitcoinZ** confirmations (about 25 minutes) before the buyer claims it.
+- Then each side claims, and both trade bonds come back.
+
+The trade screen shows each lock and claim, its transaction, and the network fee you paid.
+
+## If an app goes offline
+
+Each lock has a **deadline**. If the swap doesn't finish in time, each trader takes their own coins back:
+
+- The seller's BTCZ lock can be taken back after **6 hours**.
+- The buyer's BTC or LTC lock can be taken back after **12 hours**. The buyer locks first, and gets the longer deadline because Bitcoin's blocks are slower.
+
+Your app does this by itself, as soon as it's running again after the deadline. A trader who walks away and doesn't lock or claim in time can lose their trade bond to the other trader through a [dispute](disputes.md).
+
+Keep ExchangeZ running during a swap. In particular, a buyer must claim the BTCZ before the seller's 6-hour deadline.
+
+## Getting your coins out faster
+
+In **Settings → Preferences → Atomic swap payouts**, you can give your own BTC, LTC or BTCZ address. Claimed coins, refunds and returned trade bonds then go straight there, so you don't pay a second network fee to move them out of the app.
+
+You can also tell ExchangeZ to use a wallet that's already on your Bitcoin or Litecoin node (in the node settings), so coins you keep there need no transfer. That wallet must not be locked with a passphrase, because ExchangeZ signs swap steps by itself.

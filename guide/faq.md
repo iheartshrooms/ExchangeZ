@@ -1,0 +1,57 @@
+# FAQ
+
+## Is ExchangeZ a company? Who runs it?
+
+No. ExchangeZ is free, open-source software for the BitcoinZ community. There's no company and no central server holding coins. Trades run directly between the two traders' apps, with a community arbitrator holding the third escrow key. Fees go to arbitrators and the community float fund. See [Fees and trade bonds](fees.md).
+
+## Do I need to prove who I am?
+
+No. ExchangeZ has no sign-up and no identity checks. But a money (fiat) payment shares some personal details with your trade partner, like your name. See [What your trade partner sees](payment-methods.md#what-your-trade-partner-sees).
+
+## Will my trade partner see my name?
+
+For most money (fiat) payment methods, yes, once the trade starts. They need it to pay you or check your payment. Atomic swaps and other crypto share nothing personal. See [Payment methods and privacy](payment-methods.md).
+
+## Can ExchangeZ or the arbitrator take my coins?
+
+No one can move escrow coins alone. The escrow needs two of three keys: yours, your trade partner's and the arbitrator's. An honest trade is paid out by the two traders. The arbitrator only signs a payout in a dispute, together with one of the traders.
+
+## Can I keep my coins in my usual wallet, like Coinomi?
+
+Not while you trade. ExchangeZ needs its own wallet (your node's wallet) to lock coins in a trade's escrow. Send coins from your usual wallet to ExchangeZ when you want to trade, and back afterwards. For atomic swaps, you can have claimed coins sent straight to your own address. See [Getting your coins out faster](swaps.md#getting-your-coins-out-faster).
+
+## Why does my wallet show a new address every time?
+
+For privacy. Every address it has shown you stays yours and never expires. Your balance is all of them added up.
+
+## Why can't I pay right away after taking an offer?
+
+The coins first have to be safely in the escrow. ExchangeZ shows the payment details after 10 BitcoinZ confirmations, about 25 minutes. See [Wait for the escrow](buying.md#3-wait-for-the-escrow).
+
+## The fee says more than 1.5%. Why?
+
+Both trade fees together are at least $0.05 per trade. On a very small trade, that minimum is a large percentage. See [Fees and trade bonds](fees.md).
+
+## What happens if I close ExchangeZ during a trade?
+
+Nothing is lost: the coins stay in the escrow, and the trade continues when you start ExchangeZ again. But your trade partner may be waiting for you, and deadlines keep running. Keep ExchangeZ running until your trades are done. Your offers are hidden while it's closed.
+
+## What happens if my trade partner disappears?
+
+Wait for the deadline, then open a dispute. The arbitrator can give you their trade bond. See [Disputes](disputes.md).
+
+## I sent coins to an escrow address by mistake. Can I get them back?
+
+While the trade is open, open a dispute: the arbitrator can return extra coins in the escrow. After the trade is over, they can't be recovered. That's why the app hides escrow addresses.
+
+## Someone in chat asked me to send coins to an address. Should I?
+
+**No.** Nobody will ever ask you to send coins anywhere. The app moves trade coins by itself. It's a scam. See [Staying safe](safety.md).
+
+## Can I trade BTCZ for Monero (XMR)?
+
+Yes, with XMR as the payment method: your trade partner sends XMR by hand, like any other crypto. Trades with the XMR locked in escrow too are planned.
+
+## Where do I get help?
+
+Ask on [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf), or report a bug on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues).

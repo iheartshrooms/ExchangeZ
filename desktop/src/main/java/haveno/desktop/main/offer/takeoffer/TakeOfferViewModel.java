@@ -758,7 +758,7 @@ class TakeOfferViewModel extends ActivatableWithDataModel<TakeOfferDataModel> im
     }
 
     public String getSecurityDepositInfo() {
-        return OfferViewModelUtil.getTradeFeeWithFiatEquivalentAndPercentage(offerUtil,
+        return OfferViewModelUtil.getTradeBondWithFiatEquivalentAndPercentage(offerUtil,
                 dataModel.getSecurityDeposit(),
                 dataModel.getAmount().get(),
                 xmrFormatter);

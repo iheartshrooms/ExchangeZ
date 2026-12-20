@@ -305,6 +305,23 @@ public class OptionParsersTest {
     }
 
     @Test
+    public void testMarketPriceOffersSendNoFixedPrice() {
+        var market = new CreateOfferOptionParser(new String[]{
+                PASSWORD_OPT, "createoffer", "--payment-account-id=acct", "--direction=sell", "--currency-code=usd",
+                "--amount=200000", "--market-price-margin=2", "--security-deposit=0.15"
+        }).parse();
+        assertTrue(market.isUsingMktPriceMargin());
+        assertEquals("", market.getFixedPrice());
+
+        var fixed = new CreateOfferOptionParser(new String[]{
+                PASSWORD_OPT, "createoffer", "--payment-account-id=acct", "--direction=sell", "--currency-code=usd",
+                "--amount=200000", "--fixed-price=0.000026", "--security-deposit=0.15"
+        }).parse();
+        assertFalse(fixed.isUsingMktPriceMargin());
+        assertEquals("0.000026", fixed.getFixedPrice());
+    }
+
+    @Test
     public void testOfferEditsKeepExplicitReplacementValues() {
         var market = new EditOfferOptionParser(new String[]{
                 PASSWORD_OPT, "editoffer", "--offer-id=offer", "--market-price-margin=1.5",

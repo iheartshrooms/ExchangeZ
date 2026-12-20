@@ -472,7 +472,9 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     }
 
     private String formatAmount(Offer offer, boolean decimalAligned) {
-        return DisplayUtils.formatAmount(offer, GUIUtil.AMOUNT_DECIMALS, decimalAligned, maxPlacesForAmount.get(), btcFormatter);
+        // BitcoinZ amounts run to thousands of coins, so cents are enough and the column stays readable
+        int decimals = BtczOfferService.isBitcoinZ() ? 2 : GUIUtil.AMOUNT_DECIMALS;
+        return DisplayUtils.formatAmount(offer, decimals, decimalAligned, maxPlacesForAmount.get(), btcFormatter);
     }
 
 

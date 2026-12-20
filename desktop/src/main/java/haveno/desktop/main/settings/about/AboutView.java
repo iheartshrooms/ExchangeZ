@@ -143,7 +143,7 @@ private final FilterManager filterManager;
         // for arbitrators
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.registerArbitrator"),
                 Res.get("setting.about.shortcuts.registerArbitrator.value",
-                        Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "n")));
+                        Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "r")));
 
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.registerMediator"),
                 Res.get("setting.about.shortcuts.registerMediator.value",
@@ -151,7 +151,7 @@ private final FilterManager filterManager;
 
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.openSignPaymentAccountsWindow"),
                 Res.get("setting.about.shortcuts.openSignPaymentAccountsWindow.value",
-                        Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "s")));
+                        Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "i")));
 
         // only for maintainers
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.sendAlertMsg"),

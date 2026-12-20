@@ -45,9 +45,24 @@ public class OfferViewModelUtil {
                                                                     BigInteger tradeFee,
                                                                     BigInteger tradeAmount,
                                                                     CoinFormatter formatter) {
+        return getAmountWithFiatEquivalentAndPercentage(offerUtil, tradeFee, tradeAmount, formatter, GUIUtil.getOfTradeAmountText());
+    }
+
+    // a trade bond has its own minimum, so it is described without the fee minimum
+    public static String getTradeBondWithFiatEquivalentAndPercentage(OfferUtil offerUtil,
+                                                                    BigInteger tradeBond,
+                                                                    BigInteger tradeAmount,
+                                                                    CoinFormatter formatter) {
+        return getAmountWithFiatEquivalentAndPercentage(offerUtil, tradeBond, tradeAmount, formatter, GUIUtil.getOfTradeAmountTextForBond());
+    }
+
+    private static String getAmountWithFiatEquivalentAndPercentage(OfferUtil offerUtil,
+                                                                   BigInteger tradeFee,
+                                                                   BigInteger tradeAmount,
+                                                                   CoinFormatter formatter,
+                                                                   String ofTradeAmountText) {
         String feeAsXmr = HavenoUtils.formatXmr(tradeFee, true);
-        String percentage;
-        percentage = GUIUtil.getPercentage(tradeFee, tradeAmount) + " " + GUIUtil.getOfTradeAmountText();
+        String percentage = GUIUtil.getPercentage(tradeFee, tradeAmount) + " " + ofTradeAmountText;
         return offerUtil.getFeeInUserFiatCurrency(tradeFee,
                 formatter)
                 .map(VolumeUtil::formatAverageVolumeWithCode)

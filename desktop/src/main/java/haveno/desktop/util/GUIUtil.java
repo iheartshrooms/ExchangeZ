@@ -876,10 +876,19 @@ public class GUIUtil {
         return result;
     }
 
+    public static String getPercentageOfTradeAmountForBond(BigInteger tradeBond, BigInteger tradeAmount) {
+        return " (" + getPercentage(tradeBond, tradeAmount) + " " + getOfTradeAmountTextForBond() + ")";
+    }
+
     // ExchangeZ: a fee's share of a small trade can look large, since the fees for a trade have a minimum
     public static String getOfTradeAmountText() {
         if (!BtczOfferService.isBitcoinZ()) return Res.get("guiUtil.ofTradeAmount");
         return Res.get("guiUtil.ofTradeAmount.btcz", BtczTradeRules.MIN_TOTAL_FEE_USD.toPlainString());
+    }
+
+    public static String getOfTradeAmountTextForBond() {
+        if (!BtczOfferService.isBitcoinZ()) return Res.get("guiUtil.ofTradeAmount");
+        return Res.get("guiUtil.ofTradeAmount.btczBond", BtczTradeRules.MIN_DEPOSIT_USD.toPlainString());
     }
 
     public static String getPercentage(BigInteger part, BigInteger total) {
