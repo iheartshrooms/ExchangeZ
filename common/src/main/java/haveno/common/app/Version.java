@@ -32,7 +32,8 @@ public class Version {
     // 1st digit: Mandatory protocol or consensus changes from upstream.
     // 2nd digit: Non-mandatory updates, patches, or minor improvements from upstream.
     // 3rd digit: Network-specific builds. This is reserved for forks and is never set by upstream.
-    public static final String VERSION = "1.14.0";
+    // ExchangeZ: numbered on its own from 0.1.0 (forked from Haveno 1.14.0); installers only upgrade to a higher version
+    public static final String VERSION = "0.1.0";
 
     // Increment when the user agreement changes, independently of the application version.
     public static final int TAC_VERSION = 2;

@@ -125,6 +125,7 @@ import java.util.stream.Collectors;
 @Singleton
 public class HavenoSetup {
     private static final String VERSION_FILE_NAME = "version";
+    static final String HAVENO_VERSION_AT_FORK = "1.14.0"; // ExchangeZ: the Haveno version ExchangeZ forked from
 
     private static final int STARTUP_TIMEOUT_MINUTES = 5;
 
@@ -580,6 +581,8 @@ public class HavenoSetup {
     }
 
     public static boolean hasDowngraded(String lastVersion) {
+        // ExchangeZ: builds from before its own numbering wrote Haveno's version, which is not a newer ExchangeZ
+        if (HAVENO_VERSION_AT_FORK.equals(lastVersion)) return false;
         return lastVersion != null && Version.isNewVersion(lastVersion, Version.VERSION);
     }
 
