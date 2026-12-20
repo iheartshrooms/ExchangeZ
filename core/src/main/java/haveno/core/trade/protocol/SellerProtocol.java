@@ -37,6 +37,7 @@ package haveno.core.trade.protocol;
 import haveno.common.ThreadUtils;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.trade.SellerTrade;
 import haveno.core.trade.Trade;
 import haveno.core.trade.protocol.tasks.ApplyFilter;
@@ -103,6 +104,32 @@ public class SellerProtocol extends DisputeProtocol {
 
     public void onPaymentReceived(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         log.info(TradeProtocol.LOG_HIGHLIGHT + "SellerProtocol.onPaymentReceived() for {} {}", trade.getClass().getSimpleName(), trade.getShortId());
+
+        // restore missing deposit records on the trade thread before checking the amounts
+        boolean missingDeposit = !BtczOfferService.isBitcoinZ() && (trade.getMakerDepositTx() == null || (!trade.hasBuyerAsTakerWithoutDeposit() && trade.getTakerDepositTx() == null)); // bitcoinz trades have no monero deposit records
+        if (missingDeposit && trade.isPaymentSentMessageProcessed() && !trade.isPayoutPublished()) {
+            ThreadUtils.execute(() -> {
+                try {
+                    synchronized (trade.getLock()) {
+                        trade.updateWallet();
+                        trade.recoverIfMissingWalletData();
+                    }
+                } catch (Exception e) {
+                    errorMessageHandler.handleErrorMessage("Error confirming payment received: " + e.getMessage());
+                    return;
+                }
+                confirmPaymentReceived(resultHandler, errorMessageHandler);
+            }, trade.getId());
+        } else {
+            confirmPaymentReceived(resultHandler, errorMessageHandler);
+        }
+    }
+
+    private void confirmPaymentReceived(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        if (!trade.isPayoutPublished() && !trade.hasValidDepositAmounts()) {
+            errorMessageHandler.handleErrorMessage("Cannot confirm payment received without valid deposits for trade " + trade.getShortId());
+            return;
+        }
 
         // advance trade state
         if (trade.isPaymentSentMessageProcessed()) {

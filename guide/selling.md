@@ -28,7 +28,7 @@ ExchangeZ **sets aside** the BTCZ the offer needs. Your top bar shows it under *
 
 ## Managing your offers
 
-Your offer appears under **Portfolio → My open offers**. There you can:
+Your offer appears under **Trades → My open offers**. There you can:
 
 - **Pause** it with its switch,
 - **Edit** it,
@@ -39,7 +39,7 @@ Your app must stay running for your offer to be taken. While ExchangeZ is closed
 
 ## 3. When someone takes it
 
-ExchangeZ tells you the offer was taken. The trade appears under **Portfolio → Open trades**.
+ExchangeZ tells you the offer was taken. The trade appears under **Trades → Open trades**.
 
 Your BTCZ and your trade bond go into the **trade escrow**, together with the buyer's trade bond. Wait for the buyer's payment. You don't need to do anything until then.
 
@@ -60,4 +60,4 @@ If the payment hasn't arrived, or something doesn't match, don't confirm. Ask th
 
 ## 5. Done
 
-The escrow pays the buyer and returns your trade bond. The trade moves to **Portfolio → History**.
+The escrow pays the buyer and returns your trade bond. The trade moves to **Trades → History**.

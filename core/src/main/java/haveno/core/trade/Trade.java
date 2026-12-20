@@ -119,6 +119,7 @@ import monero.daemon.model.MoneroKeyImage;
 import monero.daemon.model.MoneroTx;
 import monero.wallet.MoneroWallet;
 import monero.wallet.MoneroWalletRpc;
+import monero.wallet.model.MoneroCheckTx;
 import monero.wallet.model.MoneroDestination;
 import monero.wallet.model.MoneroIncomingTransfer;
 import monero.wallet.model.MoneroMultisigSignResult;
@@ -602,6 +603,9 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private transient TaskLooper btczPollLooper;
     private final transient Object btczPollLock = new Object();
     private transient Long btczDepositConfirmations; // fewest confirmations of the deposits, null while unknown
+    private transient boolean btczDepositAmountsValid; // the deposits were found to pay the escrow amounts
+    private transient long btczDepositAmountsCheckedMs; // when the deposits were last checked without success
+    private static final long BTCZ_DEPOSIT_CHECK_RETRY_MS = 10000;
     private transient long btczProtocolErrorTimeMs;
     private final transient Map<String, Long> btczConfirmations = new ConcurrentHashMap<>(); // of the deposits and payout, by tx id
     @Getter
@@ -1536,6 +1540,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // recover if missing wallet data
         recoverIfMissingWalletData();
+        if (!isCancel && !hasValidDepositAmounts()) throw new IllegalStateException("Invalid deposit amounts for trade " + getId());
 
         // gather info
         String sellerPayoutAddress = getSeller().getPayoutAddressString();
@@ -1750,6 +1755,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // recover if missing wallet data
         recoverIfMissingWalletData();
+        if (!isCancel && !hasValidDepositAmounts()) throw new IllegalStateException("Invalid deposit amounts for trade " + getId());
 
         // gather relevant info
         getWallet();
@@ -4244,6 +4250,75 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
     }
 
+    public void verifyDepositsBeforeRelay() {
+        synchronized (walletLock) {
+            MoneroWallet multisigWallet = getWallet();
+            verifyDepositReceipt(multisigWallet, getSeller());
+            if (!hasBuyerAsTakerWithoutDeposit()) verifyDepositReceipt(multisigWallet, getBuyer());
+        }
+    }
+
+    private void verifyDepositReceipt(MoneroWallet multisigWallet, TradePeer trader) {
+        String hash = trader.getDepositTxHash();
+        String address = processModel.getMultisigAddress();
+        String proof = multisigWallet.getTxProof(hash, address, "");
+        MoneroCheckTx check = multisigWallet.checkTxProof(hash, address, "", proof);
+        if (!Boolean.TRUE.equals(check.isGood()) || !Boolean.TRUE.equals(check.inTxPool()) ||
+                !isValidDepositAmount(trader, check.getReceivedAmount(), trader.getDepositTxFee())) {
+            throw new IllegalArgumentException("Invalid deposit to multisig for trade " + getId() + ", txId=" + hash);
+        }
+    }
+
+    public boolean hasValidDepositAmounts() {
+        if (BtczOfferService.isBitcoinZ()) return hasValidBtczDepositAmounts();
+        return isValidDepositAmount(getSeller()) && (hasBuyerAsTakerWithoutDeposit() || isValidDepositAmount(getBuyer()));
+    }
+
+    /**
+     * ExchangeZ: whether each BitcoinZ deposit pays at least its trader's escrow amount into the
+     * trade's escrow, as this app's own node sees it, so no trader relies on the arbitrator's
+     * check alone. A swap's trade amount moves in locks that each trader checks itself, and its
+     * trade bonds can be in another coin, so swaps are not checked here.
+     */
+    private boolean hasValidBtczDepositAmounts() {
+        if (btczDepositAmountsValid || SwapTradeService.isSwap(this)) return true;
+        if (!isDepositsPublished() || processModel.getMultisigAddress() == null) return false;
+        if (System.currentTimeMillis() - btczDepositAmountsCheckedMs < BTCZ_DEPOSIT_CHECK_RETRY_MS) return false; // checked moments ago
+        btczDepositAmountsCheckedMs = System.currentTimeMillis();
+        try {
+            for (TradePeer depositor : getBtczDepositors()) {
+                BigInteger expected = BtczTradeService.getEscrowAmount(getOffer().getOfferPayload(), getAmount(), depositor == getBuyer());
+                BigInteger paid = BigInteger.ZERO;
+                for (BtczPrevOutput output : processModel.getBtczTradeService().getDepositEscrowOutputs(List.of(checkNotNull(depositor.getDepositTxHash(), "Deposit tx id is unknown")),
+                        processModel.getMultisigAddress(), 0)) {
+                    paid = paid.add(output.getAmount());
+                }
+                if (paid.compareTo(expected) < 0) {
+                    log.warn("Deposit {} of {} {} pays {} to escrow but {} is needed", depositor.getDepositTxHash(), getClass().getSimpleName(), getShortId(), paid, expected);
+                    return false;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.info("Could not check the BitcoinZ deposits of {} {} yet: {}", getClass().getSimpleName(), getShortId(), e.getMessage());
+            return false;
+        }
+        btczDepositAmountsValid = true;
+        return true;
+    }
+
+    private boolean isValidDepositAmount(TradePeer trader) {
+        MoneroTxWallet tx = trader.getDepositTx();
+        return tx != null && isValidDepositAmount(trader, tx.getIncomingAmount(), tx.getFee());
+    }
+
+    private boolean isValidDepositAmount(TradePeer trader, BigInteger received, BigInteger fee) {
+        if (received == null || fee == null || fee.signum() <= 0) return false;
+        boolean buyer = trader == getBuyer();
+        BigInteger deposit = buyer ? getBuyerSecurityDepositBeforeMiningFee() : getSellerSecurityDepositBeforeMiningFee();
+        BigInteger expected = buyer ? deposit : deposit.add(getAmount());
+        return fee.compareTo(deposit) < 0 && XmrWalletService.equalsWithinFractionError(received, expected.subtract(fee));
+    }
+
     private void setDepositTxs(List<MoneroTxWallet> txs, boolean poolChecked) {
 
         // get deposit txs
@@ -4280,6 +4355,12 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
             // check for deposit txs confirmed
             if (makerDepositTx.isConfirmed() && (hasBuyerAsTakerWithoutDeposit() || takerDepositTx.isConfirmed())) {
+
+                // keep tracking confirmations so the traders can dispute or cancel
+                if (!hasValidDepositAmounts()) {
+                    String warning = "Invalid deposit amounts for trade " + getShortId() + ". Do not send payment or release funds. Contact the arbitrator.";
+                    if (!hasErrorMessage() || !getErrorMessage().contains(warning)) prependErrorMessage(warning);
+                }
                 setStateDepositsConfirmed();
             }
 

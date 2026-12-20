@@ -291,6 +291,14 @@ The penalty outputs are a list of addresses and amounts, so where the penalty go
 
 Unlike Monero, the reserve transaction shows the arbitrator which of the maker's addresses hold the funds and how much they hold in total.
 
+## Haveno updates
+
+ExchangeZ merges Haveno's `master` (remote `upstream`, https://github.com/haveno-dex/haveno) instead of copying single commits, so Git knows what is already in and each later update brings only what is new. Monero-only changes come along too. They do no harm, since Monero stays in the code for BTCZ ⇄ XMR (step 7).
+
+| Date | Haveno commit reviewed | Notes |
+| --- | --- | --- |
+| 20 December 2026 | `63fea8b6d` (66 commits after the fork point `f3b858c`) | All merged. Adapted for BitcoinZ:<ul><li>Haveno's new deposit check (traders refuse to pay or release funds unless each deposit really paid its share into escrow) now works on BitcoinZ: each trader's own node checks that every BTCZ deposit pays its escrow amount (`Trade.hasValidBtczDepositAmounts`). Swaps are left to their own lock checks.</li><li>The seller's step that rebuilds missing Monero deposit records is skipped on BitcoinZ.</li><li>Haveno's renamed **Portfolio** tab, now **Trades**, is taken, and the guide follows.</li><li>Haveno's security policy is rewritten for ExchangeZ (`SECURITY.md`).</li><li>New from Haveno: **custom payment methods**, which let traders name a payment method the app doesn't list. On BitcoinZ they count as bank and app payments ($250 limit, 30% buyer bond).</li><li>Taking an offer from the command line now needs the offer's hash from `getoffers` (`--offer-hash`).</li></ul>Tested on regtest: a Zelle trade and a BTC atomic swap, both to payout; all tests pass. Upstream's new test files are kept as they are, so later merges stay simple. Guide screenshots of trade steps still show the old navigation bar; they are retaken with practice mode (step 12). |
+
 ## Ground rules
 
 - Follow `AGENTS.md`: match existing style, run `checkstyleMain` and compilation for changed modules.

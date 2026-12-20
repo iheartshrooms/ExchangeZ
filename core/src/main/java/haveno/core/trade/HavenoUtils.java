@@ -38,6 +38,7 @@ import haveno.core.api.XmrConnectionService;
 import haveno.core.app.HavenoSetup;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.offer.OfferPayload;
+import haveno.core.offer.OfferRestrictions;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.payment.payload.MoneyBeamAccountPayload;
 import haveno.core.payment.payload.PaymentAccountPayload;
@@ -172,7 +173,7 @@ public class HavenoUtils {
 
     // non-configurable
     public static final DecimalFormatSymbols DECIMAL_FORMAT_SYMBOLS = DecimalFormatSymbols.getInstance(Locale.US); // use the US locale as a base for all DecimalFormats (commas should be omitted from number strings)
-    public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss");
+    public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.ROOT);
     private static List<String> bip39Words = new ArrayList<String>();
 
     // shared references TODO: better way to share references?
@@ -447,7 +448,7 @@ public class HavenoUtils {
         if (challenge == null) return null;
 
         // tokenize passphrase
-        String[] words = challenge.toLowerCase().split(" ");
+        String[] words = challenge.toLowerCase(Locale.ROOT).split(" ");
 
         // collect up to first 4 letters of each word, which are unique in bip39
         List<String> prefixes = new ArrayList<String>();
@@ -455,6 +456,12 @@ public class HavenoUtils {
 
         // hash the result
         return Base64.encode(Hash.getSha256Hash(String.join(" ", prefixes).getBytes()));
+    }
+
+    // the taker signs the offer id as a nonce, so it must never be a serialized trade message
+    public static byte[] signOfferId(KeyRing keyRing, String offerId) {
+        if (!OfferRestrictions.isValidOfferId(offerId)) throw new IllegalArgumentException("Invalid offer id");
+        return sign(keyRing, offerId);
     }
 
     public static byte[] sign(KeyRing keyRing, String message) {
@@ -740,7 +747,11 @@ public class HavenoUtils {
     }
 
     public static boolean isTxNotPossible(Throwable t) {
-        return t.getMessage() != null && t.getMessage().toLowerCase().contains("tx not possible");
+        return isTxNotPossible(t.getMessage());
+    }
+
+    public static boolean isTxNotPossible(String message) {
+        return message != null && message.toLowerCase().contains("tx not possible");
     }
 
     public static boolean isTransactionRejected(Throwable t) {
