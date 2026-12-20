@@ -28,6 +28,7 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.CoreNotificationService;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.Res;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.OpenOfferManager;
@@ -135,7 +136,7 @@ public final class MediationManager extends DisputeManager<MediationDisputeList>
     @Override
     protected String getDisputeInfo(Dispute dispute) {
         String role = Res.get("shared.mediator").toLowerCase();
-        String link = "https://docs.haveno.exchange/trading-rules.html#mediation";
+        String link = AppInfo.GUIDE + "disputes.html";
         return Res.get("support.initialInfo", role, role, link);
     }
 

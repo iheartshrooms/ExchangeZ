@@ -31,7 +31,9 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.TextAlignment;
 
 import javax.annotation.Nullable;
 
@@ -115,9 +117,13 @@ public class FundWalletInfoWindow extends TxHeroWindow<FundWalletInfoWindow> {
         if (parts[1] != null) {
             Label detail = new AutoTooltipLabel(parts[1]);
             detail.getStyleClass().add("confirm-send-row-fiat");
+            detail.setWrapText(true); // long details wrap instead of cutting off the row label
+            detail.setTextAlignment(TextAlignment.RIGHT);
             valueBox.getChildren().add(detail);
         }
-        return detailRow(labelText, valueBox);
+        HBox row = detailRow(labelText, valueBox);
+        ((Region) row.getChildren().get(0)).setMinWidth(Region.USE_PREF_SIZE); // never shorten the row label
+        return row;
     }
 
     // splits "0.15 XMR (≈ 53.18 USD / 15.00% of trade amount)" into amount and detail

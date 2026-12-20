@@ -20,6 +20,7 @@ package haveno.desktop.main.overlays.windows;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.ThreadUtils;
 import haveno.common.UserThread;
+import haveno.common.config.Config;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
@@ -76,7 +77,7 @@ public class RemoveOfferWindow extends ConfirmationWindow<RemoveOfferWindow> {
 
     @Override
     protected void addContent() {
-        String price = offer.getPrice() == null ? Res.get("shared.na") : FormattingUtils.formatPrice(offer.getPrice()) + " " + offer.getCounterCurrencyCode() + "/XMR";
+        String price = offer.getPrice() == null ? Res.get("shared.na") : FormattingUtils.formatPrice(offer.getPrice()) + " " + offer.getCounterCurrencyCode() + "/" + Config.baseCurrencyNetwork().getCurrencyCode();
         VBox header = hero(MaterialDesignIcon.DELETE, "confirm-send-icon", headLine,
                 HeroWindowComponents.amount(HavenoUtils.formatXmr(offer.getAmount()), Res.getBaseCurrencyCode(), "review-hero-amount", true),
                 Res.get("popup.removeOffer.subtitle", StringUtils.capitalize(Res.get(offer.getDirection() == OfferDirection.BUY ? "shared.buy" : "shared.sell")),

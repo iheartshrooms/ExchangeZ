@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 250" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-label="How a trade works: offer, take, escrow, payment, release">
+  <rect x="0" y="0" width="980" height="250" rx="14" fill="#f5f7fb"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/>
+    </marker>
+  </defs>
+  <g font-size="15" text-anchor="middle">
+    <g transform="translate(30,40)">
+      <rect width="160" height="150" rx="12" fill="#ffffff" stroke="#d5dbe6"/>
+      <circle cx="80" cy="34" r="18" fill="#2456c7"/><text x="80" y="40" fill="#fff" font-weight="700" font-size="17">1</text>
+      <text x="80" y="80" font-weight="700" fill="#1d2433">Post an offer</text>
+      <text x="80" y="104" fill="#4a5468" font-size="13">A seller (or buyer)</text>
+      <text x="80" y="122" fill="#4a5468" font-size="13">lists price, amount</text>
+      <text x="80" y="140" fill="#4a5468" font-size="13">and payment method</text>
+    </g>
+    <g transform="translate(220,40)">
+      <rect width="160" height="150" rx="12" fill="#ffffff" stroke="#d5dbe6"/>
+      <circle cx="80" cy="34" r="18" fill="#2456c7"/><text x="80" y="40" fill="#fff" font-weight="700" font-size="17">2</text>
+      <text x="80" y="80" font-weight="700" fill="#1d2433">Take it</text>
+      <text x="80" y="104" fill="#4a5468" font-size="13">Another trader</text>
+      <text x="80" y="122" fill="#4a5468" font-size="13">accepts the offer</text>
+    </g>
+    <g transform="translate(410,40)">
+      <rect width="160" height="150" rx="12" fill="#eef6ee" stroke="#9cc79c"/>
+      <circle cx="80" cy="34" r="18" fill="#2e8b3e"/><text x="80" y="40" fill="#fff" font-weight="700" font-size="17">3</text>
+      <text x="80" y="80" font-weight="700" fill="#1d2433">Trade escrow</text>
+      <text x="80" y="104" fill="#4a5468" font-size="13">BTCZ and both</text>
+      <text x="80" y="122" fill="#4a5468" font-size="13">trade bonds are</text>
+      <text x="80" y="140" fill="#4a5468" font-size="13">locked (2 of 3 keys)</text>
+    </g>
+    <g transform="translate(600,40)">
+      <rect width="160" height="150" rx="12" fill="#ffffff" stroke="#d5dbe6"/>
+      <circle cx="80" cy="34" r="18" fill="#2456c7"/><text x="80" y="40" fill="#fff" font-weight="700" font-size="17">4</text>
+      <text x="80" y="80" font-weight="700" fill="#1d2433">Buyer pays</text>
+      <text x="80" y="104" fill="#4a5468" font-size="13">outside the app,</text>
+      <text x="80" y="122" fill="#4a5468" font-size="13">then clicks</text>
+      <text x="80" y="140" fill="#4a5468" font-size="13">"Payment sent"</text>
+    </g>
+    <g transform="translate(790,40)">
+      <rect width="160" height="150" rx="12" fill="#ffffff" stroke="#d5dbe6"/>
+      <circle cx="80" cy="34" r="18" fill="#2456c7"/><text x="80" y="40" fill="#fff" font-weight="700" font-size="17">5</text>
+      <text x="80" y="80" font-weight="700" fill="#1d2433">Release</text>
+      <text x="80" y="104" fill="#4a5468" font-size="13">Seller confirms;</text>
+      <text x="80" y="122" fill="#4a5468" font-size="13">buyer gets BTCZ,</text>
+      <text x="80" y="140" fill="#4a5468" font-size="13">bonds go back</text>
+    </g>
+  </g>
+  <g stroke="#8a94a6" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="192" y1="115" x2="216" y2="115"/>
+    <line x1="382" y1="115" x2="406" y2="115"/>
+    <line x1="572" y1="115" x2="596" y2="115"/>
+    <line x1="762" y1="115" x2="786" y2="115"/>
+  </g>
+  <text x="490" y="226" text-anchor="middle" font-size="13" fill="#4a5468">If something goes wrong, the arbitrator (the third key) decides who gets the coins.</text>
+</svg>

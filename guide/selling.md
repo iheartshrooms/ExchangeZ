@@ -1,0 +1,63 @@
+# Selling BTCZ
+
+There are two ways to sell: **post your own offer** and wait for a buyer, or **take a buyer's offer** from the list. Taking an offer works like [buying](buying.md), with the roles swapped. This page shows how to post an offer.
+
+Before you start, you need [your node connected](getting-started.md#3-connect-your-nodes), [a payment method](getting-started.md#6-add-a-payment-method) for how you want to be paid, and BTCZ in your wallet for the amount you sell plus your trade bond and fee. See [Fees and trade bonds](fees.md).
+
+## 1. Create the offer
+
+Click **Sell BTCZ**, pick **Money (fiat)** or **Crypto**, then click **Create offer to sell BTCZ**. Choose your payment method.
+
+![Creating an offer](images/create-offer.png)
+
+- **Amount:** the most BTCZ you want to sell in this offer.
+- **Minimum amount:** the smallest trade you accept. A buyer can take any amount between the two. Leave it equal to the amount if you only want to sell all at once.
+- **Price:** either a **fixed price**, or a **% above or below the market price**, which follows the market until someone takes the offer.
+- For money (fiat) offers, ExchangeZ rounds the money amount to whole units (for example whole dollars) and adjusts the BTCZ amounts to match, so they may change a little after you type them.
+- **Auto-pause price (optional):** with a market-based price, your offer pauses by itself if the market price moves past this.
+
+Under the options you can also make a **private offer (needs a passphrase)**: only people you give the passphrase to can take it.
+
+Click **Next step**. ExchangeZ shows your trade fee and trade bond. As the person who posts the offer, you pay the lower fee (0.1%, or nothing for atomic swaps).
+
+## 2. Post it
+
+Click **Review: Place offer to sell BTCZ for …**, check the details, and confirm.
+
+ExchangeZ **sets aside** the BTCZ the offer needs. Your top bar shows it under **Set aside for offers**. The coins stay in your wallet until someone takes the offer.
+
+## Managing your offers
+
+Your offer appears under **Portfolio → My open offers**. There you can:
+
+- **Pause** it with its switch,
+- **Edit** it,
+- **Duplicate** it, to start a new offer with the same settings,
+- **Remove** it, which frees the set-aside coins.
+
+Your app must stay running for your offer to be taken. While ExchangeZ is closed, your offers are hidden from others.
+
+## 3. When someone takes it
+
+ExchangeZ tells you the offer was taken. The trade appears under **Portfolio → Open trades**.
+
+Your BTCZ and your trade bond go into the **trade escrow**, together with the buyer's trade bond. Wait for the buyer's payment. You don't need to do anything until then.
+
+## 4. Check that the money arrived
+
+When the buyer clicks "Payment sent", ExchangeZ tells you. Now check your bank or payment app yourself.
+
+![Confirm receipt of the payment](images/trade-confirm.png)
+
+- Check that the **full amount** arrived, in your account, **from the name shown** for the buyer.
+- A screenshot or email from the buyer is **not** proof. Only your own account counts.
+- For bank payments that can be reversed (chargebacks), make sure the money has really settled before you confirm.
+- For crypto, ExchangeZ shows the buyer's transaction ID with a link to check it on a block explorer.
+
+Only then click to confirm receipt. **This can't be undone:** it releases your BTCZ to the buyer.
+
+If the payment hasn't arrived, or something doesn't match, don't confirm. Ask the buyer in **trader chat** first. If you can't sort it out, open a dispute. See [Disputes](disputes.md).
+
+## 5. Done
+
+The escrow pays the buyer and returns your trade bond. The trade moves to **Portfolio → History**.

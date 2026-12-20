@@ -336,7 +336,7 @@ public class PendingTradesViewModel extends ActivatableWithDataModel<PendingTrad
         if (trade != null && trade.getOffer() != null && trade.getAmount() != null) {
             BigInteger securityDeposit = trade.getSecurityDepositBeforeMiningFee();
 
-            String percentage = GUIUtil.getPercentageOfTradeAmount(securityDeposit, trade.getAmount());
+            String percentage = GUIUtil.getPercentageOfTradeAmountForBond(securityDeposit, trade.getAmount());
             return HavenoUtils.formatXmr(securityDeposit, true) + percentage;
         } else {
             return "";

@@ -24,6 +24,9 @@ import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.app.AppInfo;
+import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.locale.Country;
 import haveno.core.locale.CountryUtil;
 import haveno.core.locale.Res;
@@ -176,7 +179,9 @@ import static haveno.desktop.util.FormBuilder.addLabel;
 import static haveno.desktop.util.FormBuilder.addTopLabelListView;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -329,7 +334,7 @@ public class TraditionalAccountsView extends PaymentAccountsView<GridPane, Tradi
             new Popup().information(Res.get("payment.f2f.info"))
                     .width(700)
                     .closeButtonText(Res.get("payment.f2f.info.openURL"))
-                    .onClose(() -> GUIUtil.openWebPage("https://docs.haveno.exchange/overview/payment-methods/F2F"))
+                    .onClose(() -> GUIUtil.openWebPage(AppInfo.GUIDE + "payment-methods.html#face-to-face"))
                     .actionButtonText(Res.get("shared.iUnderstand"))
                     .onAction(() -> doSaveNewAccount(paymentAccount))
                     .show();
@@ -374,6 +379,12 @@ public class TraditionalAccountsView extends PaymentAccountsView<GridPane, Tradi
             if (PaymentMethod.hasChargebackRisk(paymentAccount.getPaymentMethod(), paymentAccount.getTradeCurrencies())) {
                 limitsInfoKey = "payment.limits.info.withSigning";
                 initialLimit = HavenoUtils.formatXmr(OfferRestrictions.TOLERATED_SMALL_TRADE_AMOUNT, true);
+                if (BtczOfferService.isBitcoinZ()) {
+                    // bitcoinz buyers get a share of the limit until their account has been trusted for two months
+                    limitsInfoKey = "payment.limits.info.btcz";
+                    initialLimit = HavenoUtils.formatXmr(new BigDecimal(maxTradeLimit).multiply(BtczTradeRules.NEW_ACCOUNT_LIMIT_PCT)
+                            .setScale(0, RoundingMode.FLOOR).toBigIntegerExact(), true);
+                }
             }
 
             new Popup().information(Res.get(limitsInfoKey,

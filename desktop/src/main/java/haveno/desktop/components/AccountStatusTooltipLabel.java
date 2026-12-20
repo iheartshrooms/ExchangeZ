@@ -20,6 +20,7 @@ package haveno.desktop.components;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.UserThread;
 import haveno.core.account.sign.SignedWitnessService;
+import haveno.core.app.AppInfo;
 import haveno.core.locale.Res;
 import haveno.core.offer.OfferRestrictions;
 import haveno.core.trade.HavenoUtils;
@@ -106,7 +107,7 @@ public class AccountStatusTooltipLabel extends AutoTooltipLabel {
         learnMoreLink.setWrapText(true);
         learnMoreLink.setPadding(new Insets(10, 10, 2, 10));
         learnMoreLink.getStyleClass().addAll("very-small-text");
-        learnMoreLink.setOnAction((e) -> GUIUtil.openWebPage("https://docs.haveno.exchange/overview/account-limits"));
+        learnMoreLink.setOnAction((e) -> GUIUtil.openWebPage(AppInfo.GUIDE + "payment-methods.html#trusted-accounts"));
 
         VBox vBox = new VBox(2, titleLabel, infoLabel, buyLabel, waitLabel, learnMoreLink);
         vBox.setPadding(new Insets(2, 0, 2, 0));

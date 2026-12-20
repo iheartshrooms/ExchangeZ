@@ -154,7 +154,8 @@ public class CreateOfferOptionParser extends AbstractMethodOptionParser implemen
     }
 
     public String getFixedPrice() {
-        return options.has(fixedPriceOpt) ? options.valueOf(fixedPriceOpt) : "0.00";
+        // no fixed price is sent for a market price offer, which the daemon would refuse as both
+        return options.has(fixedPriceOpt) ? options.valueOf(fixedPriceOpt) : "";
     }
 
     public double getSecurityDepositPct() {

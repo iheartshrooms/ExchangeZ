@@ -168,7 +168,7 @@ public class CoinUtil {
         checkOfferAmountRange(amount, minAmount, maxAmount);
 
         // round to nearest 4 decimals
-        BigInteger factor = BigInteger.TEN.pow(8); // 4 decimals in XMR (12 total) = 10^(12-4) = 10^8
+        BigInteger factor = BigInteger.TEN.pow(HavenoUtils.getAtomicUnitExponent() - 4); // 4 decimals of the base coin, e.g. 10^8 for XMR (12 decimals) and 10^4 for BTCZ (8)
         BigInteger roundedAmount = amount.add(factor.divide(BigInteger.valueOf(2)))
                 .divide(factor)
                 .multiply(factor);

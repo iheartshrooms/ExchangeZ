@@ -17,6 +17,7 @@
 
 package haveno.core.util.coin;
 
+import haveno.common.config.Config;
 import haveno.core.monetary.Price;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.xmr.wallet.Restrictions;
@@ -165,5 +166,18 @@ public class CoinUtilTest {
                         1));
         assertTrue(result.compareTo(minAmount) >= 0 && result.compareTo(maxAmount) <= 0,
                 "Adjusted amount must stay within [min, max].");
+    }
+
+    @Test
+    public void testRoundedAmount4DecimalsUsesBitcoinZDecimals() {
+        new Config("--" + Config.BASE_CURRENCY_NETWORK + "=BTCZ_MAINNET");
+        try {
+            // 317020.0119 BTCZ keeps its 4 decimals instead of being rounded to a whole coin
+            BigInteger amount = new BigInteger("31702001190000");
+            assertEquals(amount, CoinUtil.getRoundedAmount4Decimals(amount, null, null));
+            assertEquals(new BigInteger("31702001190000"), CoinUtil.getRoundedAmount4Decimals(new BigInteger("31702001189999"), null, null));
+        } finally {
+            new Config();
+        }
     }
 }
