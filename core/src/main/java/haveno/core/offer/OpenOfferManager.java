@@ -62,6 +62,7 @@ import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.model.BtczReserveTx;
+import haveno.core.btcz.model.BtczReservedFunds;
 import haveno.core.exceptions.TradePriceOutOfToleranceException;
 import haveno.core.filter.FilterManager;
 import haveno.core.locale.Res;
@@ -1461,8 +1462,12 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     }
                 } else {
 
+                    // a reserve signed before a BitcoinZ network upgrade is refused after it, so it is signed again and the offer posted again
+                    boolean reserveSignedAgain = !isMoneroNetwork() && signBtczReserveAgainIfStale(openOffer);
+
                     // validate or reset non-pending state
                     try {
+                        if (reserveSignedAgain) throw new IllegalStateException("Reserve tx was signed again after a BitcoinZ network upgrade");
                         validateSignedState(openOffer);
                         resultHandler.handleResult(null); // done processing if non-pending state is valid
                         return;
@@ -1552,6 +1557,23 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    // signs an available or paused offer's BitcoinZ reserve again if a network upgrade has made its signatures invalid
+    private boolean signBtczReserveAgainIfStale(OpenOffer openOffer) {
+        if (openOffer.getReserveTxHash() == null || !(openOffer.isAvailable() || openOffer.isDeactivated())) return false;
+        Optional<BtczReservedFunds> signedAgain;
+        try {
+            signedAgain = btczOfferService.signReserveAgainIfStale(openOffer.getId());
+        } catch (RuntimeException e) {
+            log.warn("Could not check the reserve tx of offer {} for a BitcoinZ network upgrade: {}", openOffer.getId(), e.getMessage());
+            return false;
+        }
+        if (signedAgain.isEmpty()) return false;
+        openOffer.setReserveTxHash(signedAgain.get().getReserveTxId());
+        openOffer.setReserveTxHex(signedAgain.get().getReserveTxHex());
+        requestPersistence();
+        return true;
     }
 
     private void validateSignedState(OpenOffer openOffer) {

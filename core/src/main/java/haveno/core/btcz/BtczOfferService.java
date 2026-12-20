@@ -25,6 +25,7 @@ import haveno.core.btcz.BtczTradeRules.PaymentGroup;
 import haveno.core.btcz.BtczTradeRules.Shares;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
+import haveno.core.btcz.model.BtczReservedFunds;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.monetary.Price;
@@ -53,6 +54,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -631,6 +633,15 @@ public class BtczOfferService {
      */
     public void release(String offerId) {
         reservedFundsService.release(offerId);
+    }
+
+    /**
+     * Signs an offer's BitcoinZ reserve again if a network upgrade has made its signatures invalid.
+     *
+     * @see BtczReservedFundsService#signAgainIfStale(String)
+     */
+    public Optional<BtczReservedFunds> signReserveAgainIfStale(String offerId) {
+        return reservedFundsService.signAgainIfStale(offerId);
     }
 
     public boolean hasReservedFunds(String offerId) {

@@ -772,6 +772,23 @@ public class BtczWalletService {
     }
 
     /**
+     * Signs this wallet's inputs of a signed transaction again, under the network upgrade of the
+     * next block. A BitcoinZ signature commits to the network upgrade it was made under (ZIP 243),
+     * so a transaction signed before an upgrade is refused once the upgrade is active.
+     * Signatures are deterministic, so while the upgrade is the same the transaction comes back
+     * unchanged.
+     *
+     * @return the transaction signed again, as raw hex
+     * @throws IllegalStateException if the wallet cannot sign all of its inputs
+     */
+    public String signAgain(String txHex) {
+        checkHex(txHex);
+        JsonObject result = rpc.call("signrawtransaction", txHex).getAsJsonObject();
+        if (!getBoolean(result, "complete")) throw new IllegalStateException("Could not sign the transaction again: " + result.get("errors"));
+        return result.get("hex").getAsString();
+    }
+
+    /**
      * The data an input's script pushes, such as a swap claim's signature, secret and script.
      */
     public List<byte[]> getInputPushes(String txHex, int inputIndex) {
