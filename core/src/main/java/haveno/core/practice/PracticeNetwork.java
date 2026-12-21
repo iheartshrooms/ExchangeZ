@@ -17,6 +17,7 @@
 
 package haveno.core.practice;
 
+import com.google.gson.JsonElement;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.app.DevEnv;
@@ -45,8 +46,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleObjectProperty;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
@@ -73,7 +76,9 @@ public class PracticeNetwork {
     static final BigDecimal PIECE = new BigDecimal("250000");
     static final int CONSOLIDATE_BLOCKS = 40;
     static final BigDecimal ROBOT_COINS = new BigDecimal("1000000");
-    static final BigDecimal ROBOT_LOW_BALANCE = new BigDecimal("400000");
+    static final BigDecimal ROBOT_MORE_COINS = new BigDecimal("500000");
+    static final BigDecimal ROBOT_LOW_BALANCE = new BigDecimal("300000"); // enough for two more offers
+
     static final int ROBOT_SECONDS = 10;
     static final int BLOCK_SECONDS = 15;
     static final int START_HEIGHT = 400; // past BitcoinZ's network upgrades (Canopy at 300 on regtest), with coins old enough to spend
@@ -101,6 +106,9 @@ public class PracticeNetwork {
     @Nullable
     private PracticeRobot robot;
     @Nullable
+    private PracticeArbitrator robotArbitrator;
+    private final ObjectProperty<RobotBehaviour> behaviour = new SimpleObjectProperty<>(RobotBehaviour.PERFECT);
+    @Nullable
     private ScheduledExecutorService executor;
     private volatile boolean started;
     private long blocksMined;
@@ -112,10 +120,38 @@ public class PracticeNetwork {
         this.config = config;
         this.walletService = walletService;
         this.connectionService = connectionService;
+        if (config.practice) loadBehaviour();
     }
 
     public boolean isPractice() {
         return config.practice;
+    }
+
+    /**
+     * How the robot traders behave, kept in the practice folder.
+     */
+    public ObjectProperty<RobotBehaviour> behaviourProperty() {
+        return behaviour;
+    }
+
+    private File getBehaviourFile() {
+        return new File(getDir(), "robot-behaviour");
+    }
+
+    private void loadBehaviour() {
+        try {
+            if (getBehaviourFile().isFile()) behaviour.set(RobotBehaviour.valueOf(Files.readString(getBehaviourFile().toPath()).trim()));
+        } catch (IOException | IllegalArgumentException e) {
+            log.info("Practice robots behave perfectly, since their saved behaviour could not be read: {}", e.getMessage());
+        }
+        behaviour.addListener((observable, oldValue, newValue) -> {
+            try {
+                Files.createDirectories(getDir().toPath());
+                Files.writeString(getBehaviourFile().toPath(), newValue.name());
+            } catch (IOException e) {
+                log.warn("Could not save how the practice robots behave: {}", e.getMessage());
+            }
+        });
     }
 
     /**
@@ -234,19 +270,30 @@ public class PracticeNetwork {
         robotApp = new PracticeHelperApp("robot trader", new File(base, "practice-robot"), Config.PRACTICE_ROBOT_PORT,
                 Config.PRACTICE_ROBOT_PORT + 20, Config.PRACTICE_ROBOT_PORT + 10);
         robotApp.start(binary, commonArgs());
-        robot = new PracticeRobot(robotApp);
+        robot = new PracticeRobot(robotApp, behaviour::get);
         robot.setUpAccounts();
+        robotArbitrator = new PracticeArbitrator(arbitrator, robot);
     }
 
     // the robot keeps enough coins for its offers and trades
     private void fundRobot() {
         BtczRpcClient robotRpc = robotApp.getBtczRpc();
-        // coins on their way count too, so the robot is not paid twice
-        BigDecimal balance = robotRpc.call("getbalance").getAsBigDecimal().add(robotRpc.call("getunconfirmedbalance").getAsBigDecimal());
-        if (balance.compareTo(ROBOT_LOW_BALANCE) >= 0) return;
+        // coins not set aside for offers count, including coins on their way, so the robot is not paid twice
+        BigDecimal available = BigDecimal.ZERO;
+        for (JsonElement output : robotRpc.call("listunspent", 0).getAsJsonArray()) {
+            available = available.add(output.getAsJsonObject().get("amount").getAsBigDecimal());
+        }
+        if (available.compareTo(ROBOT_LOW_BALANCE) >= 0) return;
         List<String> addresses = new ArrayList<>();
-        for (int i = 0; i < pieces(ROBOT_COINS); i++) addresses.add(robotRpc.call("getnewaddress").getAsString());
-        sendCoins(addresses, ROBOT_COINS);
+        File funded = new File(robotApp.getDir(), "funded");
+        BigDecimal amount = funded.exists() ? ROBOT_MORE_COINS : ROBOT_COINS;
+        for (int i = 0; i < pieces(amount); i++) addresses.add(robotRpc.call("getnewaddress").getAsString());
+        sendCoins(addresses, amount);
+        try {
+            Files.writeString(funded.toPath(), "funded");
+        } catch (IOException e) {
+            log.info("Could not note that the practice robot has its coins: {}", e.getMessage());
+        }
     }
 
     private void runRobot() {
@@ -255,6 +302,11 @@ public class PracticeNetwork {
             robot.step();
         } catch (RuntimeException e) {
             log.info("Practice robot could not finish its round: {}", e.getMessage());
+        }
+        try {
+            robotArbitrator.step();
+        } catch (RuntimeException e) {
+            log.info("Practice arbitrator could not finish its round: {}", e.getMessage());
         }
     }
 

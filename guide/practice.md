@@ -36,6 +36,24 @@ A robot trader and a robot arbitrator run in practice mode with you. Within a co
 
 A whole trade takes about two minutes, since practice blocks come every 15 seconds.
 
+## When things go wrong: disputes
+
+The menu in the banner sets how the robots behave:
+
+- **Robots always trade perfectly** (the start).
+- **Robots sometimes behave badly**, in about one trade in four.
+- **Robots always behave badly**, to practice disputes.
+
+![Choosing how the robots behave](images/practice-robots.png)
+
+A robot that behaves badly does one of the things real traders sometimes do: as a buyer, it never pays, marks the payment sent without paying, or pays too little; as a seller, it never confirms your payment; or it simply stops answering. It decides when the trade starts, so changing the setting affects new trades.
+
+When that happens, open a dispute, as in a real trade (see [Disputes](disputes.md)). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows **Open dispute**. You can also open one sooner with **Ctrl+O** (**Cmd+O** on a Mac) on the trade under **Trades → Open trades**.
+
+The robot arbitrator greets you in the dispute chat under **Support → Arbitration**, and decides about a minute later. It explains why, and the trader who broke the rules loses their trade bond to the other, as with a real arbitrator.
+
+It works the other way too: if you don't do your part in time (pay, or confirm the robot's payment), a well-behaved robot opens a dispute itself, and the robot arbitrator rules for the robot.
+
 ## Coming next
 
-Robots that sometimes misbehave, so you can see how disputes work; atomic swaps; and practicing as an arbitrator yourself.
+Atomic swaps with a pretend Bitcoin or Litecoin side, and practicing as an arbitrator yourself.

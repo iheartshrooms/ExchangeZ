@@ -21,6 +21,7 @@ import haveno.proto.grpc.ConfirmPaymentReceivedRequest;
 import haveno.proto.grpc.ConfirmPaymentSentRequest;
 import haveno.proto.grpc.CreateCryptoCurrencyPaymentAccountRequest;
 import haveno.proto.grpc.CreatePaymentAccountRequest;
+import haveno.proto.grpc.DisputesGrpc;
 import haveno.proto.grpc.GetMyOffersRequest;
 import haveno.proto.grpc.GetOffersRequest;
 import haveno.proto.grpc.GetPaymentAccountFormRequest;
@@ -28,20 +29,32 @@ import haveno.proto.grpc.GetPaymentAccountsRequest;
 import haveno.proto.grpc.GetTradesRequest;
 import haveno.proto.grpc.OfferInfo;
 import haveno.proto.grpc.OffersGrpc;
+import haveno.proto.grpc.OpenDisputeRequest;
 import haveno.proto.grpc.PaymentAccountsGrpc;
 import haveno.proto.grpc.PostOfferRequest;
 import haveno.proto.grpc.SendChatMessageRequest;
 import haveno.proto.grpc.TakeOfferRequest;
 import haveno.proto.grpc.TradeInfo;
 import haveno.proto.grpc.TradesGrpc;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import protobuf.PaymentAccount;
 import protobuf.PaymentAccountForm;
@@ -52,7 +65,9 @@ import protobuf.PaymentAccountFormField;
  * trader's offers, and plays its part in each trade through its app's API, the way a person
  * would through the screens: it says hello in the trade chat, "pays" (nothing moves: the
  * payment is pretend) and confirms payments, each after a short wait so the trader can follow
- * along.
+ * along. Depending on the practice setting (RobotBehaviour), it may also behave badly in a trade
+ * (RobotMisdeed), so the trader sees what a dispute is like, and it opens a dispute itself when
+ * the trader does not do their part in time.
  */
 @Slf4j
 public class PracticeRobot {
@@ -71,12 +86,20 @@ public class PracticeRobot {
     static final String PRACTICE_ETH_ADDRESS = "0x2e1b5dd1c9a3f7c2e85c5a0b1e6d4c3f2a1b0c9d";
 
     private final PracticeHelperApp app;
+    private final Supplier<RobotBehaviour> behaviour;
+    private final File misdeedsFile;
+    private final Random random = new Random();
+    private final Map<String, RobotMisdeed> misdeeds = new HashMap<>(); // trade id → what the robot does badly in it
+    private final Map<String, Boolean> robotIsBuyer = new HashMap<>(); // trade id → whether the robot buys BTCZ in it
     private final Map<String, String> accountIds = new HashMap<>(); // market key → payment account id
     private final Map<String, Long> firstSeen = new HashMap<>(); // offer or trade step → when the robot first saw it
     private final Set<String> done = new HashSet<>(); // offers taken and trade steps done
 
-    public PracticeRobot(PracticeHelperApp app) {
+    public PracticeRobot(PracticeHelperApp app, Supplier<RobotBehaviour> behaviour) {
         this.app = app;
+        this.behaviour = behaviour;
+        this.misdeedsFile = new File(app.getDir(), "trades.properties");
+        loadMisdeeds();
     }
 
     private static String key(Market market) {
@@ -186,27 +209,115 @@ public class PracticeRobot {
         }
     }
 
-    // the robot's part in a trade, each step once and after a short wait
+    // the robot's part in a trade, each step once and after a short wait, unless it chose to behave badly in it
     private void playTrade(TradeInfo trade) {
         String id = trade.getTradeId();
         boolean buyer = trade.getRole().toLowerCase(Locale.ROOT).contains("buyer");
+        RobotMisdeed misdeed = chooseMisdeed(id, buyer);
         TradesGrpc.TradesBlockingStub trades = app.withPassword(TradesGrpc.newBlockingStub(app.getChannel()));
         if (trade.getIsDepositsPublished() && once("hello " + id)) {
             chat(trades, id, "Hi! I'm a practice robot. Nothing in this trade is real, so take your time and look around.");
         }
-        if (buyer && trade.getIsDepositsUnlocked() && trade.getHasValidDepositAmounts() && !trade.getIsPaymentSent()
+        boolean pays = misdeed == RobotMisdeed.NONE || misdeed == RobotMisdeed.SENT_WITHOUT_PAYING || misdeed == RobotMisdeed.PAYS_TOO_LITTLE;
+        if (buyer && pays && trade.getIsDepositsUnlocked() && trade.getHasValidDepositAmounts() && !trade.getIsPaymentSent()
                 && waited("pay " + id) && !done.contains("pay " + id)) {
             trades.confirmPaymentSent(ConfirmPaymentSentRequest.newBuilder().setTradeId(id).build());
             done.add("pay " + id);
-            chat(trades, id, "I've sent " + trade.getTradeVolume() + " " + trade.getOffer().getCounterCurrencyCode()
+            String amount = misdeed == RobotMisdeed.PAYS_TOO_LITTLE ? half(trade.getTradeVolume()) : trade.getTradeVolume();
+            chat(trades, id, "I've sent " + amount + " " + trade.getOffer().getCounterCurrencyCode()
                     + ". (Practice: nothing really moved. In a real trade, this is when you check that the payment arrived.)");
             log.info("Practice robot marked payment sent for trade {}", id);
         }
-        if (!buyer && trade.getIsPaymentSent() && !trade.getIsPaymentReceived() && waited("confirm " + id) && !done.contains("confirm " + id)) {
+        if (!buyer && misdeed == RobotMisdeed.NONE && trade.getIsPaymentSent() && !trade.getIsPaymentReceived()
+                && waited("confirm " + id) && !done.contains("confirm " + id)) {
             trades.confirmPaymentReceived(ConfirmPaymentReceivedRequest.newBuilder().setTradeId(id).build());
             done.add("confirm " + id);
             chat(trades, id, "Got your payment, thanks! Your BTCZ is on its way.");
             log.info("Practice robot confirmed the payment of trade {}", id);
+        }
+
+        // a robot that did its part opens a dispute once the trade period is over and the trader has not done theirs
+        boolean traderLate = buyer ? trade.getIsPaymentSent() && !trade.getIsPaymentReceived() : trade.getIsDepositsUnlocked() && !trade.getIsPaymentSent();
+        if (misdeed == RobotMisdeed.NONE && traderLate && "TRADE_PERIOD_OVER".equals(trade.getPeriodState())
+                && "NO_DISPUTE".equals(trade.getDisputeState()) && !trade.getIsPayoutPublished() && once("dispute " + id)) {
+            chat(trades, id, buyer ? "The trade period is over and you haven't confirmed my payment, so I'm opening a dispute."
+                    : "The trade period is over and I haven't been paid, so I'm opening a dispute.");
+            try {
+                app.withPassword(DisputesGrpc.newBlockingStub(app.getChannel())).openDispute(OpenDisputeRequest.newBuilder().setTradeId(id).build());
+                log.info("Practice robot opened a dispute for trade {}", id);
+            } catch (RuntimeException e) {
+                log.info("Practice robot could not open a dispute for trade {}: {}", id, e.getMessage());
+            }
+        }
+    }
+
+    // decided once per trade, when the robot first sees it, and kept so the robot arbitrator knows it too
+    private synchronized RobotMisdeed chooseMisdeed(String tradeId, boolean buyer) {
+        RobotMisdeed known = misdeeds.get(tradeId);
+        if (known != null) return known;
+        RobotMisdeed misdeed = RobotMisdeed.NONE;
+        if (behaviour.get().goesBadly(random.nextInt(1000))) {
+            List<RobotMisdeed> choices = RobotMisdeed.forRole(buyer);
+            misdeed = choices.get(random.nextInt(choices.size()));
+        }
+        misdeeds.put(tradeId, misdeed);
+        robotIsBuyer.put(tradeId, buyer);
+        saveMisdeeds();
+        if (misdeed != RobotMisdeed.NONE) log.info("Practice robot will behave badly in trade {}: {}", tradeId, misdeed);
+        return misdeed;
+    }
+
+    static String half(String amount) {
+        try {
+            BigDecimal value = new BigDecimal(amount.replace(",", ""));
+            return value.divide(BigDecimal.valueOf(2), Math.max(2, value.scale()), RoundingMode.DOWN).toPlainString();
+        } catch (NumberFormatException e) {
+            return "half of " + amount;
+        }
+    }
+
+    /**
+     * What the robot chose to do badly in a trade, if it is in that trade.
+     */
+    public synchronized Optional<RobotMisdeed> getMisdeed(String tradeId) {
+        return Optional.ofNullable(misdeeds.get(tradeId));
+    }
+
+    /**
+     * Whether the robot is the buyer in a trade, if it is in that trade.
+     */
+    public synchronized Optional<Boolean> isBuyer(String tradeId) {
+        return Optional.ofNullable(robotIsBuyer.get(tradeId));
+    }
+
+    private void loadMisdeeds() {
+        Properties saved = new Properties();
+        try (InputStream in = Files.newInputStream(misdeedsFile.toPath())) {
+            saved.load(in);
+        } catch (IOException e) {
+            return;
+        }
+        for (String tradeId : saved.stringPropertyNames()) {
+            String[] parts = saved.getProperty(tradeId).split(",");
+            if (parts.length != 2) continue;
+            try {
+                misdeeds.put(tradeId, RobotMisdeed.valueOf(parts[0]));
+                robotIsBuyer.put(tradeId, "buyer".equals(parts[1]));
+            } catch (IllegalArgumentException e) {
+                log.info("Practice robot skips a saved trade it does not understand: {}", tradeId);
+            }
+        }
+    }
+
+    private void saveMisdeeds() {
+        Properties saved = new Properties();
+        for (Map.Entry<String, RobotMisdeed> entry : misdeeds.entrySet()) {
+            saved.setProperty(entry.getKey(), entry.getValue().name() + "," + (robotIsBuyer.get(entry.getKey()) ? "buyer" : "seller"));
+        }
+        try (OutputStream out = Files.newOutputStream(misdeedsFile.toPath())) {
+            saved.store(out, "what the practice robot chose to do in each trade");
+        } catch (IOException e) {
+            log.warn("Practice robot could not save its trades: {}", e.getMessage());
         }
     }
 
