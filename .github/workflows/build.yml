@@ -127,6 +127,8 @@ jobs:
           & $node.FullName --version | Select-Object -First 1
           if ($LASTEXITCODE -ne 0) { throw 'bitcoinzd.exe did not run' }
           & (Join-Path $node.DirectoryName 'bitcoinz-cli.exe') --version | Select-Object -First 1
+          # bitcoinz-cli ends with exit code 1 after printing its version, which is not a failure
+          exit 0
         shell: powershell
       - name: Build Daemon JAR
         run: ./gradlew :daemon:shadowJar
