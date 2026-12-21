@@ -424,6 +424,7 @@ public class ConfigTests {
         assertEquals(BaseCurrencyNetwork.BTCZ_LOCAL, config.baseCurrencyNetwork);
         assertEquals("regtest", config.btczNetwork);
         assertTrue(config.useLocalhostForP2P);
+        assertTrue(config.useDevPrivilegeKeys);
         assertEquals(Config.PRACTICE_NODE_PORT, config.nodePort);
         assertEquals(List.of("localhost:" + Config.PRACTICE_SEED_NODE_PORT), config.seedNodes);
         assertEquals(List.of("http://127.0.0.1:" + Config.PRACTICE_PRICE_PORT + "/"), config.providers);

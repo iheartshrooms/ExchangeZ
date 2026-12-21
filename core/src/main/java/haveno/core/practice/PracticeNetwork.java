@@ -19,6 +19,7 @@ package haveno.core.practice;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.BtczManagedNode;
@@ -27,16 +28,19 @@ import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.Res;
+import haveno.proto.grpc.DisputeAgentsGrpc;
+import haveno.proto.grpc.RegisterDisputeAgentRequest;
 import java.io.File;
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -53,7 +57,9 @@ import lombok.extern.slf4j.Slf4j;
  * - the practice network's own BitcoinZ node (regtest), which mines a block every 15 seconds and
  *   holds the pretend coins it hands out, with the practice float fund's key;
  * - a seed node, so the app finds its practice trading network without Tor;
- * - a price server with fixed practice prices.
+ * - a price server with fixed practice prices;
+ * - a robot arbitrator and a robot trader (PracticeRobot), each an ExchangeZ daemon with its own
+ *   BitcoinZ node.
  * The app's own BitcoinZ node (BtczManagedNode) connects only to the practice network's node.
  * Nothing here runs outside practice mode, and nothing reaches the real network.
  */
@@ -64,7 +70,11 @@ public class PracticeNetwork {
     // the practice chain mines about 3.5 million BTCZ in all (its block reward halves every 150 blocks), so coins are handed out sparingly
     public static final BigDecimal STARTING_COINS = new BigDecimal("1000000");
     public static final BigDecimal MORE_COINS = new BigDecimal("250000");
+    static final BigDecimal PIECE = new BigDecimal("250000");
     static final int CONSOLIDATE_BLOCKS = 40;
+    static final BigDecimal ROBOT_COINS = new BigDecimal("1000000");
+    static final BigDecimal ROBOT_LOW_BALANCE = new BigDecimal("400000");
+    static final int ROBOT_SECONDS = 10;
     static final int BLOCK_SECONDS = 15;
     static final int START_HEIGHT = 400; // past BitcoinZ's network upgrades (Canopy at 300 on regtest), with coins old enough to spend
     // the practice float fund's private key, for Config.PRACTICE_FLOAT_FUND_ADDRESS: pretend coins only, so it can be public
@@ -84,6 +94,12 @@ public class PracticeNetwork {
     private BtczRpcClient networkRpc;
     @Nullable
     private Process seedNode;
+    @Nullable
+    private PracticeHelperApp arbitrator;
+    @Nullable
+    private PracticeHelperApp robotApp;
+    @Nullable
+    private PracticeRobot robot;
     @Nullable
     private ScheduledExecutorService executor;
     private volatile boolean started;
@@ -119,7 +135,7 @@ public class PracticeNetwork {
      */
     public synchronized void start() {
         if (!config.practice || executor != null) return;
-        executor = Executors.newScheduledThreadPool(1, runnable -> {
+        executor = Executors.newScheduledThreadPool(3, runnable -> {
             Thread thread = new Thread(runnable, "PracticeNetwork");
             thread.setDaemon(true);
             return thread;
@@ -132,6 +148,8 @@ public class PracticeNetwork {
                 started = true;
                 executor.scheduleWithFixedDelay(this::mineBlock, BLOCK_SECONDS, BLOCK_SECONDS, TimeUnit.SECONDS);
                 executor.scheduleWithFixedDelay(this::sendStartingCoinsOnce, 5, 5, TimeUnit.SECONDS);
+                startRobots(BtczManagedNode.findBinary(config).orElseThrow());
+                executor.scheduleWithFixedDelay(this::runRobot, 0, ROBOT_SECONDS, TimeUnit.SECONDS);
             } catch (Exception e) {
                 log.warn("Practice mode could not start: {}", e.toString());
                 problem.set(e.getMessage() != null ? e.getMessage() : e.toString());
@@ -173,38 +191,71 @@ public class PracticeNetwork {
         log.info("Practice network's BitcoinZ node is up at height {}", networkRpc.call("getblockcount").getAsLong());
     }
 
-    // the seed node, run as its own program from the app's own files, like the app's other parts
+    // what every helper app of the practice network is started with
+    private List<String> commonArgs() {
+        List<String> args = new ArrayList<>();
+        args.add("--baseCurrencyNetwork=" + Config.baseCurrencyNetwork().name());
+        args.add("--useLocalhostForP2P=true");
+        args.add("--useDevPrivilegeKeys=true");
+        args.add("--seedNodes=localhost:" + Config.PRACTICE_SEED_NODE_PORT);
+        args.add("--providers=http://127.0.0.1:" + Config.PRACTICE_PRICE_PORT + "/");
+        args.add("--btczFloatFundAddress=" + Config.PRACTICE_FLOAT_FUND_ADDRESS);
+        return args;
+    }
+
+    // the seed node, run as its own program from the app's own files
     private void startSeedNode() throws IOException {
         File dir = new File(config.storageDir.getParentFile(), "practice-seed");
-        Files.createDirectories(dir.toPath());
-        List<String> command = new ArrayList<>();
-        command.add(new File(new File(System.getProperty("java.home"), "bin"), isWindows() ? "java.exe" : "java").getAbsolutePath());
-        for (String arg : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
-            if (arg.startsWith("-Djpackage") || arg.startsWith("-agentlib") || arg.startsWith("-javaagent") || arg.startsWith("-Xdebug")) continue;
-            command.add(arg);
-        }
-        command.add("-cp");
-        command.add(System.getProperty("java.class.path"));
-        command.add("haveno.seednode.SeedNodeMain");
-        command.add("--baseCurrencyNetwork=" + Config.baseCurrencyNetwork().name());
-        command.add("--useLocalhostForP2P=true");
-        command.add("--nodePort=" + Config.PRACTICE_SEED_NODE_PORT);
-        command.add("--seedNodes=localhost:" + Config.PRACTICE_SEED_NODE_PORT);
-        command.add("--appDataDir=" + dir.getAbsolutePath());
-        command.add("--btczRunNode=false");
-        command.add("--btczNodePort=" + Config.PRACTICE_NETWORK_RPC_PORT);
-        command.add("--btczNodeUsername=" + BtczManagedNode.RPC_USER);
-        command.add("--btczNodePassword=" + networkRpc.getConfig().getPassword());
-        command.add("--btczFloatFundAddress=" + Config.PRACTICE_FLOAT_FUND_ADDRESS);
-        ProcessBuilder builder = new ProcessBuilder(command);
-        builder.redirectErrorStream(true);
-        builder.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(dir, "seed-output.log")));
-        seedNode = builder.start();
+        List<String> args = commonArgs();
+        args.add("--nodePort=" + Config.PRACTICE_SEED_NODE_PORT);
+        args.add("--appDataDir=" + new File(dir, "app").getAbsolutePath());
+        args.add("--btczRunNode=false");
+        args.add("--btczNodePort=" + Config.PRACTICE_NETWORK_RPC_PORT);
+        args.add("--btczNodeUsername=" + BtczManagedNode.RPC_USER);
+        args.add("--btczNodePassword=" + networkRpc.getConfig().getPassword());
+        seedNode = PracticeHelperApp.startJavaProgram("haveno.seednode.SeedNodeMain", args, dir, "384m");
         log.info("Started the practice seed node on port {}", Config.PRACTICE_SEED_NODE_PORT);
     }
 
-    private static boolean isWindows() {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+    // the robot arbitrator, registered once with the development key, and the robot trader with its accounts and coins
+    private void startRobots(File binary) throws IOException, InterruptedException {
+        File base = config.storageDir.getParentFile();
+        arbitrator = new PracticeHelperApp("arbitrator", new File(base, "practice-arbitrator"), Config.PRACTICE_ARBITRATOR_PORT,
+                Config.PRACTICE_ARBITRATOR_PORT + 20, Config.PRACTICE_ARBITRATOR_PORT + 10);
+        arbitrator.start(binary, commonArgs());
+        File registered = new File(arbitrator.getDir(), "registered");
+        if (!registered.exists()) {
+            arbitrator.withPassword(DisputeAgentsGrpc.newBlockingStub(arbitrator.getChannel())).registerDisputeAgent(RegisterDisputeAgentRequest.newBuilder()
+                    .setDisputeAgentType("arbitrator").setRegistrationKey(DevEnv.DEV_PRIVILEGE_PRIV_KEY).build());
+            Files.writeString(registered.toPath(), "registered");
+            log.info("Practice arbitrator registered");
+        }
+
+        robotApp = new PracticeHelperApp("robot trader", new File(base, "practice-robot"), Config.PRACTICE_ROBOT_PORT,
+                Config.PRACTICE_ROBOT_PORT + 20, Config.PRACTICE_ROBOT_PORT + 10);
+        robotApp.start(binary, commonArgs());
+        robot = new PracticeRobot(robotApp);
+        robot.setUpAccounts();
+    }
+
+    // the robot keeps enough coins for its offers and trades
+    private void fundRobot() {
+        BtczRpcClient robotRpc = robotApp.getBtczRpc();
+        // coins on their way count too, so the robot is not paid twice
+        BigDecimal balance = robotRpc.call("getbalance").getAsBigDecimal().add(robotRpc.call("getunconfirmedbalance").getAsBigDecimal());
+        if (balance.compareTo(ROBOT_LOW_BALANCE) >= 0) return;
+        List<String> addresses = new ArrayList<>();
+        for (int i = 0; i < pieces(ROBOT_COINS); i++) addresses.add(robotRpc.call("getnewaddress").getAsString());
+        sendCoins(addresses, ROBOT_COINS);
+    }
+
+    private void runRobot() {
+        try {
+            fundRobot();
+            robot.step();
+        } catch (RuntimeException e) {
+            log.info("Practice robot could not finish its round: {}", e.getMessage());
+        }
     }
 
     // one block at a time: the node refuses a block mined alongside another
@@ -240,20 +291,31 @@ public class PracticeNetwork {
     }
 
     /**
-     * Sends practice coins to a new address of the trader's wallet. They arrive with the next
-     * practice block.
+     * Sends practice coins to new addresses of the trader's wallet, in pieces of 250,000 BTCZ:
+     * an offer sets aside whole pieces, so one big piece would tie up all the coins in one offer.
+     * They arrive with the next practice block.
      */
     public String giveCoins(BigDecimal amount) {
         if (!started || networkRpc == null) throw new IllegalStateException("The practice network is still starting");
-        return sendCoins(walletService.getUnusedReceiveAddress(), amount);
+        List<String> addresses = new ArrayList<>();
+        for (int i = 0; i < pieces(amount); i++) addresses.add(walletService.getNewAddress());
+        return sendCoins(addresses, amount);
     }
 
-    private synchronized String sendCoins(String address, BigDecimal amount) {
+    static int pieces(BigDecimal amount) {
+        return Math.max(1, amount.divide(PIECE, 0, RoundingMode.DOWN).intValueExact());
+    }
+
+    // the amount, split evenly between the addresses
+    private synchronized String sendCoins(List<String> addresses, BigDecimal amount) {
         if (networkRpc.call("getbalance").getAsBigDecimal().compareTo(amount.add(BigDecimal.ONE)) < 0) {
             throw new IllegalStateException(Res.get("practice.noMoreCoins"));
         }
-        String txid = networkRpc.call("sendtoaddress", address, amount).getAsString();
-        log.info("Practice network sent {} practice BTCZ to {}", amount.toPlainString(), address);
+        BigDecimal each = amount.divide(BigDecimal.valueOf(addresses.size()), 8, RoundingMode.DOWN);
+        Map<String, BigDecimal> payments = new LinkedHashMap<>();
+        for (String address : addresses) payments.put(address, each);
+        String txid = networkRpc.call("sendmany", "", payments).getAsString();
+        log.info("Practice network sent {} practice BTCZ to {}", amount.toPlainString(), addresses);
         return txid;
     }
 
@@ -306,6 +368,21 @@ public class PracticeNetwork {
         executor.shutdownNow();
         executor = null;
         priceServer.stop();
+        // the helper apps stop side by side, so closing the app does not wait for each in turn
+        List<Thread> stopping = new ArrayList<>();
+        for (PracticeHelperApp app : new PracticeHelperApp[] {robotApp, arbitrator}) {
+            if (app == null) continue;
+            Thread thread = new Thread(app::stop, "PracticeStop");
+            thread.start();
+            stopping.add(thread);
+        }
+        for (Thread thread : stopping) {
+            try {
+                thread.join(TimeUnit.SECONDS.toMillis(60));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         if (seedNode != null) {
             seedNode.destroy();
             try {

@@ -541,6 +541,15 @@ configure(project(':core')) {
         implementation project(':assets')
         implementation project(':common')
         implementation project(':p2p')
+        // ExchangeZ: practice mode drives its robot apps through the daemon's API
+        implementation(libs.grpc.stub) {
+            exclude(module: 'animal-sniffer-annotations')
+            exclude(module: 'guava')
+        }
+        implementation(libs.grpc.netty.shaded) {
+            exclude(module: 'animal-sniffer-annotations')
+            exclude(module: 'guava')
+        }
         annotationProcessor libs.lombok
         compileOnly libs.javax.annotation.api
         compileOnly libs.lombok
@@ -820,7 +829,8 @@ configure(project(':desktop')) {
         implementation project(':proto')
         implementation project(':p2p')
         implementation project(':core')
-        implementation project(':seednode') // ExchangeZ: practice mode runs a seed node from the app's own files
+        implementation project(':seednode') // ExchangeZ: practice mode runs a seed node and robot apps from the app's own files
+        implementation project(':daemon')
         annotationProcessor libs.lombok
         compileOnly libs.lombok
         implementation libs.logback.classic

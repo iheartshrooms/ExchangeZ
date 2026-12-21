@@ -53,6 +53,7 @@ public class PracticePriceServer {
         PRICES.put("MXN", 0.000440);
         PRICES.put("BTC", 0.00000000027);
         PRICES.put("LTC", 0.00000028);
+        PRICES.put("ETH", 0.0000000082);
     }
 
     private final int port;
