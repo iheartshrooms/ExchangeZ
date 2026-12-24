@@ -17,6 +17,15 @@ if (!$cli && ($config['setup_password'] === '' || !hash_equals($config['setup_pa
     exit;
 }
 
+// what the hosting's PHP needs: curl to reach Telegram and Discord, sodium to check Discord's signatures
+echo (PHP_VERSION_ID >= 70400 ? 'OK  ' : 'FAILED  ') . 'PHP version ' . PHP_VERSION . " (7.4 or newer needed)\n";
+echo (function_exists('sodium_crypto_sign_verify_detached') ? 'OK  ' : 'FAILED  ') . "PHP sodium, for Discord\n";
+if (!function_exists('curl_init')) {
+    echo "FAILED  PHP curl, needed to reach Telegram and Discord. Turn it on in the hosting's PHP settings.\n";
+    exit;
+}
+echo "OK  PHP curl\n";
+
 function report(string $what, array $result): void
 {
     [$status, $body] = $result;
