@@ -68,3 +68,14 @@ A payment method holds the details your trade partner needs to pay you, or that 
 - **Crypto:** go to **Account → Payment methods: crypto**. For Bitcoin or Litecoin, the best choice is an [atomic swap](swaps.md), which needs no payment details at all.
 
 You're ready. Next: [Buying BTCZ](buying.md) or [Selling BTCZ](selling.md).
+
+## Keep ExchangeZ running (optional)
+
+Trades move along only while ExchangeZ is open, so you hear about them only then too. Two switches under **Settings → Preferences** help:
+
+- **Start when I log in to this computer:** ExchangeZ starts by itself, minimized, each time you log in. If your account has a password, click ExchangeZ in the taskbar to unlock it.
+- **Keep running in the tray:** closing the window leaves ExchangeZ running, with its icon in the system tray. On Windows that's by the clock; you may need the **^** arrow to see it. Click the icon to open the window again, or right-click it and choose **Quit**.
+
+With both on, ExchangeZ waits in the tray from the moment you log in.
+
+![The start-at-login and tray switches](images/tray-settings.png)

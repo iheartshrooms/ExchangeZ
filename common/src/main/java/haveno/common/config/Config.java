@@ -151,6 +151,7 @@ public class Config {
     public static final String BTC_NODE_PASSWORD = "btcNodePassword";
     public static final String BTC_NODE_WALLET = "btcNodeWallet";
     public static final String BTC_RUN_NODE = "btcRunNode";
+    public static final String START_MINIMIZED = "startMinimized";
     public static final String BTC_NODE_BINARY = "btcNodeBinary";
     public static final String BTC_NODE_ARGS = "btcNodeArgs";
     public static final String LTC_NODE_HOST = "ltcNodeHost";
@@ -292,6 +293,7 @@ public class Config {
     public final String btcNodePassword;
     public final String btcNodeWallet;
     public final boolean btcRunNode;
+    public final boolean startMinimized;
     public final String btcNodeBinary;
     public final String btcNodeArgs;
     public final String ltcNodeHost;
@@ -882,6 +884,13 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<Boolean> startMinimizedOpt =
+                parser.accepts(START_MINIMIZED, "Start with the window minimized (to the tray if the app keeps running there); "
+                        + "used when the app starts at login (default: false)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
         ArgumentAcceptingOptionSpec<Boolean> useNativeXmrWalletOpt =
                 parser.accepts(USE_NATIVE_XMR_WALLET, "Use the native Monero wallet library instead of monero-wallet-rpc (overrides the setting in the UI)")
                         .withRequiredArg()
@@ -1149,6 +1158,7 @@ public class Config {
             this.btcNodePassword = practiceBtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(btcNodePasswordOpt);
             this.btcNodeWallet = options.valueOf(btcNodeWalletOpt);
             this.btcRunNode = !practice && options.valueOf(btcRunNodeOpt); // practice mode has its own stand-in nodes
+            this.startMinimized = options.valueOf(startMinimizedOpt);
             this.btcNodeBinary = options.valueOf(btcNodeBinaryOpt);
             this.btcNodeArgs = options.valueOf(btcNodeArgsOpt);
             this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);

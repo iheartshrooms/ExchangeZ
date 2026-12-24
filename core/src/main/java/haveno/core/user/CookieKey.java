@@ -27,5 +27,6 @@ public enum CookieKey {
     CLEAN_TOR_DIR_AT_RESTART,
     CSS_THEME,
     USER_LANGUAGE,
-    USE_SOFTWARE_RENDERING
+    USE_SOFTWARE_RENDERING,
+    KEEP_IN_TRAY // ExchangeZ: closing the window keeps the app running in the tray
 }
