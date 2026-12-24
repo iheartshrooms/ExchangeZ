@@ -313,6 +313,21 @@ public class BtczOfferService {
         boolean privateOffer = offer.isPrivateOffer();
         BtczTradeRules.checkTrade(BigInteger.valueOf(offer.getAmount()), group, noDepositOffer, privateOffer, referencePrice);
         BtczTradeRules.checkTrade(BigInteger.valueOf(offer.getMinAmount()), group, noDepositOffer, privateOffer, referencePrice);
+        if (PaymentMethod.ATOMIC_SWAP_ID.equals(offer.getPaymentMethodId())) {
+            BtczTradeRules.checkSwapBond(BigInteger.valueOf(offer.getMinAmount()), getMakerSwapDepositCoin(offer), referencePrice);
+        }
+    }
+
+    /**
+     * Checks that a swap trade is big enough for a trader's trade bond coin, at the offer's
+     * reference price, as the taker and the arbitrator do when the offer is taken.
+     *
+     * @throws IllegalArgumentException if it is not
+     */
+    public static void checkSwapBond(OfferPayload offer, BigInteger tradeAmount, String bondCoin) {
+        BigDecimal referencePrice = getReferencePrice(offer);
+        if (referencePrice == null) throw new IllegalArgumentException("Offer has no valid BTCZ reference price");
+        BtczTradeRules.checkSwapBond(tradeAmount, bondCoin, referencePrice);
     }
 
     /**

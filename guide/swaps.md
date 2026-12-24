@@ -29,6 +29,7 @@ When you create or take a swap offer, choose which coin your **trade bond** is i
 
 - **BTCZ (recommended).** BitcoinZ network fees are tiny.
 - **The swap's other coin.** Its network fees come out of your bond twice: once to lock it, once to get it back. On a small trade that can eat much of a BTC bond. The screen warns you when fees would take more than 10% of it, with a link to use BTCZ instead.
+- **A bond in Bitcoin must be worth at least $10**, so it can always pay Bitcoin's network fee when it comes back. Since the bond is 15% of the trade, a swap with a Bitcoin bond must be at least **$67**. For a smaller swap, use BTCZ for your bond; the screen tells you if your amount is too small. Litecoin bonds have no extra minimum, since Litecoin's fees are tiny.
 
 The screen lists every cost before you confirm: the trade fee, the trade bond, and the network fees to lock, claim, and put your bond in and get it back.
 

@@ -21,6 +21,7 @@ import haveno.core.payment.payload.PaymentMethod;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
+import java.util.Locale;
 import java.util.Objects;
 import lombok.Value;
 
@@ -75,6 +76,8 @@ public final class BtczTradeRules {
     public static final BigDecimal DEPOSIT_PCT_FIAT_BUYER = new BigDecimal("0.30");
     public static final BigDecimal DEPOSIT_PCT_FIAT_SELLER = new BigDecimal("0.15");
     public static final BigDecimal MIN_DEPOSIT_USD = BigDecimal.ONE;
+    // a swap trade bond in Bitcoin must cover Bitcoin's network fee when it is paid back from escrow, even when Bitcoin is busy (decided for ExchangeZ)
+    public static final BigDecimal MIN_BTC_BOND_USD = BigDecimal.TEN;
 
     // penalty for backing out or cheating before a trade starts
     public static final BigDecimal PENALTY_PCT_OF_DEPOSIT = new BigDecimal("0.25");
@@ -239,6 +242,38 @@ public final class BtczTradeRules {
 
     public static BigInteger getMinTradeAmount(BigDecimal usdPerBtcz) {
         return usdToBtcz(MIN_TRADE_USD, usdPerBtcz, RoundingMode.CEILING);
+    }
+
+    /**
+     * The smallest swap trade, in US dollars, whose trade bond can be in the given coin: a bond in
+     * Bitcoin (15% of the trade) must be worth at least $10, so the trade at least $67; bonds in
+     * BTCZ or Litecoin have no minimum beyond the usual $1.
+     */
+    public static BigDecimal getMinSwapTradeUsd(String bondCoin) {
+        if (!"BTC".equals(bondCoin)) return MIN_TRADE_USD;
+        return MIN_BTC_BOND_USD.divide(DEPOSIT_PCT_CRYPTO, 0, RoundingMode.CEILING);
+    }
+
+    /**
+     * An amount rounded up to whole BTCZ, with thousands separators, for messages about minimums.
+     */
+    public static String formatWholeBtcz(BigInteger atomicUnits) {
+        return String.format(Locale.US, "%,d", new BigDecimal(atomicUnits).movePointLeft(8).setScale(0, RoundingMode.CEILING).toBigIntegerExact());
+    }
+
+    /**
+     * Checks that a swap trade is big enough for its trade bond's coin (getMinSwapTradeUsd()).
+     *
+     * @throws IllegalArgumentException saying what the minimum is and what to do instead
+     */
+    public static void checkSwapBond(BigInteger tradeAmount, String bondCoin, BigDecimal usdPerBtcz) {
+        BigDecimal minUsd = getMinSwapTradeUsd(bondCoin);
+        BigInteger min = usdToBtcz(minUsd, usdPerBtcz, RoundingMode.CEILING);
+        if (tradeAmount.compareTo(min) < 0) {
+            throw new IllegalArgumentException("A trade bond in Bitcoin must be worth at least $" + MIN_BTC_BOND_USD.toPlainString()
+                    + ", so it can pay Bitcoin's network fee when it is paid back. With a Bitcoin bond, a swap must be at least $" + minUsd.toPlainString()
+                    + " (" + formatWholeBtcz(min) + " BTCZ). Trade a higher amount, or choose BTCZ for your trade bond to trade a smaller amount.");
+        }
     }
 
     public static BigInteger getMaxTradeAmount(PaymentGroup group, boolean noDepositOffer, BigDecimal usdPerBtcz) {

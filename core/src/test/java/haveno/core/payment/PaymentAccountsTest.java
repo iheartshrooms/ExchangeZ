@@ -877,6 +877,26 @@ public class PaymentAccountsTest {
     }
 
     @Test
+    public void testSwapBondsInBitcoinNeedATradeOfAtLeast67Dollars() {
+        BigDecimal usdPerBtcz = new BigDecimal("0.0000245");
+        assertEquals(new BigDecimal("67"), BtczTradeRules.getMinSwapTradeUsd("BTC"));
+        assertEquals(BtczTradeRules.MIN_TRADE_USD, BtczTradeRules.getMinSwapTradeUsd("LTC"));
+        assertEquals(BtczTradeRules.MIN_TRADE_USD, BtczTradeRules.getMinSwapTradeUsd(BtczOfferService.BTCZ));
+
+        // 100,000 BTCZ is about $2.45: fine with a BTCZ or LTC bond, too small with a BTC bond
+        BigInteger small = BtczAmounts.toAtomicUnits(new BigDecimal("100000"));
+        assertDoesNotThrow(() -> BtczTradeRules.checkSwapBond(small, BtczOfferService.BTCZ, usdPerBtcz));
+        assertDoesNotThrow(() -> BtczTradeRules.checkSwapBond(small, "LTC", usdPerBtcz));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> BtczTradeRules.checkSwapBond(small, "BTC", usdPerBtcz));
+        assertTrue(error.getMessage().contains("at least $67"));
+        assertTrue(error.getMessage().contains("choose BTCZ for your trade bond"));
+
+        // $67 or more is fine with a BTC bond
+        assertDoesNotThrow(() -> BtczTradeRules.checkSwapBond(BtczAmounts.toAtomicUnits(new BigDecimal("2735000")), "BTC", usdPerBtcz));
+        assertThrows(IllegalArgumentException.class, () -> BtczTradeRules.checkSwapBond(BtczAmounts.toAtomicUnits(new BigDecimal("2734000")), "BTC", usdPerBtcz));
+    }
+
+    @Test
     public void testGetOldestPaymentAccountForOfferWhenNoValidAccounts() {
         PaymentAccounts accounts = new PaymentAccounts(Collections.emptySet(), mock(AccountAgeWitnessService.class));
         PaymentAccount actual = accounts.getOldestPaymentAccountForOffer(mock(Offer.class));

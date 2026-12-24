@@ -21,6 +21,7 @@ import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.core.locale.Res;
+import haveno.core.practice.PracticeNetwork;
 import haveno.core.swap.SwapProgress;
 import haveno.core.swap.SwapTradeService;
 import haveno.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
@@ -101,6 +102,13 @@ public class SwapStepView extends TradeStepView {
         waitLabel.visibleProperty().bind(waitLabel.textProperty().isNotEmpty());
         waitLabel.managedProperty().bind(waitLabel.visibleProperty());
         gridPane.add(waitLabel, 0, ++gridRow, 2, 1);
+        if (PracticeNetwork.isActive()) {
+            // in practice mode the swap coin's side runs on ExchangeZ's own pretend chain, with faster blocks
+            Label practice = new Label(Res.get("practice.swap", trade.getOffer().getCounterCurrencyCode()));
+            practice.setWrapText(true);
+            practice.getStyleClass().add("trade-secondary");
+            gridPane.add(practice, 0, ++gridRow, 2, 1);
+        }
         updateStepCaption(Res.get("portfolio.swap.caption"));
     }
 
