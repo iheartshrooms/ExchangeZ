@@ -25,6 +25,7 @@ import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapManagedNode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import java.io.IOException;
@@ -105,10 +106,21 @@ public class BtczModule extends AppModule {
         // as for the BitcoinZ node; Bitcoin and Litecoin blocks come less often
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
         return new SwapNodes(List.of(
-                new SwapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
-                        config.btczNetwork, pollInterval, config.btcNodeWallet),
-                new SwapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
-                        config.btczNetwork, pollInterval, config.ltcNodeWallet)));
+                swapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
+                        pollInterval, config.btcNodeWallet),
+                swapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
+                        pollInterval, config.ltcNodeWallet)));
+    }
+
+    // the node the trader set up, or the pruned one the app runs when they asked it to (in the app's own wallet)
+    private SwapNodeService swapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, Duration pollInterval, String wallet) {
+        SwapManagedNode managedNode = SwapManagedNode.create(config, coin).orElse(null);
+        if (managedNode == null) return new SwapNodeService(coin, rpcConfig, config.btczNetwork, pollInterval, wallet);
+        try {
+            return new SwapNodeService(coin, managedNode.prepareConfig(), config.btczNetwork, pollInterval, wallet).withManagedNode(managedNode);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not write the settings of the " + coin.getDisplayName() + " node in " + managedNode.getDataDir(), e);
+        }
     }
 
     @Provides
