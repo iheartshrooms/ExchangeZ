@@ -19,9 +19,12 @@ package haveno.core.practice;
 
 import com.google.gson.JsonElement;
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
+import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
+import haveno.core.api.CoreApi;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.BtczManagedNode;
 import haveno.core.btcz.model.BtczNodeStatus;
@@ -29,6 +32,9 @@ import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.Res;
+import haveno.core.support.dispute.Dispute;
+import haveno.core.support.dispute.DisputeResult;
+import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapTradeService;
@@ -37,16 +43,21 @@ import haveno.proto.grpc.RegisterDisputeAgentRequest;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -108,12 +119,15 @@ public class PracticeNetwork {
     private Process seedNode;
     @Nullable
     private PracticeHelperApp arbitrator;
+    private final List<PracticeHelperApp> robotApps = new ArrayList<>(); // the robot traders' apps, in step with robots
+    private final List<PracticeRobot> robots = new ArrayList<>();
     @Nullable
-    private PracticeHelperApp robotApp;
-    @Nullable
-    private PracticeRobot robot;
-    @Nullable
-    private PracticeArbitrator robotArbitrator;
+    private PracticeArbitrator robotArbitrator; // null when the trader practices as the arbitrator
+    private final PracticeRole role;
+    private final Provider<CoreApi> coreApi;
+    private final Provider<ArbitrationManager> arbitrationManager;
+    private final ReadOnlyStringWrapper feedback = new ReadOnlyStringWrapper(); // practice feedback on the trader's last ruling
+    private final Set<String> feedbackGiven = new HashSet<>();
     private final Map<SwapCoin, PracticeSwapChain> swapChains = new EnumMap<>(SwapCoin.class);
     private final Map<SwapCoin, List<PracticeSwapNode>> swapNodes = new EnumMap<>(SwapCoin.class);
     private final ObjectProperty<RobotBehaviour> behaviour = new SimpleObjectProperty<>(RobotBehaviour.PERFECT);
@@ -125,7 +139,11 @@ public class PracticeNetwork {
     private String consolidationAddress;
 
     @Inject
-    public PracticeNetwork(Config config, BtczWalletService walletService, BtczConnectionService connectionService) {
+    public PracticeNetwork(Config config, BtczWalletService walletService, BtczConnectionService connectionService, Provider<CoreApi> coreApi,
+                           Provider<ArbitrationManager> arbitrationManager) {
+        this.coreApi = coreApi;
+        this.arbitrationManager = arbitrationManager;
+        this.role = config.practice ? readRole(config) : PracticeRole.TRADER;
         this.config = config;
         this.walletService = walletService;
         this.connectionService = connectionService;
@@ -144,6 +162,37 @@ public class PracticeNetwork {
 
     public boolean isPractice() {
         return config.practice;
+    }
+
+    /**
+     * Whether the trader practices as a trader or as the arbitrator.
+     */
+    public PracticeRole getRole() {
+        return role;
+    }
+
+    // kept beside the practice folder, so starting over keeps it
+    static File getRoleFile(Config config) {
+        return new File(config.appDataDir.getParentFile(), config.appName + ".role");
+    }
+
+    private static PracticeRole readRole(Config config) {
+        try {
+            File file = getRoleFile(config);
+            if (file.isFile()) return PracticeRole.valueOf(Files.readString(file.toPath()).trim());
+        } catch (IOException | IllegalArgumentException e) {
+            log.info("Practicing as a trader, since the saved practice role could not be read: {}", e.getMessage());
+        }
+        return PracticeRole.TRADER;
+    }
+
+    /**
+     * Saves a new practice role and asks for a fresh practice folder at the next start, since the
+     * practice network is set up differently for each role. The app must close after this.
+     */
+    public void requestRoleChange(PracticeRole newRole) throws IOException {
+        Files.writeString(getRoleFile(config).toPath(), newRole.name());
+        requestStartOver();
     }
 
     /**
@@ -276,29 +325,78 @@ public class PracticeNetwork {
         log.info("Started the practice seed node on port {}", Config.PRACTICE_SEED_NODE_PORT);
     }
 
-    // the robot arbitrator, registered once with the development key, and the robot trader with its accounts and coins
+    // as a trader: the robot arbitrator (registered once with the development key) and a robot trader;
+    // as the arbitrator: the trader's own app registered as the arbitrator, and two robot traders who trade with each other
     private void startRobots(File binary) throws IOException, InterruptedException {
         File base = config.storageDir.getParentFile();
-        arbitrator = new PracticeHelperApp("arbitrator", new File(base, "practice-arbitrator"), Config.PRACTICE_ARBITRATOR_PORT,
-                Config.PRACTICE_ARBITRATOR_PORT + 20, Config.PRACTICE_ARBITRATOR_PORT + 10);
-        arbitrator.start(binary, helperArgs(2));
-        File registered = new File(arbitrator.getDir(), "registered");
-        if (!registered.exists()) {
-            // it registers its Bitcoin and Litecoin addresses too once its stand-in nodes have its wallets, so it can sign swap offers
-            for (int i = 0; i < 120 && swapNodes.values().stream().anyMatch(nodes -> !nodes.get(2).hasWallet(SwapNodeService.WALLET)); i++) Thread.sleep(1000);
-            Thread.sleep(3000); // its swap node service marks itself ready just after making the wallets
-            arbitrator.withPassword(DisputeAgentsGrpc.newBlockingStub(arbitrator.getChannel())).registerDisputeAgent(RegisterDisputeAgentRequest.newBuilder()
-                    .setDisputeAgentType("arbitrator").setRegistrationKey(DevEnv.DEV_PRIVILEGE_PRIV_KEY).build());
-            Files.writeString(registered.toPath(), "registered");
-            log.info("Practice arbitrator registered");
+        if (role == PracticeRole.TRADER) {
+            arbitrator = new PracticeHelperApp("arbitrator", new File(base, "practice-arbitrator"), Config.PRACTICE_ARBITRATOR_PORT,
+                    Config.PRACTICE_ARBITRATOR_PORT + 20, Config.PRACTICE_ARBITRATOR_PORT + 10);
+            arbitrator.start(binary, helperArgs(2));
+            File registered = new File(arbitrator.getDir(), "registered");
+            if (!registered.exists()) {
+                waitForSwapWallets(2);
+                arbitrator.withPassword(DisputeAgentsGrpc.newBlockingStub(arbitrator.getChannel())).registerDisputeAgent(RegisterDisputeAgentRequest.newBuilder()
+                        .setDisputeAgentType("arbitrator").setRegistrationKey(DevEnv.DEV_PRIVILEGE_PRIV_KEY).build());
+                Files.writeString(registered.toPath(), "registered");
+                log.info("Practice arbitrator registered");
+            }
+        } else {
+            registerTraderAsArbitrator();
         }
 
-        robotApp = new PracticeHelperApp("robot trader", new File(base, "practice-robot"), Config.PRACTICE_ROBOT_PORT,
+        PracticeHelperApp first = new PracticeHelperApp("robot trader", new File(base, "practice-robot"), Config.PRACTICE_ROBOT_PORT,
                 Config.PRACTICE_ROBOT_PORT + 20, Config.PRACTICE_ROBOT_PORT + 10);
-        robotApp.start(binary, helperArgs(1));
-        robot = new PracticeRobot(robotApp, behaviour::get);
-        robot.setUpAccounts();
-        robotArbitrator = new PracticeArbitrator(arbitrator, robot);
+        first.start(binary, helperArgs(1));
+        robotApps.add(first);
+        robots.add(new PracticeRobot(first, behaviour::get, true, role == PracticeRole.TRADER, this::otherRobotsMisdeed));
+        if (role == PracticeRole.ARBITRATOR) {
+            // the second robot only takes the first one's offers, so the two trade with each other
+            PracticeHelperApp second = new PracticeHelperApp("second robot trader", new File(base, "practice-robot-2"), Config.PRACTICE_ROBOT_2_PORT,
+                    Config.PRACTICE_ROBOT_2_PORT + 20, Config.PRACTICE_ROBOT_2_PORT + 10);
+            second.start(binary, helperArgs(3));
+            robotApps.add(second);
+            robots.add(new PracticeRobot(second, behaviour::get, false, false, this::otherRobotsMisdeed));
+        }
+        for (PracticeRobot robot : robots) robot.setUpAccounts();
+        if (arbitrator != null) robotArbitrator = new PracticeArbitrator(arbitrator, robots.get(0));
+    }
+
+    // an app registers its Bitcoin and Litecoin addresses as an arbitrator once its stand-in nodes have its wallets, so it can sign swap offers
+    private void waitForSwapWallets(int app) throws InterruptedException {
+        for (int i = 0; i < 120 && swapNodes.values().stream().anyMatch(nodes -> !nodes.get(app).hasWallet(SwapNodeService.WALLET)); i++) Thread.sleep(1000);
+        Thread.sleep(3000); // its swap node service marks itself ready just after making the wallets
+    }
+
+    // the trader's own app as the practice network's arbitrator, with the development key practice mode accepts
+    private void registerTraderAsArbitrator() throws InterruptedException {
+        waitForSwapWallets(0);
+        for (int attempt = 0; attempt < 60; attempt++) {
+            try {
+                CompletableFuture<String> result = new CompletableFuture<>();
+                coreApi.get().registerDisputeAgent("arbitrator", DevEnv.DEV_PRIVILEGE_PRIV_KEY, () -> result.complete(null), result::complete);
+                String error = result.get(60, TimeUnit.SECONDS);
+                if (error == null) {
+                    log.info("The trader's app is the practice arbitrator");
+                    return;
+                }
+                log.info("Could not register the trader's app as the practice arbitrator yet: {}", error);
+            } catch (Exception e) {
+                log.info("Could not register the trader's app as the practice arbitrator yet: {}", e.getMessage());
+            }
+            Thread.sleep(5000);
+        }
+        throw new IllegalStateException("The practice network could not make this app its arbitrator");
+    }
+
+    // what another robot chose to do badly in a trade, if a robot is on the other side of it
+    private Optional<RobotMisdeed> otherRobotsMisdeed(PracticeRobot asking, String tradeId) {
+        for (PracticeRobot robot : robots) {
+            if (robot == asking) continue;
+            Optional<RobotMisdeed> misdeed = robot.getMisdeed(tradeId);
+            if (misdeed.isPresent()) return misdeed;
+        }
+        return Optional.empty();
     }
 
     // ------------------------------------- swap coins -------------------------------------
@@ -310,7 +408,7 @@ public class PracticeNetwork {
             swapChains.put(coin, chain);
             int basePort = coin == SwapCoin.BTC ? Config.PRACTICE_BTC_NODE_PORT : Config.PRACTICE_LTC_NODE_PORT;
             List<PracticeSwapNode> nodes = new ArrayList<>();
-            for (int app = 0; app < 3; app++) {
+            for (int app = 0; app < 4; app++) {
                 PracticeSwapNode node = new PracticeSwapNode(chain, basePort + app,
                         new File(getDir(), coin.name().toLowerCase(Locale.ROOT) + "-wallets-" + app + ".json"));
                 node.start();
@@ -344,7 +442,7 @@ public class PracticeNetwork {
     // once per app: practice Bitcoin and Litecoin, as soon as the app has made its wallet on its stand-in node
     private void giveSwapCoinsOnce() {
         for (Map.Entry<SwapCoin, List<PracticeSwapNode>> entry : swapNodes.entrySet()) {
-            for (int app = 0; app < 2; app++) {
+            for (int app : new int[] {0, 1, 3}) {
                 PracticeSwapNode node = entry.getValue().get(app);
                 File given = new File(getDir(), entry.getKey().name().toLowerCase(Locale.ROOT) + "-coins-given-" + app);
                 if (given.exists() || !node.hasWallet(SwapNodeService.WALLET)) continue;
@@ -370,8 +468,8 @@ public class PracticeNetwork {
         return coin == SwapCoin.BTC ? 100_000_000L : 5_000_000_000L;
     }
 
-    // the robot keeps enough coins for its offers and trades
-    private void fundRobot() {
+    // a robot keeps enough coins for its offers and trades
+    private void fundRobot(PracticeHelperApp robotApp) {
         BtczRpcClient robotRpc = robotApp.getBtczRpc();
         // coins not set aside for offers count, including coins on their way, so the robot is not paid twice
         BigDecimal available = BigDecimal.ZERO;
@@ -392,21 +490,83 @@ public class PracticeNetwork {
     }
 
     private void runRobot() {
-        try {
-            fundRobot();
-        } catch (RuntimeException e) {
-            log.info("Practice robot could not get more coins: {}", e.getMessage());
+        for (int i = 0; i < robots.size(); i++) {
+            try {
+                fundRobot(robotApps.get(i));
+            } catch (RuntimeException e) {
+                log.info("Practice {} could not get more coins: {}", robotApps.get(i).getName(), e.getMessage());
+            }
+            try {
+                robots.get(i).step();
+            } catch (RuntimeException e) {
+                log.info("Practice {} could not finish its round: {}", robotApps.get(i).getName(), e.getMessage());
+            }
         }
-        try {
-            robot.step();
-        } catch (RuntimeException e) {
-            log.info("Practice robot could not finish its round: {}", e.getMessage());
+        if (robotArbitrator != null) {
+            try {
+                robotArbitrator.step();
+            } catch (RuntimeException e) {
+                log.info("Practice arbitrator could not finish its round: {}", e.getMessage());
+            }
         }
+        if (role == PracticeRole.ARBITRATOR) giveFeedback();
+    }
+
+    // ------------------------------------- practicing as the arbitrator -------------------------------------
+
+    /**
+     * Practice feedback on the trader's latest ruling as the arbitrator, for a popup; empty until
+     * there is some.
+     */
+    public ReadOnlyStringProperty feedbackProperty() {
+        return feedback.getReadOnlyProperty();
+    }
+
+    // once the trader rules on a dispute between the robots, says whether the ruling matches what really happened
+    private void giveFeedback() {
+        List<Dispute> disputes;
         try {
-            robotArbitrator.step();
+            disputes = new ArrayList<>(arbitrationManager.get().getDisputesAsObservableList());
         } catch (RuntimeException e) {
-            log.info("Practice arbitrator could not finish its round: {}", e.getMessage());
+            return; // the list changed while copied; next round
         }
+        for (Dispute dispute : disputes) {
+            DisputeResult result = dispute.getDisputeResultProperty().get();
+            if (!dispute.isClosed() || result == null || result.getWinner() == null || !feedbackGiven.add(dispute.getTradeId())) continue;
+            String tradeId = dispute.getTradeId();
+            PracticeRobot buyer = null;
+            PracticeRobot seller = null;
+            for (PracticeRobot robot : robots) {
+                Optional<Boolean> isBuyer = robot.isBuyer(tradeId);
+                if (isBuyer.isEmpty()) continue;
+                if (isBuyer.get()) buyer = robot;
+                else seller = robot;
+            }
+            RobotMisdeed buyerMisdeed = buyer == null ? RobotMisdeed.NONE : buyer.getMisdeed(tradeId).orElse(RobotMisdeed.NONE);
+            RobotMisdeed sellerMisdeed = seller == null ? RobotMisdeed.NONE : seller.getMisdeed(tradeId).orElse(RobotMisdeed.NONE);
+            String message = feedbackFor(buyerMisdeed, sellerMisdeed, result.getWinner() == DisputeResult.Winner.BUYER, result.getBuyerPayoutAmountBeforeCost(),
+                    result.getSellerPayoutAmountBeforeCost());
+            String forTrade = Res.get("practice.feedback.trade", tradeId.split("-")[0]) + " " + message;
+            UserThread.execute(() -> feedback.set(forTrade));
+        }
+    }
+
+    /**
+     * Practice feedback on a ruling: whether it went to the trader who kept to the rules, and
+     * whether the other one lost their bond.
+     */
+    static String feedbackFor(RobotMisdeed buyerMisdeed, RobotMisdeed sellerMisdeed, boolean buyerWon, BigInteger buyerPayout, BigInteger sellerPayout) {
+        if (buyerMisdeed == RobotMisdeed.NONE && sellerMisdeed == RobotMisdeed.NONE) {
+            return Res.get("practice.feedback.nobody");
+        }
+        boolean buyerBroke = buyerMisdeed != RobotMisdeed.NONE;
+        // the robot arbitrator's explanations say "the robot"; here both traders are robots, so name the side
+        String what = (buyerBroke ? buyerMisdeed : sellerMisdeed).explanation.replace("The robot", buyerBroke ? "The buyer" : "The seller");
+        boolean right = buyerWon != buyerBroke;
+        if (!right) return Res.get("practice.feedback.wrong", what, Res.get(buyerBroke ? "practice.feedback.seller" : "practice.feedback.buyer"));
+        BigInteger loserPayout = buyerBroke ? buyerPayout : sellerPayout;
+        if (loserPayout != null && loserPayout.signum() > 0) return Res.get("practice.feedback.rightButBond", what);
+        return Res.get("practice.feedback.right", what);
     }
 
     // one block at a time: the node refuses a block mined alongside another
@@ -433,6 +593,7 @@ public class PracticeNetwork {
 
     // once per practice folder: the trader's starting coins, as soon as the app's own node is synced
     private void sendStartingCoinsOnce() {
+        if (role == PracticeRole.ARBITRATOR) return; // an arbitrator trades nothing, and the robots need the practice chain's coins
         File sent = new File(getDir(), STARTING_COINS_SENT_FILE);
         if (sent.exists() || connectionService.getStatus().getState() != BtczNodeStatus.State.SYNCED) return;
         try {
@@ -528,7 +689,9 @@ public class PracticeNetwork {
         for (List<PracticeSwapNode> nodes : swapNodes.values()) nodes.forEach(PracticeSwapNode::stop);
         // the helper apps stop side by side, so closing the app does not wait for each in turn
         List<Thread> stopping = new ArrayList<>();
-        for (PracticeHelperApp app : new PracticeHelperApp[] {robotApp, arbitrator}) {
+        List<PracticeHelperApp> helpers = new ArrayList<>(robotApps);
+        helpers.add(arbitrator);
+        for (PracticeHelperApp app : helpers) {
             if (app == null) continue;
             Thread thread = new Thread(app::stop, "PracticeStop");
             thread.start();

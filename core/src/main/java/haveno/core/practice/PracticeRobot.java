@@ -21,6 +21,7 @@ import haveno.proto.grpc.ConfirmPaymentReceivedRequest;
 import haveno.proto.grpc.ConfirmPaymentSentRequest;
 import haveno.proto.grpc.CreatePaymentAccountRequest;
 import haveno.proto.grpc.DisputesGrpc;
+import haveno.proto.grpc.GetDisputesRequest;
 import haveno.proto.grpc.GetMyOffersRequest;
 import haveno.proto.grpc.GetOffersRequest;
 import haveno.proto.grpc.GetPaymentAccountFormRequest;
@@ -32,6 +33,7 @@ import haveno.proto.grpc.OpenDisputeRequest;
 import haveno.proto.grpc.PaymentAccountsGrpc;
 import haveno.proto.grpc.PostOfferRequest;
 import haveno.proto.grpc.SendChatMessageRequest;
+import haveno.proto.grpc.SendDisputeChatMessageRequest;
 import haveno.proto.grpc.TakeOfferRequest;
 import haveno.proto.grpc.TradeInfo;
 import haveno.proto.grpc.TradesGrpc;
@@ -53,7 +55,9 @@ import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import protobuf.PaymentAccount;
 import protobuf.PaymentAccountForm;
@@ -86,6 +90,10 @@ public class PracticeRobot {
 
     private final PracticeHelperApp app;
     private final Supplier<RobotBehaviour> behaviour;
+    private final List<Market> markets; // the markets it trades in: swaps behave well and settle themselves, so not when two robots trade for disputes
+    private final boolean makesOffers; // false for the second robot when practicing as the arbitrator: it only takes the first one's offers
+    // what the robot on the other side of a trade chose to do badly, when two robots trade with each other
+    private final BiFunction<PracticeRobot, String, Optional<RobotMisdeed>> otherRobotsMisdeed;
     private final File misdeedsFile;
     private final Random random = new Random();
     private final Map<String, RobotMisdeed> misdeeds = new HashMap<>(); // trade id → what the robot does badly in it
@@ -94,9 +102,13 @@ public class PracticeRobot {
     private final Map<String, Long> firstSeen = new HashMap<>(); // offer or trade step → when the robot first saw it
     private final Set<String> done = new HashSet<>(); // offers taken and trade steps done
 
-    public PracticeRobot(PracticeHelperApp app, Supplier<RobotBehaviour> behaviour) {
+    public PracticeRobot(PracticeHelperApp app, Supplier<RobotBehaviour> behaviour, boolean makesOffers, boolean swaps,
+                         BiFunction<PracticeRobot, String, Optional<RobotMisdeed>> otherRobotsMisdeed) {
         this.app = app;
+        this.markets = swaps ? MARKETS : MARKETS.stream().filter(market -> !SWAP.equals(market.paymentMethodId())).toList();
         this.behaviour = behaviour;
+        this.makesOffers = makesOffers;
+        this.otherRobotsMisdeed = otherRobotsMisdeed;
         this.misdeedsFile = new File(app.getDir(), "trades.properties");
         loadMisdeeds();
     }
@@ -143,19 +155,22 @@ public class PracticeRobot {
      * One round of the robot's work: offers up, the trader's offers taken, trade steps done.
      */
     void step() {
-        keepOffersUp();
-        takeTradersOffers();
-        for (TradeInfo trade : app.withPassword(TradesGrpc.newBlockingStub(app.getChannel()))
-                .getTrades(GetTradesRequest.newBuilder().setCategory(GetTradesRequest.Category.OPEN).build()).getTradesList()) {
-            playTrade(trade);
-        }
+        if (makesOffers) keepOffersUp();
+        List<TradeInfo> open = app.withPassword(TradesGrpc.newBlockingStub(app.getChannel()))
+                .getTrades(GetTradesRequest.newBuilder().setCategory(GetTradesRequest.Category.OPEN).build()).getTradesList();
+        // a robot taking another robot's offers keeps to a couple of trades at a time, so the practice chain's coins last
+        if (makesOffers || open.size() < MAX_OPEN_TRADES_TAKEN) takeTradersOffers();
+        for (TradeInfo trade : open) playTrade(trade);
+        speakInDisputes();
     }
+
+    static final int MAX_OPEN_TRADES_TAKEN = 2;
 
     // a buy and a sell offer for each market, at the market price
     private void keepOffersUp() {
         OffersGrpc.OffersBlockingStub offers = app.withPassword(OffersGrpc.newBlockingStub(app.getChannel()));
         List<OfferInfo> mine = offers.getMyOffers(GetMyOffersRequest.newBuilder().build()).getOffersList();
-        for (Market market : MARKETS) {
+        for (Market market : markets) {
             for (String direction : List.of("BUY", "SELL")) {
                 boolean hasOffer = mine.stream().anyMatch(offer -> offer.getDirection().equalsIgnoreCase(direction)
                         && offer.getPaymentAccountId().equals(accountIds.get(key(market))));
@@ -178,7 +193,7 @@ public class PracticeRobot {
     // the trader's offers in the robot's markets, taken after a short wait
     private void takeTradersOffers() {
         OffersGrpc.OffersBlockingStub offers = app.withPassword(OffersGrpc.newBlockingStub(app.getChannel()));
-        for (Market market : MARKETS) {
+        for (Market market : markets) {
             for (String direction : List.of("BUY", "SELL")) {
                 for (OfferInfo offer : offers.getOffers(GetOffersRequest.newBuilder().setDirection(direction).setCurrencyCode(market.currencyCode()).build())
                         .getOffersList()) {
@@ -229,7 +244,17 @@ public class PracticeRobot {
                     + ". (Practice: nothing really moved. In a real trade, this is when you check that the payment arrived.)");
             log.info("Practice robot marked payment sent for trade {}", id);
         }
-        if (!buyer && misdeed == RobotMisdeed.NONE && trade.getIsPaymentSent() && !trade.getIsPaymentReceived()
+        // a robot seller knows whether another robot really paid it, and does not confirm a payment that is missing or short
+        Optional<RobotMisdeed> otherMisdeed = otherRobotsMisdeed.apply(this, id);
+        boolean notPaid = otherMisdeed.isPresent() && (otherMisdeed.get() == RobotMisdeed.SENT_WITHOUT_PAYING || otherMisdeed.get() == RobotMisdeed.PAYS_TOO_LITTLE);
+        if (!buyer && misdeed == RobotMisdeed.NONE && notPaid && trade.getIsPaymentSent() && !trade.getIsPaymentReceived()
+                && "NO_DISPUTE".equals(trade.getDisputeState()) && waited("confirm " + id) && once("short " + id)) {
+            chat(trades, id, otherMisdeed.get() == RobotMisdeed.PAYS_TOO_LITTLE
+                    ? "Only half of the payment arrived, so I can't confirm it. I'm opening a dispute."
+                    : "Nothing has arrived in my account, so I can't confirm the payment. I'm opening a dispute.");
+            openDispute(id);
+        }
+        if (!buyer && misdeed == RobotMisdeed.NONE && !notPaid && trade.getIsPaymentSent() && !trade.getIsPaymentReceived()
                 && waited("confirm " + id) && !done.contains("confirm " + id)) {
             trades.confirmPaymentReceived(ConfirmPaymentReceivedRequest.newBuilder().setTradeId(id).build());
             done.add("confirm " + id);
@@ -243,13 +268,76 @@ public class PracticeRobot {
                 && "NO_DISPUTE".equals(trade.getDisputeState()) && !trade.getIsPayoutPublished() && once("dispute " + id)) {
             chat(trades, id, buyer ? "The trade period is over and you haven't confirmed my payment, so I'm opening a dispute."
                     : "The trade period is over and I haven't been paid, so I'm opening a dispute.");
+            openDispute(id);
+        }
+    }
+
+    private void openDispute(String tradeId) {
+        try {
+            app.withPassword(DisputesGrpc.newBlockingStub(app.getChannel())).openDispute(OpenDisputeRequest.newBuilder().setTradeId(tradeId).build());
+            log.info("Practice robot opened a dispute for trade {}", tradeId);
+        } catch (RuntimeException e) {
+            log.info("Practice robot could not open a dispute for trade {}: {}", tradeId, e.getMessage());
+        }
+    }
+
+    // once per dispute, the robot tells the arbitrator its side, the way traders do: honestly if it kept to the rules
+    private void speakInDisputes() {
+        DisputesGrpc.DisputesBlockingStub disputes = app.withPassword(DisputesGrpc.newBlockingStub(app.getChannel()));
+        for (protobuf.Dispute dispute : disputes.getDisputes(GetDisputesRequest.newBuilder().build()).getDisputesList()) {
+            String tradeId = dispute.getTradeId();
+            Optional<Boolean> buyer = isBuyer(tradeId);
+            if (dispute.getIsClosed() || buyer.isEmpty() || !waited("speak " + tradeId)) continue;
+            String statement = disputeStatement(buyer.get(), getMisdeed(tradeId).orElse(RobotMisdeed.NONE),
+                    otherRobotsMisdeed.apply(this, tradeId).orElse(RobotMisdeed.NONE));
+            if (statement == null || !once("speak " + tradeId)) continue;
             try {
-                app.withPassword(DisputesGrpc.newBlockingStub(app.getChannel())).openDispute(OpenDisputeRequest.newBuilder().setTradeId(id).build());
-                log.info("Practice robot opened a dispute for trade {}", id);
+                disputes.sendDisputeChatMessage(SendDisputeChatMessageRequest.newBuilder().setDisputeId(dispute.getId()).setMessage(statement).build());
             } catch (RuntimeException e) {
-                log.info("Practice robot could not open a dispute for trade {}: {}", id, e.getMessage());
+                log.info("Practice robot could not speak in the dispute of trade {}: {}", tradeId, e.getMessage());
             }
         }
+    }
+
+    /**
+     * What a robot tells the arbitrator in a dispute, or null if it stays silent (as a trader who
+     * stopped answering does).
+     */
+    @Nullable
+    static String disputeStatement(boolean buyer, RobotMisdeed mine, RobotMisdeed theirs) {
+        switch (mine) {
+            case SENT_WITHOUT_PAYING:
+                return "I paid right away, I don't know why they say nothing arrived. I don't have a screenshot right now.";
+            case PAYS_TOO_LITTLE:
+                return "I sent the payment. I think that was the right amount.";
+            case NEVER_PAYS:
+            case NEVER_CONFIRMS:
+            case STOPS_ANSWERING:
+                return null;
+            default:
+                break;
+        }
+        if (buyer) {
+            if (theirs == RobotMisdeed.NEVER_CONFIRMS || theirs == RobotMisdeed.STOPS_ANSWERING) {
+                return "I paid the full amount when the trade started, and marked it sent."
+                        + " Here is my payment confirmation: ZL-" + Math.abs(buyerProofNumber()) + ". The seller never confirmed it.";
+            }
+            return "I paid the full amount and marked it sent. Here is my payment confirmation: ZL-" + Math.abs(buyerProofNumber()) + ".";
+        }
+        if (theirs == RobotMisdeed.PAYS_TOO_LITTLE) {
+            return "Only half of the trade's amount arrived in my account, so I did not confirm the payment."
+                    + " (Practice: a real trader would attach a screenshot of their account showing the payment.)";
+        }
+        if (theirs == RobotMisdeed.SENT_WITHOUT_PAYING || theirs == RobotMisdeed.NEVER_PAYS) {
+            return "No payment arrived. I checked my account for the whole trade period and there is nothing from the buyer."
+                    + " (Practice: a real trader would attach a screenshot of their account.)";
+        }
+        return "I'm still waiting for the other trader. I'm here if you need anything from me.";
+    }
+
+    // a made-up payment confirmation number for a robot's proof
+    private static long buyerProofNumber() {
+        return new Random().nextInt(900000) + 100000;
     }
 
     // decided once per trade, when the robot first sees it, and kept so the robot arbitrator knows it too
@@ -257,7 +345,9 @@ public class PracticeRobot {
         RobotMisdeed known = misdeeds.get(tradeId);
         if (known != null) return known;
         RobotMisdeed misdeed = RobotMisdeed.NONE;
-        if (behaviour.get().goesBadly(random.nextInt(1000))) {
+        // when two robots trade, only one of them behaves badly in a trade, so the arbitrator has a clear case
+        boolean otherMisbehaves = otherRobotsMisdeed.apply(this, tradeId).map(other -> other != RobotMisdeed.NONE).orElse(false);
+        if (!otherMisbehaves && behaviour.get().goesBadly(random.nextInt(1000))) {
             List<RobotMisdeed> choices = RobotMisdeed.forRole(buyer);
             misdeed = choices.get(random.nextInt(choices.size()));
         }

@@ -694,7 +694,9 @@ public class NotificationCenter {
                     break;
                 case DISPUTE_OPENED:
                     // notify if arbitrator or dispute opener (arbitrator's disputes are in context of each trader, so isOpener() doesn't apply)
-                    if (trade.isArbitrator() || !dispute.isOpener()) message = Res.get("notification.trade.peerOpenedDispute", disputeOrTicket);
+                    // ExchangeZ: the arbitrator has no trade partner, so it is told a trader opened it
+                    if (trade.isArbitrator()) message = Res.get("notification.trade.traderOpenedDispute", disputeOrTicket);
+                    else if (!dispute.isOpener()) message = Res.get("notification.trade.peerOpenedDispute", disputeOrTicket);
                     break;
                 case DISPUTE_CLOSED:
                     // skip notifying arbitrator

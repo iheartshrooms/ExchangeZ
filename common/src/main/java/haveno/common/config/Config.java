@@ -128,6 +128,7 @@ public class Config {
     public static final int PRACTICE_SEED_NODE_PORT = 47101;
     public static final int PRACTICE_ARBITRATOR_PORT = 47102; // the robot arbitrator's node port; its API is on 47122 and its BitcoinZ node on 47112
     public static final int PRACTICE_ROBOT_PORT = 47103; // the robot trader's node port; its API is on 47123 and its BitcoinZ node on 47113
+    public static final int PRACTICE_ROBOT_2_PORT = 47104; // the second robot trader's, when practicing as the arbitrator: API 47124, BitcoinZ node 47114
     public static final int PRACTICE_PRICE_PORT = 47109;
     public static final int PRACTICE_NETWORK_RPC_PORT = 47110;
     public static final int PRACTICE_NETWORK_P2P_PORT = 47111;
