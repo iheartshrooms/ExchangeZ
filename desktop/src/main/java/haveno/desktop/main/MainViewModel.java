@@ -83,6 +83,8 @@ import haveno.desktop.main.overlays.windows.UpdateRevolutAccountWindow;
 import haveno.desktop.main.overlays.windows.WalletPasswordWindow;
 import haveno.desktop.main.overlays.windows.WelcomeWindow;
 import haveno.desktop.main.overlays.windows.downloadupdate.DisplayUpdateDownloadWindow;
+import haveno.desktop.main.overlays.windows.downloadupdate.HavenoInstaller;
+import haveno.desktop.main.overlays.windows.downloadupdate.ReleaseCheck;
 import haveno.desktop.main.presentation.AccountPresentation;
 import haveno.desktop.main.presentation.MarketPricePresentation;
 import haveno.desktop.main.presentation.SettingsPresentation;
@@ -140,6 +142,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     @Getter
     private final PriceFeedService priceFeedService;
     private final Config config;
+    private final ReleaseCheck releaseCheck; // ExchangeZ: looks for newer ExchangeZ releases on GitHub
     private final AccountAgeWitnessService accountAgeWitnessService;
     @Getter
     private final TorNetworkSettingsWindow torNetworkSettingsWindow;
@@ -189,8 +192,10 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                          AccountAgeWitnessService accountAgeWitnessService,
                          TorNetworkSettingsWindow torNetworkSettingsWindow,
                          CorruptedStorageFileHandler corruptedStorageFileHandler,
-                         Navigation navigation) {
+                         Navigation navigation,
+                         ReleaseCheck releaseCheck) {
         this.havenoSetup = havenoSetup;
+        this.releaseCheck = releaseCheck;
         this.xmrConnectionService = xmrConnectionService;
         this.btczConnectionService = btczConnectionService;
         this.swapNodes = swapNodes;
@@ -236,6 +241,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
 
     @Override
     public void onSetupComplete() {
+        releaseCheck.start(this::offerUpdate);
+
         // We handle the trade period here as we display a global popup if we reached dispute time
         tradesAndUIReady = EasyBind.combine(isSplashScreenRemoved, tradeManager.tradesInitializedProperty(),
                 (a, b) -> a && b);
@@ -330,6 +337,30 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // ExchangeZ: a newer release is out; its notes, then Download (signed installer, checked) or Later (asked again tomorrow)
+    private void offerUpdate(ReleaseCheck.Release release) {
+        String notes = release.getNotes().length() > 1500 ? release.getNotes().substring(0, 1500) + "…" : release.getNotes();
+        String message = Res.get("update.available", release.getVersion(), Version.VERSION) + (notes.isEmpty() ? "" : "\n\n" + notes);
+        new Popup().headLine(Res.get("update.available.headline", release.getVersion()))
+                .information(message)
+                .width(800)
+                .actionButtonText(Res.get("update.download"))
+                .onAction(() -> {
+                    if (new HavenoInstaller().isSupportedOS()) {
+                        // once this message has closed, as with other windows opened from a message
+                        UserThread.runAfter(() -> new DisplayUpdateDownloadWindow(release.getVersion(),
+                                Res.get("update.available", release.getVersion(), Version.VERSION), config, releaseCheck.createHttpClient())
+                                .actionButtonText(Res.get("displayUpdateDownloadWindow.button.downloadLater"))
+                                .closeButtonText(Res.get("shared.cancel"))
+                                .show(), 500, TimeUnit.MILLISECONDS);
+                    } else {
+                        GUIUtil.openWebPage(release.getPageUrl()); // no ExchangeZ installer for this system in the app yet
+                    }
+                })
+                .closeButtonText(Res.get("update.later"))
+                .show();
+    }
 
     private void setupHandlers() {
         havenoSetup.setDisplayTacHandler(acceptedHandler -> UserThread.runAfter(() -> {
