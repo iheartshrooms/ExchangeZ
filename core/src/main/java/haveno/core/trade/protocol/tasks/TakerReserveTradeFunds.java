@@ -141,7 +141,10 @@ public class TakerReserveTradeFunds extends TradeTask {
 
         // a swap taker's reserve is in its security deposit's coin, and its payout address (where the deposit comes back) too
         String coin = SwapTradeService.isSwap(trade) ? processModel.getSwapTradeService().getOwnDepositCoin(trade) : BtczOfferService.BTCZ;
-        if (SwapTradeService.isSwap(trade)) BtczOfferService.checkSwapDepositCoin(coin, trade.getOffer().getCounterCurrencyCode());
+        if (SwapTradeService.isSwap(trade)) {
+            BtczOfferService.checkSwapDepositCoin(coin, trade.getOffer().getCounterCurrencyCode());
+            BtczOfferService.checkSwapBond(trade.getOffer().getOfferPayload(), trade.getAmount(), coin);
+        }
         String returnAddress = BtczOfferService.BTCZ.equals(coin) ? getOrCreateBtczPayoutAddress() : getOrCreateSwapPayoutAddress(coin);
         BtczReserveTx reserveTx = processModel.getBtczTradeService().reserveTakerFunds(trade.getId(), trade.getOffer().getOfferPayload(),
                 trade.getAmount(), trade.getPrice(), trade.isBuyer(), arbitrator, coin, returnAddress);

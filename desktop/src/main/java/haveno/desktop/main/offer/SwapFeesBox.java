@@ -21,6 +21,7 @@ import haveno.common.UserThread;
 import haveno.common.util.Tuple3;
 import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczOfferService;
+import haveno.core.btcz.BtczTradeRules;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.payment.AtomicSwapAccount;
@@ -34,6 +35,7 @@ import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.util.FormBuilder;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -201,8 +203,17 @@ public class SwapFeesBox extends VBox {
             boolean small = fees.isSmallBond();
             warningLabel.setText(small ? Res.get("offer.swap.smallBond", format(fees.getBondNetworkFee()), bondCoin, format(fees.getBond()),
                     SwapFees.SMALL_BOND_FEE_PERCENT) : "");
-            warningBox.setVisible(small);
-            warningBox.setManaged(small);
+
+            // a bond in Bitcoin needs a big enough trade to pay Bitcoin's fee when it comes back; the trade cannot go ahead below that
+            BigDecimal minUsd = BtczTradeRules.getMinSwapTradeUsd(bondCoin);
+            BigInteger min = BtczTradeRules.usdToBtcz(minUsd, usdPerBtcz, RoundingMode.CEILING);
+            boolean tooSmall = amount.compareTo(min) < 0;
+            if (tooSmall) {
+                warningLabel.setText(Res.get("offer.swap.btcBondMinimum", BtczTradeRules.MIN_BTC_BOND_USD.toPlainString(), minUsd.toPlainString(),
+                        BtczTradeRules.formatWholeBtcz(min)));
+            }
+            warningBox.setVisible(small || tooSmall);
+            warningBox.setManaged(small || tooSmall);
         } catch (RuntimeException e) {
             log.warn("Could not estimate the fees of an atomic swap: {}", e.getMessage());
             feesLabel.setText(Res.get("offer.swap.fees.enterAmount"));

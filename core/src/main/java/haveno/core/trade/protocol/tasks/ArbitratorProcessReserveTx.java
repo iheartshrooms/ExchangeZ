@@ -151,6 +151,7 @@ public class ArbitratorProcessReserveTx extends TradeTask {
             return coin;
         }
         BtczOfferService.checkSwapDepositCoin(coin, offer.getCounterCurrencyCode());
+        BtczOfferService.checkSwapBond(offer.getOfferPayload(), trade.getAmount(), coin);
         return coin;
     }
 }
