@@ -63,6 +63,19 @@ Add an **Atomic swap** payment method for BTC or LTC (see [Atomic swaps](swaps.m
 
 Robots always behave well in swaps for now.
 
-## Coming next
+## Practicing as an arbitrator
 
-Practicing as an arbitrator yourself.
+Arbitrators settle disputes on ExchangeZ. To try it, choose **Practice as an arbitrator** in the banner. Switching starts practice over (your practice wallet, offers and trades are deleted, and practice mode closes); open it again and you are the practice network's arbitrator. Choose **Practice as a trader** to switch back.
+
+![Choosing to practice as an arbitrator](images/practice-arbitrator-role.png)
+
+As the arbitrator, you don't trade. Two robot traders trade with each other instead, and your app signs their offers and checks their trade bonds, as a real arbitrator's app does. Set **Robots always behave badly** in the banner to get disputes sooner: in each trade, one robot breaks a rule (as in the list above) and the other keeps to the rules.
+
+When a robot opens a dispute, it shows under **Support → Arbitrator's disputes**, once for each trader (you settle the trade once, then close the other trader's copy too). Each robot tells you its side in the dispute chat:
+
+- The one that kept to the rules gives its evidence, such as a payment confirmation or a screenshot of its account.
+- The one that broke the rules makes vague claims without proof, or says nothing at all.
+
+Read both sides, then choose **Close ticket**, pick the winner and the payout, and send your ruling. A popup then tells you whether your ruling was right, and what really happened. The dispute rules say the trader who broke the rules loses their trade bond to the other, so the popup also says if you gave some of it back.
+
+![Practice feedback on a ruling](images/practice-arbitrator-feedback.png)

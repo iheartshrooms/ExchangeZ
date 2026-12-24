@@ -35,6 +35,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import java.util.List;
 import java.util.ArrayList;
 import haveno.core.practice.PracticeNetwork;
+import haveno.core.practice.PracticeRole;
 import haveno.core.practice.RobotBehaviour;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.app.WalletAppSetup.XmrSplashStatus;
@@ -341,6 +342,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         }};
         baseApplicationContainer.setBottom(createFooter());
         if (practiceNetwork.isPractice()) baseApplicationContainer.setTop(createPracticeBanner());
+        showPracticeArbitratorHelp();
 
         setupBadge(settingsButtonWithBadge, new SimpleStringProperty(Res.get("shared.new")), new SimpleBooleanProperty(false));
         settingsButtonWithBadge.getStyleClass().add("new");
@@ -845,7 +847,36 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         });
         behaviour.valueProperty().bindBidirectional(practiceNetwork.behaviourProperty());
         behaviour.getStyleClass().add("practice-banner-choice");
-        HBox banner = new HBox(16, title, problem, spacer, behaviour, moreCoins, startOver);
+        // practicing as a trader or as the arbitrator of two robots; switching starts practice over
+        ComboBox<PracticeRole> role = new ComboBox<>();
+        role.getItems().setAll(PracticeRole.values());
+        role.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(PracticeRole value) {
+                return value == null ? "" : Res.get("practice.role." + value.name());
+            }
+
+            @Override
+            public PracticeRole fromString(String string) {
+                return null;
+            }
+        });
+        role.setValue(practiceNetwork.getRole());
+        role.getStyleClass().add("practice-banner-choice");
+        role.setOnAction(e -> {
+            PracticeRole chosen = role.getValue();
+            if (chosen == null || chosen == practiceNetwork.getRole()) return;
+            role.setValue(practiceNetwork.getRole()); // until the trader confirms
+            new Popup().warning(Res.get("practice.role.confirm"))
+                    .actionButtonText(Res.get("practice.role.switch"))
+                    .onAction(() -> switchPracticeRole(chosen))
+                    .closeButtonText(Res.get("shared.cancel"))
+                    .show();
+        });
+        // an arbitrator trades nothing, so needs no more practice coins
+        moreCoins.setVisible(practiceNetwork.getRole() == PracticeRole.TRADER);
+        moreCoins.setManaged(practiceNetwork.getRole() == PracticeRole.TRADER);
+        HBox banner = new HBox(16, title, problem, spacer, role, behaviour, moreCoins, startOver);
         banner.setAlignment(Pos.CENTER_LEFT);
         banner.getStyleClass().add("practice-banner");
         return banner;
@@ -861,6 +892,27 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
                 UserThread.execute(() -> new Popup().warning(Res.get("practice.moreCoins.failed", String.valueOf(e.getMessage()))).show());
             }
         }, "PracticeCoins").start();
+    }
+
+    private void switchPracticeRole(PracticeRole newRole) {
+        try {
+            practiceNetwork.requestRoleChange(newRole);
+            HavenoApp.getShutDownHandler().run();
+        } catch (IOException e) {
+            new Popup().warning(Res.get("practice.startOver.failed", String.valueOf(e.getMessage()))).show();
+        }
+    }
+
+    // practicing as the arbitrator: how it works, and feedback on each ruling
+    private void showPracticeArbitratorHelp() {
+        if (!practiceNetwork.isPractice() || practiceNetwork.getRole() != PracticeRole.ARBITRATOR) return;
+        UserThread.runAfter(() -> new Popup().headLine(Res.get("practice.role.ARBITRATOR"))
+                .information(Res.get("practice.arbitrator.welcome"))
+                .dontShowAgainId("practiceArbitratorWelcome")
+                .show(), 2);
+        practiceNetwork.feedbackProperty().addListener((observable, oldValue, newValue) -> {
+            if (newValue != null && !newValue.isEmpty()) new Popup().headLine(Res.get("practice.feedback.title")).information(newValue).show();
+        });
     }
 
     private void startPracticeOver() {
