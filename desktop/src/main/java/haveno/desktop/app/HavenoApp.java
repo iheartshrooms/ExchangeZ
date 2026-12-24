@@ -39,6 +39,7 @@ import haveno.common.setup.GracefulShutDownHandler;
 import haveno.common.setup.UncaughtExceptionHandler;
 import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
+import haveno.core.notifications.tradealerts.TradeAlertService;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.offer.OpenOffer;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
@@ -189,6 +190,12 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
             // now unlocked: capture the current position (or migrate legacy bounds) and track future moves
             finalizeWindowBounds(injector.getInstance(User.class));
+
+            // ExchangeZ: trade alerts on this computer, while the trader is away from the window
+            DesktopAlerts desktopAlerts = new DesktopAlerts(stage, tray, injector.getInstance(Preferences.class), this::openFromTray, this::quitFromTray);
+            TradeAlertService tradeAlertService = injector.getInstance(TradeAlertService.class);
+            tradeAlertService.setUserAway(desktopAlerts::isUserAway);
+            tradeAlertService.setDesktopHandler(desktopAlerts::show);
 
             // ExchangeZ: started at login, the app goes on running in the tray without its window, if the trader keeps it there
             if (injector.getInstance(Config.class).startMinimized && isKeptInTray()) hideToTray();

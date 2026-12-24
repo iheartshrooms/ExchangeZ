@@ -152,6 +152,9 @@ public class Config {
     public static final String BTC_NODE_WALLET = "btcNodeWallet";
     public static final String BTC_RUN_NODE = "btcRunNode";
     public static final String START_MINIMIZED = "startMinimized";
+    public static final String TRADE_ALERT_SERVICE_URL = "tradeAlertServiceUrl";
+    // ExchangeZ: the alert service on the project website that sends Telegram and Discord trade alerts
+    public static final String DEFAULT_TRADE_ALERT_SERVICE_URL = "https://iheartshrooms.com/exchangez-alerts/";
     public static final String BTC_NODE_BINARY = "btcNodeBinary";
     public static final String BTC_NODE_ARGS = "btcNodeArgs";
     public static final String LTC_NODE_HOST = "ltcNodeHost";
@@ -294,6 +297,7 @@ public class Config {
     public final String btcNodeWallet;
     public final boolean btcRunNode;
     public final boolean startMinimized;
+    public final String tradeAlertServiceUrl;
     public final String btcNodeBinary;
     public final String btcNodeArgs;
     public final String ltcNodeHost;
@@ -884,6 +888,11 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<String> tradeAlertServiceUrlOpt =
+                parser.accepts(TRADE_ALERT_SERVICE_URL, "Address of the alert service that sends Telegram and Discord trade alerts")
+                        .withRequiredArg()
+                        .defaultsTo(DEFAULT_TRADE_ALERT_SERVICE_URL);
+
         ArgumentAcceptingOptionSpec<Boolean> startMinimizedOpt =
                 parser.accepts(START_MINIMIZED, "Start with the window minimized (to the tray if the app keeps running there); "
                         + "used when the app starts at login (default: false)")
@@ -1159,6 +1168,8 @@ public class Config {
             this.btcNodeWallet = options.valueOf(btcNodeWalletOpt);
             this.btcRunNode = !practice && options.valueOf(btcRunNodeOpt); // practice mode has its own stand-in nodes
             this.startMinimized = options.valueOf(startMinimizedOpt);
+            String alertUrl = options.valueOf(tradeAlertServiceUrlOpt);
+            this.tradeAlertServiceUrl = alertUrl.endsWith("/") ? alertUrl : alertUrl + "/";
             this.btcNodeBinary = options.valueOf(btcNodeBinaryOpt);
             this.btcNodeArgs = options.valueOf(btcNodeArgsOpt);
             this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);

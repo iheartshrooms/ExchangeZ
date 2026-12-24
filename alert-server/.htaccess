@@ -1,0 +1,7 @@
+# Keep settings, code and saved data private; setup.php is run once from the command line or with its password
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php)$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_autoindex.c>
+    Options -Indexes
+</IfModule>

@@ -27,6 +27,7 @@ PAGES = [
     "buying",
     "selling",
     "swaps",
+    "alerts",
     "payment-methods",
     "fees",
     "safety",
