@@ -126,10 +126,36 @@ public class VerifyTask extends Task<List<HavenoInstaller.VerifyDescriptor>> {
                 }
             }
         } else {
-            log.error("signingKey is not found");
-            HavenoInstaller.VerifyDescriptor.VerifyDescriptorBuilder verifyDescriptorBuilder = HavenoInstaller.VerifyDescriptor.builder();
-            verifyDescriptorBuilder.verifyStatusEnum(HavenoInstaller.VerifyStatusEnum.FAIL);
-            verifyDescriptors.add(verifyDescriptorBuilder.build());
+            // ExchangeZ: releases name no signer (no signingkey.asc); the installer is good if a key built into the app signed it
+            List<HavenoInstaller.FileDescriptor> sigs = fileDescriptors.stream()
+                    .filter(fileDescriptor -> HavenoInstaller.DownloadType.SIG.equals(fileDescriptor.getType()))
+                    .collect(Collectors.toList());
+            List<HavenoInstaller.VerifyDescriptor> failed = Lists.newArrayList();
+            for (HavenoInstaller.FileDescriptor sig : sigs) {
+                for (HavenoInstaller.FileDescriptor key : fileDescriptors) {
+                    if (!HavenoInstaller.DownloadType.KEY.equals(key.getType()) || !sig.getId().equals(key.getId())) continue;
+                    HavenoInstaller.VerifyStatusEnum status;
+                    try {
+                        status = HavenoInstaller.verifySignature(key.getSaveFile(), sig.getSaveFile(), installer.get().getSaveFile(), key.getId());
+                    } catch (Exception e) {
+                        log.warn("Could not check {} with key {}: {}", sig.getFileName(), key.getId(), e.toString());
+                        status = HavenoInstaller.VerifyStatusEnum.FAIL;
+                    }
+                    HavenoInstaller.VerifyDescriptor result = HavenoInstaller.VerifyDescriptor.builder()
+                            .sigFile(sig.getSaveFile()).keyFile(key.getSaveFile()).verifyStatusEnum(status).build();
+                    if (status == HavenoInstaller.VerifyStatusEnum.OK) {
+                        updateMessage(key.getId());
+                        verifyDescriptors.add(result);
+                    } else {
+                        failed.add(result);
+                    }
+                }
+            }
+            if (verifyDescriptors.isEmpty()) {
+                log.error("The installer is not signed by a key built into the app");
+                verifyDescriptors.addAll(failed);
+                if (verifyDescriptors.isEmpty()) verifyDescriptors.add(HavenoInstaller.VerifyDescriptor.builder().verifyStatusEnum(HavenoInstaller.VerifyStatusEnum.FAIL).build());
+            }
         }
 
         return verifyDescriptors;

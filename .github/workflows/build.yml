@@ -13,6 +13,10 @@ on:
         description: 'Attach desktop installers to the run'
         type: boolean
         default: false
+      draft_release:
+        description: 'Make a draft release of this version, with its installers, for signing (see docs/releasing.md)'
+        type: boolean
+        default: false
   push:
   pull_request:
     paths-ignore:
@@ -25,7 +29,7 @@ jobs:
     # Installers always build (to validate packaging) but are attached only on
     # tags, manual dispatch with the option enabled, or an [attach-installers] commit.
     env:
-      ATTACH_INSTALLERS: ${{ github.event_name == 'workflow_dispatch' && inputs.attach_installers || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[attach-installers]') }}
+      ATTACH_INSTALLERS: ${{ github.event_name == 'workflow_dispatch' && (inputs.attach_installers || inputs.draft_release) || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[attach-installers]') }}
     strategy:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025]
@@ -291,48 +295,42 @@ jobs:
           name: daemon-windows
           path: ${{ github.workspace }}/release-daemon-windows
 
-      - name: Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
-        if: startsWith(github.ref, 'refs/tags/')
+  # ExchangeZ: one draft release with the installers, made after all builds finish. A draft is not offered to
+  # anyone (the app's update check reads only published releases) until the release key's holder signs the
+  # installers on their own computer, adds the signatures and publishes it (docs/releasing.md).
+  draft-release:
+    needs: build
+    if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.draft_release) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        run: echo "VERSION=$(grep -Eo 'VERSION = "[0-9]+\.[0-9]+\.[0-9]+"' common/src/main/java/haveno/common/app/Version.java | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+')" >> $GITHUB_ENV
+      - uses: actions/download-artifact@v4
         with:
+          path: artifacts
+      - name: List the release files
+        run: ls -R artifacts
+      - name: Draft release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          draft: true
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: ExchangeZ ${{ env.VERSION }}
+          body: |
+            Write what changed here, in plain words, before publishing.
+
+            Before publishing: sign each installer with the ExchangeZ release key and add its .asc signature here (docs/releasing.md). The app checks the signature before it installs an update.
+          fail_on_unmatched_files: true
           files: |
-            # Linux x86_64
-            ${{ github.workspace }}/release-linux-deb/haveno-v${{ env.VERSION }}-linux-x86_64-installer.deb
-            ${{ github.workspace }}/release-linux-rpm/haveno-v${{ env.VERSION }}-linux-x86_64-installer.rpm
-            ${{ github.workspace }}/release-linux-appimage/haveno-v${{ env.VERSION }}-linux-x86_64.AppImage
-            ${{ github.workspace }}/release-linux-flatpak/haveno-v${{ env.VERSION }}-linux-x86_64.flatpak
-            ${{ github.workspace }}/haveno-v${{ env.VERSION }}-linux-x86_64-SNAPSHOT-all.jar.SHA-256
-
-            # Linux aarch64
-            ${{ github.workspace }}/release-linux-deb/haveno-v${{ env.VERSION }}-linux-aarch64-installer.deb
-            ${{ github.workspace }}/release-linux-rpm/haveno-v${{ env.VERSION }}-linux-aarch64-installer.rpm
-            ${{ github.workspace }}/release-linux-appimage/haveno-v${{ env.VERSION }}-linux-aarch64.AppImage
-            ${{ github.workspace }}/release-linux-flatpak/haveno-v${{ env.VERSION }}-linux-aarch64.flatpak
-            ${{ github.workspace }}/haveno-v${{ env.VERSION }}-linux-aarch64-SNAPSHOT-all.jar.SHA-256
-
-            # macOS x86_64
-            ${{ github.workspace }}/release-macos-x86_64/haveno-v${{ env.VERSION }}-macos-x86_64-installer.dmg
-            ${{ github.workspace }}/haveno-v${{ env.VERSION }}-macos-x86_64-SNAPSHOT-all.jar.SHA-256
-
-            # macOS aarch64
-            ${{ github.workspace }}/release-macos-aarch64/haveno-v${{ env.VERSION }}-macos-aarch64-installer.dmg
-            ${{ github.workspace }}/haveno-v${{ env.VERSION }}-macos-aarch64-SNAPSHOT-all.jar.SHA-256
-
-            # Windows
-            ${{ github.workspace }}/release-windows/exchangez-v${{ env.VERSION }}-windows-x86_64-installer.exe
-            ${{ github.workspace }}/exchangez-v${{ env.VERSION }}-windows-SNAPSHOT-all.jar.SHA-256
-
-            # Daemon JARs
-            ${{ github.workspace }}/release-daemon-linux-x86_64/daemon-linux-x86_64.jar
-            ${{ github.workspace }}/release-daemon-linux-x86_64/daemon-linux-x86_64.jar.SHA-256
-            ${{ github.workspace }}/release-daemon-linux-aarch64/daemon-linux-aarch64.jar
-            ${{ github.workspace }}/release-daemon-linux-aarch64/daemon-linux-aarch64.jar.SHA-256
-            ${{ github.workspace }}/release-daemon-macos-x86_64/daemon-macos-x86_64.jar
-            ${{ github.workspace }}/release-daemon-macos-x86_64/daemon-macos-x86_64.jar.SHA-256
-            ${{ github.workspace }}/release-daemon-macos-aarch64/daemon-macos-aarch64.jar
-            ${{ github.workspace }}/release-daemon-macos-aarch64/daemon-macos-aarch64.jar.SHA-256
-            ${{ github.workspace }}/release-daemon-windows/daemon-windows.jar
-            ${{ github.workspace }}/release-daemon-windows/daemon-windows.jar.SHA-256
+            artifacts/exchangez-windows-x86_64/exchangez-v${{ env.VERSION }}-windows-x86_64-installer.exe
+            artifacts/daemon-windows/daemon-windows.jar
+            artifacts/daemon-windows/daemon-windows.jar.SHA-256
+            artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar
+            artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar.SHA-256
 
 # https://git-scm.com/docs/git-tag      - git-tag Docu
 #

@@ -20,6 +20,8 @@ package haveno.desktop.main.overlays.windows.downloadupdate;
 import com.google.common.collect.Lists;
 import haveno.common.util.Utilities;
 import haveno.core.app.AppInfo;
+import haveno.network.http.HttpClientImpl;
+import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -62,14 +64,26 @@ public class HavenoInstaller {
      * a pinned key, so a compromised download host cannot substitute its own key/signature/installer.
      */
     private static final List<String> PINNED_SIGNING_KEY_FINGERPRINTS = List.of(
-            // e.g. "1DC3C8C4316A698AC494039CF5B84436F379A1C6"
+            "32028B3DF88C110983199CB2B092D7B505F49043" // ExchangeZ releases (RSA 4096, made 2026-12-24)
     );
-    // ExchangeZ: releases on GitHub, as <RELEASES>/download/v<version>/ExchangeZ-<version>.<ext>; until an
-    // ExchangeZ signing key is pinned above (installer step), downloaded updates fail verification and are not installed
+    // ExchangeZ: releases on GitHub, as <RELEASES>/download/v<version>/<installer> with <installer>.asc beside it,
+    // signed with the ExchangeZ release key pinned above
     private static final String DOWNLOAD_HOST_URL = AppInfo.RELEASES + "/download/";
 
+    @Nullable
+    private final HttpClientImpl httpClient; // ExchangeZ: downloads through Tor; null downloads directly
+
+    public HavenoInstaller() {
+        this(null);
+    }
+
+    public HavenoInstaller(@Nullable HttpClientImpl httpClient) {
+        this.httpClient = httpClient;
+    }
+
+    // ExchangeZ: only the Windows installer is built as ExchangeZ so far; the Mac and Linux ones come in later steps
     public boolean isSupportedOS() {
-        return Utilities.isOSX() || Utilities.isWindows() || Utilities.isDebianLinux() || Utilities.isRedHatLinux();
+        return Utilities.isWindows();
     }
 
     public Optional<DownloadTask> download(String version) {
@@ -78,19 +92,13 @@ public class HavenoInstaller {
         // Get installer filename on all platforms
         FileDescriptor installerFileDescriptor = getInstallerDescriptor(version, partialUrl);
 
-        // tells us which key was used for signing
-        FileDescriptor signingKeyDescriptor = getSigningKeyDescriptor(partialUrl);
-
-        // Hash of jar file inside of the binary
-        FileDescriptor jarHashDescriptor = getJarHashDescriptor(version, partialUrl);
-
+        // ExchangeZ: releases carry only the installers and their signatures, so no signingkey.asc or jar hash is downloaded;
+        // the keys come from the app itself
         List<FileDescriptor> keyFileDescriptors = getKeyFileDescriptors();
         List<FileDescriptor> sigFileDescriptors = getSigFileDescriptors(installerFileDescriptor, keyFileDescriptors);
 
         List<FileDescriptor> allFiles = Lists.newArrayList();
         allFiles.add(installerFileDescriptor);
-        allFiles.add(signingKeyDescriptor);
-        allFiles.add(jarHashDescriptor);
         allFiles.addAll(keyFileDescriptors);
         allFiles.addAll(sigFileDescriptors);
 
@@ -107,7 +115,7 @@ public class HavenoInstaller {
 
     private Optional<DownloadTask> getDownloadTask(List<FileDescriptor> fileDescriptors) {
         try {
-            return Optional.of(downloadFiles(fileDescriptors, Utilities.getDownloadOfHomeDir()));
+            return Optional.of(downloadFiles(fileDescriptors, Utilities.getDownloadOfHomeDir(), httpClient));
         } catch (IOException exception) {
             return Optional.empty();
         }
@@ -121,10 +129,10 @@ public class HavenoInstaller {
      * @return The task handling the download
      * @throws IOException
      */
-    private static DownloadTask downloadFiles(List<FileDescriptor> fileDescriptors, String saveDir) throws IOException {
+    private static DownloadTask downloadFiles(List<FileDescriptor> fileDescriptors, String saveDir, @Nullable HttpClientImpl httpClient) throws IOException {
         if (saveDir == null)
             saveDir = Utilities.getDownloadOfHomeDir();
-        DownloadTask task = new DownloadTask(fileDescriptors, saveDir);
+        DownloadTask task = new DownloadTask(fileDescriptors, saveDir).withHttpClient(httpClient);
         new Thread(task, "HavenoInstaller DownloadTask").start();
         // TODO: check for problems when creating task
         return task;
@@ -225,7 +233,10 @@ public class HavenoInstaller {
         String fileName;
         String prefix = AppInfo.NAME + "-";
         // https://github.com/bisq-network/exchange/releases/download/v0.5.1/Haveno-0.5.1.dmg
-        if (Utilities.isOSX())
+        // ExchangeZ: the name the release workflow gives the Windows installer
+        if (Utilities.isWindows())
+            fileName = getWindowsInstallerName(version);
+        else if (Utilities.isOSX())
             fileName = prefix + version + ".dmg";
         else if (Utilities.isWindows())
             fileName = prefix + Utilities.getOSArchitecture() + "bit-" + version + ".exe";
@@ -242,6 +253,13 @@ public class HavenoInstaller {
                 .id(fileName)
                 .loadUrl(partialUrl.concat(fileName))
                 .build();
+    }
+
+    /**
+     * ExchangeZ: the Windows installer's name in a release, as the release workflow names it.
+     */
+    public static String getWindowsInstallerName(String version) {
+        return "exchangez-v" + version + "-windows-x86_64-installer.exe";
     }
 
     @NotNull
