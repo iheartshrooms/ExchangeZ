@@ -126,6 +126,8 @@ public class Config {
     public static final String PRACTICE_APP_NAME_SUFFIX = "-Practice";
     public static final int PRACTICE_NODE_PORT = 47100;
     public static final int PRACTICE_SEED_NODE_PORT = 47101;
+    public static final int PRACTICE_ARBITRATOR_PORT = 47102; // the robot arbitrator's node port; its API is on 47122 and its BitcoinZ node on 47112
+    public static final int PRACTICE_ROBOT_PORT = 47103; // the robot trader's node port; its API is on 47123 and its BitcoinZ node on 47113
     public static final int PRACTICE_PRICE_PORT = 47109;
     public static final int PRACTICE_NETWORK_RPC_PORT = 47110;
     public static final int PRACTICE_NETWORK_P2P_PORT = 47111;
@@ -1042,7 +1044,8 @@ public class Config {
             this.referralId = options.valueOf(referralIdOpt);
             this.useDevMode = options.valueOf(useDevModeOpt);
             this.useDevModeHeader = options.valueOf(useDevModeHeaderOpt);
-            this.useDevPrivilegeKeys = options.valueOf(useDevPrivilegeKeysOpt);
+            // practice mode's robot arbitrator is registered with the development key, like other local test networks
+            this.useDevPrivilegeKeys = practice || options.valueOf(useDevPrivilegeKeysOpt);
             this.dumpStatistics = options.valueOf(dumpStatisticsOpt);
             this.ignoreDevMsg = options.valueOf(ignoreDevMsgOpt);
             this.providers = practice && !options.has(providersOpt) ? List.of("http://127.0.0.1:" + PRACTICE_PRICE_PORT + "/") : options.valuesOf(providersOpt);

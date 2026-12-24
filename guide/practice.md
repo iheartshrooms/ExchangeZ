@@ -24,6 +24,18 @@ Practice addresses start with **tm**. They only exist in practice mode: you can'
 
 **Start practice over** in the banner deletes your practice wallet, offers and trades, and closes practice mode. Open it again for a fresh start with new practice coins. Your real ExchangeZ wallet is not touched.
 
+## Trading with robots
+
+A robot trader and a robot arbitrator run in practice mode with you. Within a couple of minutes of starting, the robot posts offers to buy and to sell 100,000 BTCZ for US dollars by Zelle and for Ethereum (ETH).
+
+![Robot offers in practice mode](images/practice-offers.png)
+
+- **Take a robot's offer** to try buying or selling. You need a payment method first, as in a real trade: see [Getting started](getting-started.md#6-add-a-payment-method). Any made-up details will do in practice mode.
+- **Post your own offer** for US dollars by Zelle or for ETH, and the robot takes it after about 20 seconds.
+- **The robot plays its part:** it says hello in the trade chat, "pays" when it is the buyer, and confirms your payment when it is the seller, each after a short wait so you can follow along. Nothing really moves outside the app: when you are the buyer, just click **Payment sent**.
+
+A whole trade takes about two minutes, since practice blocks come every 15 seconds.
+
 ## Coming next
 
-In this version you can try the wallet: receiving, sending and seeing confirmations. Robot traders to trade with, a robot arbitrator for disputes, and practicing as an arbitrator yourself come in the next updates.
+Robots that sometimes misbehave, so you can see how disputes work; atomic swaps; and practicing as an arbitrator yourself.
