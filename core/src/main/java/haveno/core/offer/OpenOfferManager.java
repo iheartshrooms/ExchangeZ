@@ -2075,6 +2075,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // private offers must have challenge hash
             Offer offer = new Offer(request.getOfferPayload());
+            offer.setPriceFeedService(priceFeedService); // ExchangeZ: a market-priced swap offer's deposit price is checked against the price now
             if (offer.isPrivateOffer() && (offer.getChallengeHash() == null || offer.getChallengeHash().length() == 0)) {
                 errorMessage = "Private offer must have challenge hash for offer " + request.offerId;
                 log.warn(errorMessage);

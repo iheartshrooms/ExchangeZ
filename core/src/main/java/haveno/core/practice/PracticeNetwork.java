@@ -29,6 +29,9 @@ import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.Res;
+import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.SwapTradeService;
 import haveno.proto.grpc.DisputeAgentsGrpc;
 import haveno.proto.grpc.RegisterDisputeAgentRequest;
 import java.io.File;
@@ -39,8 +42,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -62,7 +67,9 @@ import lombok.extern.slf4j.Slf4j;
  * - a seed node, so the app finds its practice trading network without Tor;
  * - a price server with fixed practice prices;
  * - a robot arbitrator and a robot trader (PracticeRobot), each an ExchangeZ daemon with its own
- *   BitcoinZ node.
+ *   BitcoinZ node;
+ * - pretend Bitcoin and Litecoin chains (PracticeSwapChain), with a stand-in node for each app
+ *   (PracticeSwapNode), so atomic swaps work without those networks.
  * The app's own BitcoinZ node (BtczManagedNode) connects only to the practice network's node.
  * Nothing here runs outside practice mode, and nothing reaches the real network.
  */
@@ -107,6 +114,8 @@ public class PracticeNetwork {
     private PracticeRobot robot;
     @Nullable
     private PracticeArbitrator robotArbitrator;
+    private final Map<SwapCoin, PracticeSwapChain> swapChains = new EnumMap<>(SwapCoin.class);
+    private final Map<SwapCoin, List<PracticeSwapNode>> swapNodes = new EnumMap<>(SwapCoin.class);
     private final ObjectProperty<RobotBehaviour> behaviour = new SimpleObjectProperty<>(RobotBehaviour.PERFECT);
     @Nullable
     private ScheduledExecutorService executor;
@@ -121,6 +130,16 @@ public class PracticeNetwork {
         this.walletService = walletService;
         this.connectionService = connectionService;
         if (config.practice) loadBehaviour();
+        active = config.practice;
+    }
+
+    private static volatile boolean active;
+
+    /**
+     * Whether the app runs in practice mode, for screens that only show a note about it.
+     */
+    public static boolean isActive() {
+        return active;
     }
 
     public boolean isPractice() {
@@ -179,11 +198,13 @@ public class PracticeNetwork {
         executor.execute(() -> {
             try {
                 priceServer.start();
+                startSwapNodes();
                 startNetworkNode();
                 startSeedNode();
                 started = true;
                 executor.scheduleWithFixedDelay(this::mineBlock, BLOCK_SECONDS, BLOCK_SECONDS, TimeUnit.SECONDS);
                 executor.scheduleWithFixedDelay(this::sendStartingCoinsOnce, 5, 5, TimeUnit.SECONDS);
+                executor.scheduleWithFixedDelay(this::giveSwapCoinsOnce, 5, 5, TimeUnit.SECONDS);
                 startRobots(BtczManagedNode.findBinary(config).orElseThrow());
                 executor.scheduleWithFixedDelay(this::runRobot, 0, ROBOT_SECONDS, TimeUnit.SECONDS);
             } catch (Exception e) {
@@ -236,6 +257,8 @@ public class PracticeNetwork {
         args.add("--seedNodes=localhost:" + Config.PRACTICE_SEED_NODE_PORT);
         args.add("--providers=http://127.0.0.1:" + Config.PRACTICE_PRICE_PORT + "/");
         args.add("--btczFloatFundAddress=" + Config.PRACTICE_FLOAT_FUND_ADDRESS);
+        args.add("--btcFloatFundAddress=" + Config.PRACTICE_BTC_FLOAT_FUND_ADDRESS);
+        args.add("--ltcFloatFundAddress=" + Config.PRACTICE_LTC_FLOAT_FUND_ADDRESS);
         return args;
     }
 
@@ -258,9 +281,12 @@ public class PracticeNetwork {
         File base = config.storageDir.getParentFile();
         arbitrator = new PracticeHelperApp("arbitrator", new File(base, "practice-arbitrator"), Config.PRACTICE_ARBITRATOR_PORT,
                 Config.PRACTICE_ARBITRATOR_PORT + 20, Config.PRACTICE_ARBITRATOR_PORT + 10);
-        arbitrator.start(binary, commonArgs());
+        arbitrator.start(binary, helperArgs(2));
         File registered = new File(arbitrator.getDir(), "registered");
         if (!registered.exists()) {
+            // it registers its Bitcoin and Litecoin addresses too once its stand-in nodes have its wallets, so it can sign swap offers
+            for (int i = 0; i < 120 && swapNodes.values().stream().anyMatch(nodes -> !nodes.get(2).hasWallet(SwapNodeService.WALLET)); i++) Thread.sleep(1000);
+            Thread.sleep(3000); // its swap node service marks itself ready just after making the wallets
             arbitrator.withPassword(DisputeAgentsGrpc.newBlockingStub(arbitrator.getChannel())).registerDisputeAgent(RegisterDisputeAgentRequest.newBuilder()
                     .setDisputeAgentType("arbitrator").setRegistrationKey(DevEnv.DEV_PRIVILEGE_PRIV_KEY).build());
             Files.writeString(registered.toPath(), "registered");
@@ -269,10 +295,79 @@ public class PracticeNetwork {
 
         robotApp = new PracticeHelperApp("robot trader", new File(base, "practice-robot"), Config.PRACTICE_ROBOT_PORT,
                 Config.PRACTICE_ROBOT_PORT + 20, Config.PRACTICE_ROBOT_PORT + 10);
-        robotApp.start(binary, commonArgs());
+        robotApp.start(binary, helperArgs(1));
         robot = new PracticeRobot(robotApp, behaviour::get);
         robot.setUpAccounts();
         robotArbitrator = new PracticeArbitrator(arbitrator, robot);
+    }
+
+    // ------------------------------------- swap coins -------------------------------------
+
+    // the stand-in Bitcoin and Litecoin nodes, one each for the trader (0), the robot trader (1) and the robot arbitrator (2)
+    private void startSwapNodes() throws IOException {
+        for (SwapCoin coin : SwapCoin.values()) {
+            PracticeSwapChain chain = new PracticeSwapChain(coin, new File(getDir(), coin.name().toLowerCase(Locale.ROOT) + "-chain.json"));
+            swapChains.put(coin, chain);
+            int basePort = coin == SwapCoin.BTC ? Config.PRACTICE_BTC_NODE_PORT : Config.PRACTICE_LTC_NODE_PORT;
+            List<PracticeSwapNode> nodes = new ArrayList<>();
+            for (int app = 0; app < 3; app++) {
+                PracticeSwapNode node = new PracticeSwapNode(chain, basePort + app,
+                        new File(getDir(), coin.name().toLowerCase(Locale.ROOT) + "-wallets-" + app + ".json"));
+                node.start();
+                nodes.add(node);
+            }
+            swapNodes.put(coin, nodes);
+        }
+    }
+
+    // a helper app's settings: the common ones and its own stand-in Bitcoin and Litecoin nodes
+    private List<String> helperArgs(int app) {
+        List<String> args = commonArgs();
+        args.add("--btcNodePort=" + (Config.PRACTICE_BTC_NODE_PORT + app));
+        args.add("--btcNodeUsername=" + Config.PRACTICE_SWAP_NODE_PASSWORD);
+        args.add("--btcNodePassword=" + Config.PRACTICE_SWAP_NODE_PASSWORD);
+        args.add("--ltcNodePort=" + (Config.PRACTICE_LTC_NODE_PORT + app));
+        args.add("--ltcNodeUsername=" + Config.PRACTICE_SWAP_NODE_PASSWORD);
+        args.add("--ltcNodePassword=" + Config.PRACTICE_SWAP_NODE_PASSWORD);
+        return args;
+    }
+
+    // the swap coins' blocks keep their real pace next to BitcoinZ's (a Litecoin block with each BitcoinZ block, a Bitcoin
+    // block with every fourth), since swaps time their locks by each chain's block time
+    private void mineSwapBlocks() {
+        for (PracticeSwapChain chain : swapChains.values()) {
+            long every = Math.max(1, chain.coin.getBlockSeconds() / SwapTradeService.BTCZ_BLOCK_SECONDS);
+            if (blocksMined % every == 0) chain.mine();
+        }
+    }
+
+    // once per app: practice Bitcoin and Litecoin, as soon as the app has made its wallet on its stand-in node
+    private void giveSwapCoinsOnce() {
+        for (Map.Entry<SwapCoin, List<PracticeSwapNode>> entry : swapNodes.entrySet()) {
+            for (int app = 0; app < 2; app++) {
+                PracticeSwapNode node = entry.getValue().get(app);
+                File given = new File(getDir(), entry.getKey().name().toLowerCase(Locale.ROOT) + "-coins-given-" + app);
+                if (given.exists() || !node.hasWallet(SwapNodeService.WALLET)) continue;
+                try {
+                    giveSwapCoins(node, swapStartingCoins(entry.getKey()));
+                    Files.writeString(given.toPath(), "given");
+                } catch (IOException | RuntimeException e) {
+                    log.info("Practice network could not give {} yet: {}", entry.getKey().getDisplayName(), e.toString());
+                }
+            }
+        }
+    }
+
+    // in two pieces, so one offer does not set aside all of them
+    private void giveSwapCoins(PracticeSwapNode node, long satoshis) {
+        PracticeSwapChain chain = swapChains.get(node.getCoin());
+        for (int piece = 0; piece < 2; piece++) chain.mint(node.toScript(node.newAddress(SwapNodeService.WALLET)), satoshis / 2);
+        log.info("Practice network gave {} practice {} to the app on port {}", SwapCoin.toCoinString(satoshis), node.getCoin().name(), node.getPort());
+    }
+
+    // 1 BTC or 50 LTC to start with, about the same worth
+    static long swapStartingCoins(SwapCoin coin) {
+        return coin == SwapCoin.BTC ? 100_000_000L : 5_000_000_000L;
     }
 
     // the robot keeps enough coins for its offers and trades
@@ -299,6 +394,10 @@ public class PracticeNetwork {
     private void runRobot() {
         try {
             fundRobot();
+        } catch (RuntimeException e) {
+            log.info("Practice robot could not get more coins: {}", e.getMessage());
+        }
+        try {
             robot.step();
         } catch (RuntimeException e) {
             log.info("Practice robot could not finish its round: {}", e.getMessage());
@@ -315,7 +414,9 @@ public class PracticeNetwork {
         try {
             if (networkRpc == null) return;
             networkRpc.call("generate", 1);
-            if (++blocksMined % CONSOLIDATE_BLOCKS == 0) consolidate();
+            blocksMined++;
+            mineSwapBlocks();
+            if (blocksMined % CONSOLIDATE_BLOCKS == 0) consolidate();
         } catch (RuntimeException e) {
             log.info("Practice network could not mine a block: {}", e.getMessage());
         }
@@ -349,6 +450,10 @@ public class PracticeNetwork {
      */
     public String giveCoins(BigDecimal amount) {
         if (!started || networkRpc == null) throw new IllegalStateException("The practice network is still starting");
+        // a quarter of the starting Bitcoin and Litecoin too, which the practice chains never run out of
+        for (List<PracticeSwapNode> nodes : swapNodes.values()) {
+            if (nodes.get(0).hasWallet(SwapNodeService.WALLET)) giveSwapCoins(nodes.get(0), swapStartingCoins(nodes.get(0).getCoin()) / 4);
+        }
         List<String> addresses = new ArrayList<>();
         for (int i = 0; i < pieces(amount); i++) addresses.add(walletService.getNewAddress());
         return sendCoins(addresses, amount);
@@ -420,6 +525,7 @@ public class PracticeNetwork {
         executor.shutdownNow();
         executor = null;
         priceServer.stop();
+        for (List<PracticeSwapNode> nodes : swapNodes.values()) nodes.forEach(PracticeSwapNode::stop);
         // the helper apps stop side by side, so closing the app does not wait for each in turn
         List<Thread> stopping = new ArrayList<>();
         for (PracticeHelperApp app : new PracticeHelperApp[] {robotApp, arbitrator}) {

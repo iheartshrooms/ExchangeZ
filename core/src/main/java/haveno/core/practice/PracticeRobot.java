@@ -19,7 +19,6 @@ package haveno.core.practice;
 
 import haveno.proto.grpc.ConfirmPaymentReceivedRequest;
 import haveno.proto.grpc.ConfirmPaymentSentRequest;
-import haveno.proto.grpc.CreateCryptoCurrencyPaymentAccountRequest;
 import haveno.proto.grpc.CreatePaymentAccountRequest;
 import haveno.proto.grpc.DisputesGrpc;
 import haveno.proto.grpc.GetMyOffersRequest;
@@ -76,14 +75,14 @@ public class PracticeRobot {
     record Market(String paymentMethodId, String currencyCode, String accountName) {
     }
 
+    static final String SWAP = "ATOMIC_SWAP";
     static final List<Market> MARKETS = List.of(
             new Market("ZELLE", "USD", "Robot Zelle"),
-            new Market("BLOCK_CHAINS", "ETH", "Robot Ethereum"));
+            new Market(SWAP, "BTC", "Robot Bitcoin swaps"),
+            new Market(SWAP, "LTC", "Robot Litecoin swaps"));
     static final BigInteger ATOMIC_UNITS = BigInteger.TEN.pow(8);
     static final BigInteger OFFER_AMOUNT = BigInteger.valueOf(100_000).multiply(ATOMIC_UNITS);
     static final long STEP_WAIT_MS = TimeUnit.SECONDS.toMillis(20); // how long the robot "thinks" before each step
-    // a made-up Ethereum address in the right format: practice payments in ETH are pretend
-    static final String PRACTICE_ETH_ADDRESS = "0x2e1b5dd1c9a3f7c2e85c5a0b1e6d4c3f2a1b0c9d";
 
     private final PracticeHelperApp app;
     private final Supplier<RobotBehaviour> behaviour;
@@ -116,22 +115,15 @@ public class PracticeRobot {
         }
         for (Market market : MARKETS) {
             if (accountIds.containsKey(key(market))) continue;
-            PaymentAccount account;
-            if ("BLOCK_CHAINS".equals(market.paymentMethodId())) {
-                account = accounts.createCryptoCurrencyPaymentAccount(CreateCryptoCurrencyPaymentAccountRequest.newBuilder()
-                        .setAccountName(market.accountName()).setCurrencyCode(market.currencyCode()).setAddress(PRACTICE_ETH_ADDRESS).build())
-                        .getPaymentAccount();
-            } else {
-                PaymentAccountForm.Builder form = accounts.getPaymentAccountForm(GetPaymentAccountFormRequest.newBuilder()
-                        .setPaymentMethodId(market.paymentMethodId()).build()).getPaymentAccountForm().toBuilder();
-                for (int i = 0; i < form.getFieldsCount(); i++) {
-                    PaymentAccountFormField field = form.getFields(i);
-                    String value = formValue(field.getId().name(), market);
-                    if (value != null) form.setFields(i, field.toBuilder().setValue(value));
-                }
-                account = accounts.createPaymentAccount(CreatePaymentAccountRequest.newBuilder().setPaymentAccountForm(form.build()).build())
-                        .getPaymentAccount();
+            PaymentAccountForm.Builder form = accounts.getPaymentAccountForm(GetPaymentAccountFormRequest.newBuilder()
+                    .setPaymentMethodId(market.paymentMethodId()).build()).getPaymentAccountForm().toBuilder();
+            for (int i = 0; i < form.getFieldsCount(); i++) {
+                PaymentAccountFormField field = form.getFields(i);
+                String value = formValue(field.getId().name(), market);
+                if (value != null) form.setFields(i, field.toBuilder().setValue(value));
             }
+            PaymentAccount account = accounts.createPaymentAccount(CreatePaymentAccountRequest.newBuilder().setPaymentAccountForm(form.build()).build())
+                    .getPaymentAccount();
             accountIds.put(key(market), account.getId());
             log.info("Practice robot made its {} account", market.accountName());
         }
@@ -213,8 +205,17 @@ public class PracticeRobot {
     private void playTrade(TradeInfo trade) {
         String id = trade.getTradeId();
         boolean buyer = trade.getRole().toLowerCase(Locale.ROOT).contains("buyer");
-        RobotMisdeed misdeed = chooseMisdeed(id, buyer);
         TradesGrpc.TradesBlockingStub trades = app.withPassword(TradesGrpc.newBlockingStub(app.getChannel()));
+
+        // an atomic swap moves along by itself (locks, claims), so the robot only says hello
+        if (SWAP.equals(trade.getOffer().getPaymentMethodId())) {
+            if (trade.getIsDepositsPublished() && once("hello " + id)) {
+                chat(trades, id, "Hi! I'm a practice robot. This is an atomic swap: both apps lock and claim the coins by themselves,"
+                        + " so just watch the steps. Nothing is real, and the " + trade.getOffer().getCounterCurrencyCode() + " side is simulated.");
+            }
+            return;
+        }
+        RobotMisdeed misdeed = chooseMisdeed(id, buyer);
         if (trade.getIsDepositsPublished() && once("hello " + id)) {
             chat(trades, id, "Hi! I'm a practice robot. Nothing in this trade is real, so take your time and look around.");
         }

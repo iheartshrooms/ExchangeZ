@@ -131,6 +131,13 @@ public class Config {
     public static final int PRACTICE_PRICE_PORT = 47109;
     public static final int PRACTICE_NETWORK_RPC_PORT = 47110;
     public static final int PRACTICE_NETWORK_P2P_PORT = 47111;
+    // the trader's stand-in Bitcoin and Litecoin nodes; the robot trader's are on the next port, the robot arbitrator's on the one after
+    public static final int PRACTICE_BTC_NODE_PORT = 47130;
+    public static final int PRACTICE_LTC_NODE_PORT = 47140;
+    public static final String PRACTICE_SWAP_NODE_PASSWORD = "practice"; // the stand-ins answer only on this computer, with pretend coins
+    // the practice float fund's Bitcoin and Litecoin addresses (practice chains only; nobody needs to spend from them)
+    public static final String PRACTICE_BTC_FLOAT_FUND_ADDRESS = "bcrt1qtad28kknfgx3junfrwgdgrc7cwej3fp6gy5q3m";
+    public static final String PRACTICE_LTC_FLOAT_FUND_ADDRESS = "rltc1qtad28kknfgx3junfrwgdgrc7cwej3fp6kfwfx9";
     // the practice float fund's address; its key is built into the app (PracticeNetwork), which is fine for pretend coins
     public static final String PRACTICE_FLOAT_FUND_ADDRESS = "tmCTvqe4iRf3agN6afRtSibmrr8cS5Mr5TM";
     public static final String BTCZ_NETWORK = "btczNetwork";
@@ -1082,17 +1089,20 @@ public class Config {
             this.btczNodePrune = options.valueOf(btczNodePruneOpt);
             this.btczNodeArgs = options.valueOf(btczNodeArgsOpt);
             this.btczFloatFundAddress = practice && options.valueOf(btczFloatFundAddressOpt).isEmpty() ? PRACTICE_FLOAT_FUND_ADDRESS : options.valueOf(btczFloatFundAddressOpt);
-            this.btcFloatFundAddress = options.valueOf(btcFloatFundAddressOpt);
-            this.ltcFloatFundAddress = options.valueOf(ltcFloatFundAddressOpt);
+            this.btcFloatFundAddress = practice && options.valueOf(btcFloatFundAddressOpt).isEmpty() ? PRACTICE_BTC_FLOAT_FUND_ADDRESS : options.valueOf(btcFloatFundAddressOpt);
+            this.ltcFloatFundAddress = practice && options.valueOf(ltcFloatFundAddressOpt).isEmpty() ? PRACTICE_LTC_FLOAT_FUND_ADDRESS : options.valueOf(ltcFloatFundAddressOpt);
             this.btcNodeHost = options.valueOf(btcNodeHostOpt);
-            this.btcNodePort = options.valueOf(btcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 8332, 18332, 18443) : options.valueOf(btcNodePortOpt);
-            this.btcNodeUsername = options.valueOf(btcNodeUsernameOpt);
-            this.btcNodePassword = options.valueOf(btcNodePasswordOpt);
+            // practice mode's Bitcoin and Litecoin nodes are its own stand-ins, on this computer
+            boolean practiceBtc = practice && options.valueOf(btcNodePasswordOpt).isEmpty();
+            boolean practiceLtc = practice && options.valueOf(ltcNodePasswordOpt).isEmpty();
+            this.btcNodePort = practiceBtc ? PRACTICE_BTC_NODE_PORT : options.valueOf(btcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 8332, 18332, 18443) : options.valueOf(btcNodePortOpt);
+            this.btcNodeUsername = practiceBtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(btcNodeUsernameOpt);
+            this.btcNodePassword = practiceBtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(btcNodePasswordOpt);
             this.btcNodeWallet = options.valueOf(btcNodeWalletOpt);
             this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);
-            this.ltcNodePort = options.valueOf(ltcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 9332, 19332, 19443) : options.valueOf(ltcNodePortOpt);
-            this.ltcNodeUsername = options.valueOf(ltcNodeUsernameOpt);
-            this.ltcNodePassword = options.valueOf(ltcNodePasswordOpt);
+            this.ltcNodePort = practiceLtc ? PRACTICE_LTC_NODE_PORT : options.valueOf(ltcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 9332, 19332, 19443) : options.valueOf(ltcNodePortOpt);
+            this.ltcNodeUsername = practiceLtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(ltcNodeUsernameOpt);
+            this.ltcNodePassword = practiceLtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(ltcNodePasswordOpt);
             this.ltcNodeWallet = options.valueOf(ltcNodeWalletOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
