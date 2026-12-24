@@ -5086,3 +5086,7 @@ textfield */
     -fx-text-fill: #1d1d1b;
     -fx-underline: true;
 }
+
+.practice-banner .practice-banner-choice {
+    -fx-font-size: 0.9em;
+}

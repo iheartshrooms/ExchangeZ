@@ -35,6 +35,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import java.util.List;
 import java.util.ArrayList;
 import haveno.core.practice.PracticeNetwork;
+import haveno.core.practice.RobotBehaviour;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.app.WalletAppSetup.XmrSplashStatus;
 import haveno.core.locale.GlobalSettings;
@@ -130,6 +131,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.text.TextAlignment;
 import javafx.stage.PopupWindow;
 import javafx.util.Duration;
+import javafx.util.StringConverter;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
@@ -827,7 +829,23 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
                 .onAction(this::startPracticeOver)
                 .closeButtonText(Res.get("shared.cancel"))
                 .show());
-        HBox banner = new HBox(16, title, problem, spacer, moreCoins, startOver);
+        // how the robot traders behave, so the trader can also practice what goes wrong
+        ComboBox<RobotBehaviour> behaviour = new ComboBox<>();
+        behaviour.getItems().setAll(RobotBehaviour.values());
+        behaviour.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(RobotBehaviour value) {
+                return value == null ? "" : Res.get("practice.robots." + value.name());
+            }
+
+            @Override
+            public RobotBehaviour fromString(String string) {
+                return null;
+            }
+        });
+        behaviour.valueProperty().bindBidirectional(practiceNetwork.behaviourProperty());
+        behaviour.getStyleClass().add("practice-banner-choice");
+        HBox banner = new HBox(16, title, problem, spacer, behaviour, moreCoins, startOver);
         banner.setAlignment(Pos.CENTER_LEFT);
         banner.getStyleClass().add("practice-banner");
         return banner;
