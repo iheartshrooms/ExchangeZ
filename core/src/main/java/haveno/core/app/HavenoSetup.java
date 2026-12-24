@@ -61,6 +61,7 @@ import haveno.core.api.XmrConnectionService.XmrConnectionFallbackType;
 import haveno.core.api.XmrKeyImagePoller;
 import haveno.core.api.XmrLocalNode;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.practice.PracticeNetwork;
 import haveno.core.swap.SwapNodes;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczReservedFundsService;
@@ -135,6 +136,7 @@ public class HavenoSetup {
     private final WalletsSetup walletsSetup;
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
+    private final PracticeNetwork practiceNetwork;
     private final SwapNodes swapNodes;
     private final BtczReservedFundsService btczReservedFundsService;
     private final BtczOfferService btczOfferService;
@@ -242,6 +244,7 @@ public class HavenoSetup {
                        XmrConnectionService xmrConnectionService,
                        XmrWalletService xmrWalletService,
                        BtczConnectionService btczConnectionService,
+                       PracticeNetwork practiceNetwork,
                        SwapNodes swapNodes,
                        BtczReservedFundsService btczReservedFundsService,
                        BtczOfferService btczOfferService,
@@ -271,6 +274,7 @@ public class HavenoSetup {
         this.xmrConnectionService = xmrConnectionService;
         this.xmrWalletService = xmrWalletService;
         this.btczConnectionService = btczConnectionService;
+        this.practiceNetwork = practiceNetwork;
         this.swapNodes = swapNodes;
         this.btczReservedFundsService = btczReservedFundsService;
         this.btczOfferService = btczOfferService;
@@ -355,6 +359,7 @@ public class HavenoSetup {
 
     private void step3() {
         maybeInstallDependencies();
+        practiceNetwork.start(); // ExchangeZ: in practice mode only
         btczConnectionService.start();
         if (BtczOfferService.isBitcoinZ()) swapNodes.start();
         btczReservedFundsService.start();

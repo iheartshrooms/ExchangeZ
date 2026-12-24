@@ -820,6 +820,7 @@ configure(project(':desktop')) {
         implementation project(':proto')
         implementation project(':p2p')
         implementation project(':core')
+        implementation project(':seednode') // ExchangeZ: practice mode runs a seed node from the app's own files
         annotationProcessor libs.lombok
         compileOnly libs.lombok
         implementation libs.logback.classic

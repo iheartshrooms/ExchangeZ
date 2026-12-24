@@ -23,6 +23,7 @@ If anything goes wrong, a neutral **arbitrator** steps in. The arbitrator holds 
 | If you want to… | Read |
 | --- | --- |
 | Install ExchangeZ and get set up | [Getting started](getting-started.md) |
+| Try it with pretend coins first | [Practice mode](practice.md) |
 | Buy BTCZ | [Buying BTCZ](buying.md) |
 | Sell BTCZ | [Selling BTCZ](selling.md) |
 | Trade BTCZ for Bitcoin or Litecoin | [Atomic swaps](swaps.md) |

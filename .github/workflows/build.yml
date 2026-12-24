@@ -123,6 +123,7 @@ jobs:
           $appDir = Split-Path (Split-Path $node.FullName)
           Write-Output "Installed in $appDir"
           if (-not (Test-Path "$appDir\ExchangeZ.exe")) { throw 'The installed app has no ExchangeZ.exe' }
+          if (-not (Test-Path "$appDir\ExchangeZ Practice.exe")) { throw 'The installed app has no ExchangeZ Practice.exe' }
           & $node.FullName --version | Select-Object -First 1
           if ($LASTEXITCODE -ne 0) { throw 'bitcoinzd.exe did not run' }
           & (Join-Path $node.DirectoryName 'bitcoinz-cli.exe') --version | Select-Object -First 1
