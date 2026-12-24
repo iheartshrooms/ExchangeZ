@@ -30,6 +30,7 @@ import haveno.core.btcz.model.BtczWalletTx;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
+import haveno.core.locale.Res;
 import haveno.core.btcz.wallet.ReserveWallet;
 import java.math.BigInteger;
 import java.time.Duration;
@@ -92,6 +93,8 @@ public class SwapNodeService implements ReserveWallet {
     private volatile boolean walletsReady;
     private volatile Boolean watchWalletHasDescriptors;
     private ScheduledExecutorService executor;
+    @Nullable
+    private SwapManagedNode managedNode; // the node the app runs for the user, if it runs one
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
         this(coin, rpcConfig, btczNetwork, pollInterval, null);
@@ -129,6 +132,20 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
+     * Lets the node service start and stop the node the app runs for this coin, and report its
+     * download and start.
+     */
+    public SwapNodeService withManagedNode(@Nullable SwapManagedNode managedNode) {
+        this.managedNode = managedNode;
+        return this;
+    }
+
+    @Nullable
+    public SwapManagedNode getManagedNode() {
+        return managedNode;
+    }
+
+    /**
      * Returns true if an RPC password is set, i.e. the user has set up a node for this coin.
      */
     public boolean isConfigured() {
@@ -154,6 +171,7 @@ public class SwapNodeService implements ReserveWallet {
             update(BtczNodeStatus.NOT_CONFIGURED);
             return;
         }
+        if (managedNode != null) managedNode.startInBackground();
         log.info("Checking {} node at {} every {} seconds", coin.getDisplayName(), rpcConfig.getUrl(), pollInterval.toSeconds());
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "SwapNodeService-" + coin);
@@ -167,6 +185,7 @@ public class SwapNodeService implements ReserveWallet {
      * Stops checking the node, waiting up to 5 seconds for a check in progress to end.
      */
     public synchronized void shutDown() {
+        if (managedNode != null) managedNode.stop();
         if (executor == null) return;
         executor.shutdownNow();
         try {
@@ -222,6 +241,7 @@ public class SwapNodeService implements ReserveWallet {
             }
         } catch (BtczRpcException e) {
             if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            else if (e.isConnectionError() && managedNode != null) next = managedNodeStatus();
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
             else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
         } catch (WalletProblem e) {
@@ -232,6 +252,14 @@ public class SwapNodeService implements ReserveWallet {
         if (next.getState() == BtczNodeStatus.State.OFFLINE) walletsReady = false; // the node may have restarted without them
         update(next);
         return next;
+    }
+
+    // a node the app runs does not answer while it downloads or starts, or after it failed
+    private BtczNodeStatus managedNodeStatus() {
+        if (managedNode.getPreparing() != null) return new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, managedNode.getPreparing());
+        if (managedNode.getError() != null) return new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, managedNode.getError());
+        if (managedNode.hasExited()) return new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, managedNode.getExitMessage());
+        return new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, Res.get("btczNode.starting"));
     }
 
     private void update(BtczNodeStatus next) {

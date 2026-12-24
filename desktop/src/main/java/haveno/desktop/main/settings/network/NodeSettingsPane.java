@@ -71,6 +71,7 @@ class NodeSettingsPane extends VBox {
     private final Button saveButton = new Button(Res.get("settings.nodes.save"));
     private final CheckBox runNode = new CheckBox(Res.get("settings.nodes.runNode"));
     private final CheckBox pruneNode = new CheckBox(Res.get("settings.nodes.prune"));
+    private final Map<SwapCoin, CheckBox> runSwapNode = new LinkedHashMap<>();
 
     NodeSettingsPane(Config config, BtczConnectionService btczConnection, SwapNodes swapNodes) {
         this.config = config;
@@ -98,9 +99,11 @@ class NodeSettingsPane extends VBox {
         NodeRow btc = addNode("BTC", SwapCoin.BTC.getDisplayName(), config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword,
                 config.btcNodeWallet, Config.BTC_NODE_HOST, Config.BTC_NODE_PORT, Config.BTC_NODE_USERNAME, Config.BTC_NODE_PASSWORD, Config.BTC_NODE_WALLET);
         listenToSwapNode(btc, swapNodes.get(SwapCoin.BTC), SwapCoin.BTC);
+        addRunSwapNodeChoice(SwapCoin.BTC, config.btcRunNode, swapNodes.get(SwapCoin.BTC));
         NodeRow ltc = addNode("LTC", SwapCoin.LTC.getDisplayName(), config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword,
                 config.ltcNodeWallet, Config.LTC_NODE_HOST, Config.LTC_NODE_PORT, Config.LTC_NODE_USERNAME, Config.LTC_NODE_PASSWORD, Config.LTC_NODE_WALLET);
         listenToSwapNode(ltc, swapNodes.get(SwapCoin.LTC), SwapCoin.LTC);
+        addRunSwapNodeChoice(SwapCoin.LTC, config.ltcRunNode, swapNodes.get(SwapCoin.LTC));
 
         Label note = new Label(Res.get("settings.nodes.note"));
         note.setWrapText(true);
@@ -126,6 +129,20 @@ class NodeSettingsPane extends VBox {
         help.setMinHeight(Region.USE_PREF_SIZE);
         VBox box = new VBox(6, runNode, pruneNode, help);
         getChildren().add(box);
+    }
+
+    // ExchangeZ runs a pruned Bitcoin or Litecoin node, downloaded the first time, when the trader asks and no node password is filled in
+    private void addRunSwapNodeChoice(SwapCoin coin, boolean selected, SwapNodeService node) {
+        CheckBox run = new CheckBox(Res.get("settings.nodes.runSwapNode", coin.getDisplayName()));
+        run.setSelected(selected);
+        runSwapNode.put(coin, run);
+        Label help = new Label(node != null && node.getManagedNode() != null
+                ? Res.get("settings.nodes.runSwapNode.running", coin.getDisplayName(), node.getManagedNode().getDataDir().getAbsolutePath())
+                : RunSwapNode.explain(coin) + " " + Res.get("settings.nodes.runSwapNode.help", coin.getDisplayName()));
+        help.setWrapText(true);
+        help.getStyleClass().add("network-hint");
+        help.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(new VBox(6, run, help));
     }
 
     private void listenToSwapNode(NodeRow row, SwapNodeService node, SwapCoin coin) {
@@ -221,6 +238,11 @@ class NodeSettingsPane extends VBox {
             else editor.setOption(Config.BTCZ_RUN_NODE, "false");
             if (pruneNode.isSelected()) editor.setOption(Config.BTCZ_NODE_PRUNE, String.valueOf(PRUNE_MB));
             else editor.clearOption(Config.BTCZ_NODE_PRUNE);
+            for (Map.Entry<SwapCoin, CheckBox> entry : runSwapNode.entrySet()) {
+                String option = entry.getKey() == SwapCoin.BTC ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE;
+                if (entry.getValue().isSelected()) editor.setOption(option, "true");
+                else editor.clearOption(option);
+            }
             new Popup().feedback(Res.get("settings.nodes.saved", config.configFile.getAbsolutePath())).show();
         } catch (RuntimeException e) {
             log.warn("Could not save the node settings to {}", config.configFile, e);

@@ -36,7 +36,9 @@ import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountFactory;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.validation.CryptoAddressValidator;
+import haveno.common.config.Config;
 import haveno.core.swap.SwapCoin;
+import haveno.desktop.main.settings.network.RunSwapNode;
 import haveno.core.swap.SwapNodes;
 import haveno.core.user.Preferences;
 import haveno.core.util.FormattingUtils;
@@ -79,6 +81,7 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
     private final CoinFormatter formatter;
     private final Preferences preferences;
     private final SwapNodes swapNodes;
+    private final Config config;
 
     private PaymentMethodForm paymentMethodForm;
     private ComboBox<PaymentMethod> kindComboBox;
@@ -95,8 +98,10 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
                                FilterManager filterManager,
                                @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter formatter,
                                Preferences preferences,
-                               SwapNodes swapNodes) {
+                               SwapNodes swapNodes,
+                               Config config) {
         super(model, accountAgeWitnessService);
+        this.config = config;
 
         this.inputValidator = inputValidator;
         this.altCoinAddressValidator = altCoinAddressValidator;
@@ -244,6 +249,11 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
         if (swap && getSwapCoins().isEmpty()) {
             Label noNode = FormBuilder.addMultilineLabel(root, ++gridRow, Res.get("payment.atomicSwap.noNode"), 10);
             noNode.setMaxWidth(700);
+            // ExchangeZ can run the node itself, from the next start
+            Tuple2<Button, Button> runNode = add2ButtonsAfterGroup(root, ++gridRow, Res.get("swapNode.offer.yes", SwapCoin.BTC.getDisplayName()),
+                    Res.get("swapNode.offer.yes", SwapCoin.LTC.getDisplayName()));
+            runNode.first.setOnAction(event -> RunSwapNode.offer(config, SwapCoin.BTC));
+            runNode.second.setOnAction(event -> RunSwapNode.offer(config, SwapCoin.LTC));
             paymentMethodForm = null;
             saveNewAccountButton = null;
             Tuple2<Button, Button> tuple2 = add2ButtonsAfterGroup(root, ++gridRow, Res.get("shared.saveNewAccount"), Res.get("shared.cancel"));

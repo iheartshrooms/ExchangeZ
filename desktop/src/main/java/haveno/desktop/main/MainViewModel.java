@@ -762,7 +762,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
             case CONNECTING:
                 return Res.get("mainView.footer.swapNodeInfo.connecting", name);
             case STARTING:
-                return Res.get("mainView.footer.swapNodeInfo.starting", name);
+                // a node ExchangeZ runs says what it is doing, such as downloading its program
+                return status.getMessage() != null ? name + ": " + status.getMessage() : Res.get("mainView.footer.swapNodeInfo.starting", name);
             case SYNCING:
                 return Res.get("mainView.footer.swapNodeInfo.syncing", name, status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
             case SYNCED:

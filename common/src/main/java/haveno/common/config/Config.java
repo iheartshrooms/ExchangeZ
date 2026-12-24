@@ -150,11 +150,17 @@ public class Config {
     public static final String BTC_NODE_USERNAME = "btcNodeUsername";
     public static final String BTC_NODE_PASSWORD = "btcNodePassword";
     public static final String BTC_NODE_WALLET = "btcNodeWallet";
+    public static final String BTC_RUN_NODE = "btcRunNode";
+    public static final String BTC_NODE_BINARY = "btcNodeBinary";
+    public static final String BTC_NODE_ARGS = "btcNodeArgs";
     public static final String LTC_NODE_HOST = "ltcNodeHost";
     public static final String LTC_NODE_PORT = "ltcNodePort";
     public static final String LTC_NODE_USERNAME = "ltcNodeUsername";
     public static final String LTC_NODE_PASSWORD = "ltcNodePassword";
     public static final String LTC_NODE_WALLET = "ltcNodeWallet";
+    public static final String LTC_RUN_NODE = "ltcRunNode";
+    public static final String LTC_NODE_BINARY = "ltcNodeBinary";
+    public static final String LTC_NODE_ARGS = "ltcNodeArgs";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -285,11 +291,17 @@ public class Config {
     public final String btcNodeUsername;
     public final String btcNodePassword;
     public final String btcNodeWallet;
+    public final boolean btcRunNode;
+    public final String btcNodeBinary;
+    public final String btcNodeArgs;
     public final String ltcNodeHost;
     public final int ltcNodePort;
     public final String ltcNodeUsername;
     public final String ltcNodePassword;
     public final String ltcNodeWallet;
+    public final boolean ltcRunNode;
+    public final String ltcNodeBinary;
+    public final String ltcNodeArgs;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -834,6 +846,42 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<Boolean> btcRunNodeOpt =
+                parser.accepts(BTC_RUN_NODE, "Run a pruned Bitcoin node for atomic swaps when no Bitcoin node password is set: the app downloads "
+                        + "Bitcoin Core's bitcoind once, checks it, and runs it in its data folder (default: false)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
+        ArgumentAcceptingOptionSpec<String> btcNodeBinaryOpt =
+                parser.accepts(BTC_NODE_BINARY, "Path of a bitcoind program for the Bitcoin node the app runs, instead of downloading one")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> btcNodeArgsOpt =
+                parser.accepts(BTC_NODE_ARGS, "Extra options for the Bitcoin node the app runs, separated by commas, "
+                        + "e.g. connect=127.0.0.1:18444 for a test network")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<Boolean> ltcRunNodeOpt =
+                parser.accepts(LTC_RUN_NODE, "Run a pruned Litecoin node for atomic swaps when no Litecoin node password is set: the app downloads "
+                        + "Litecoin Core's litecoind once, checks it, and runs it in its data folder (default: false)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
+        ArgumentAcceptingOptionSpec<String> ltcNodeBinaryOpt =
+                parser.accepts(LTC_NODE_BINARY, "Path of a litecoind program for the Litecoin node the app runs, instead of downloading one")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> ltcNodeArgsOpt =
+                parser.accepts(LTC_NODE_ARGS, "Extra options for the Litecoin node the app runs, separated by commas, "
+                        + "e.g. connect=127.0.0.1:18444 for a test network")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<Boolean> useNativeXmrWalletOpt =
                 parser.accepts(USE_NATIVE_XMR_WALLET, "Use the native Monero wallet library instead of monero-wallet-rpc (overrides the setting in the UI)")
                         .withRequiredArg()
@@ -1100,11 +1148,17 @@ public class Config {
             this.btcNodeUsername = practiceBtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(btcNodeUsernameOpt);
             this.btcNodePassword = practiceBtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(btcNodePasswordOpt);
             this.btcNodeWallet = options.valueOf(btcNodeWalletOpt);
+            this.btcRunNode = !practice && options.valueOf(btcRunNodeOpt); // practice mode has its own stand-in nodes
+            this.btcNodeBinary = options.valueOf(btcNodeBinaryOpt);
+            this.btcNodeArgs = options.valueOf(btcNodeArgsOpt);
             this.ltcNodeHost = options.valueOf(ltcNodeHostOpt);
             this.ltcNodePort = practiceLtc ? PRACTICE_LTC_NODE_PORT : options.valueOf(ltcNodePortOpt) == 0 ? defaultSwapNodePort(this.btczNetwork, 9332, 19332, 19443) : options.valueOf(ltcNodePortOpt);
             this.ltcNodeUsername = practiceLtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(ltcNodeUsernameOpt);
             this.ltcNodePassword = practiceLtc ? PRACTICE_SWAP_NODE_PASSWORD : options.valueOf(ltcNodePasswordOpt);
             this.ltcNodeWallet = options.valueOf(ltcNodeWalletOpt);
+            this.ltcRunNode = !practice && options.valueOf(ltcRunNodeOpt);
+            this.ltcNodeBinary = options.valueOf(ltcNodeBinaryOpt);
+            this.ltcNodeArgs = options.valueOf(ltcNodeArgsOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);
