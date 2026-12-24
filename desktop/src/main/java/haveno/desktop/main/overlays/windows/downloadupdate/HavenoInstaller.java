@@ -64,10 +64,10 @@ public class HavenoInstaller {
      * a pinned key, so a compromised download host cannot substitute its own key/signature/installer.
      */
     private static final List<String> PINNED_SIGNING_KEY_FINGERPRINTS = List.of(
-            // e.g. "1DC3C8C4316A698AC494039CF5B84436F379A1C6"
+            "32028B3DF88C110983199CB2B092D7B505F49043" // ExchangeZ releases (RSA 4096, made 2026-12-24)
     );
-    // ExchangeZ: releases on GitHub, as <RELEASES>/download/v<version>/<installer> with <installer>.asc beside it;
-    // until ExchangeZ's release key is pinned above, downloaded updates fail verification and are not installed
+    // ExchangeZ: releases on GitHub, as <RELEASES>/download/v<version>/<installer> with <installer>.asc beside it,
+    // signed with the ExchangeZ release key pinned above
     private static final String DOWNLOAD_HOST_URL = AppInfo.RELEASES + "/download/";
 
     @Nullable

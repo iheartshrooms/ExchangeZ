@@ -10,6 +10,10 @@ release is safe to prepare in steps: nobody is offered it until it's signed and 
 
 ## Once: make the release key (Windows)
 
+Done on 2026-12-24: the ExchangeZ release key is `32028B3D F88C1109 83199CB2 B092D7B5 05F49043`
+("ExchangeZ releases", RSA 4096, valid until 2040-12-24). These steps are kept for making a
+replacement key, should one ever be needed.
+
 1. Install **Gpg4win** from [gpg4win.org](https://www.gpg4win.org). The download page asks for a
    donation; you can choose $0. Keep the default parts, which include **Kleopatra**.
 2. Open **Kleopatra** and choose **File → New OpenPGP Key Pair**.
@@ -69,6 +73,12 @@ anyone, including whoever builds the app.
 8. **Publish.** Click **Publish release**. Within a day, every ExchangeZ app that checks for updates
    offers the new version, downloads it through Tor, checks the signature, and asks the trader
    before installing.
+
+## Before the key expires
+
+The key is valid until 2040-12-24. Some time before that, extend it in Kleopatra (right-click the
+key, **Change Expiration Date**), export the public key again and send it, so the app gets the
+updated copy. The key and its fingerprint stay the same, so nothing else changes.
 
 ## If something goes wrong
 

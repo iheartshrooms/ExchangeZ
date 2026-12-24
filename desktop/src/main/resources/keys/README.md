@@ -4,9 +4,9 @@ This directory holds the ASCII-armored PGP public keys used to verify installers
 downloaded by the in-app updater
 (`haveno.desktop.main.overlays.windows.downloadupdate`).
 
-ExchangeZ: the ExchangeZ release key goes here once it exists (see
-`docs/releasing.md`). Until then, in-app updates download but fail the signature
-check, so nothing is installed and traders are pointed to the releases page.
+ExchangeZ: `32028B3DF88C110983199CB2B092D7B505F49043.asc` is the ExchangeZ release key
+("ExchangeZ releases", RSA 4096, made 2026-12-24, valid until 2040-12-24). Its
+secret half stays with the key holder, off GitHub (see `docs/releasing.md`).
 
 ## Enabling in-app update verification (operational forks)
 
