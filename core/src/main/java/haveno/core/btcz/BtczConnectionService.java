@@ -23,6 +23,7 @@ import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.btcz.wallet.BtczWalletService;
+import java.io.File;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Executors;
@@ -31,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -50,11 +52,33 @@ public class BtczConnectionService {
     private final ObjectProperty<BtczNodeStatus> status = new SimpleObjectProperty<>(BtczNodeStatus.CONNECTING);
     private volatile BtczNodeStatus lastStatus = BtczNodeStatus.CONNECTING;
     private ScheduledExecutorService executor;
+    @Nullable
+    private final BtczManagedNode managedNode; // ExchangeZ: the node the app runs for the user, if it runs one
 
     public BtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, Duration pollInterval) {
+        this(walletService, rpcConfig, pollInterval, null);
+    }
+
+    public BtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, Duration pollInterval, @Nullable BtczManagedNode managedNode) {
         this.walletService = Objects.requireNonNull(walletService);
         this.rpcConfig = Objects.requireNonNull(rpcConfig);
         this.pollInterval = Objects.requireNonNull(pollInterval);
+        this.managedNode = managedNode;
+    }
+
+    /**
+     * Whether the app runs the BitcoinZ node itself.
+     */
+    public boolean isRunningOwnNode() {
+        return managedNode != null;
+    }
+
+    /**
+     * The data folder of the node the app runs, or null if it does not run one.
+     */
+    @Nullable
+    public File getManagedNodeDataDir() {
+        return managedNode == null ? null : managedNode.getDataDir();
     }
 
     /**
@@ -78,6 +102,7 @@ public class BtczConnectionService {
             update(BtczNodeStatus.NOT_CONFIGURED);
             return;
         }
+        if (managedNode != null) managedNode.startInBackground();
         log.info("Checking BitcoinZ node at {} every {} seconds", rpcConfig.getUrl(), pollInterval.toSeconds());
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "BtczConnectionService");
@@ -99,6 +124,7 @@ public class BtczConnectionService {
             Thread.currentThread().interrupt();
         }
         executor = null;
+        if (managedNode != null) managedNode.stop();
     }
 
     /**
@@ -120,6 +146,16 @@ public class BtczConnectionService {
      */
     public BtczNodeStatus poll() {
         BtczNodeStatus next;
+
+        // the node the app runs may still be downloading its files or starting, or may have failed to start
+        if (managedNode != null && managedNode.getPreparing() != null) {
+            update(new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, managedNode.getPreparing()));
+            return lastStatus;
+        }
+        if (managedNode != null && managedNode.getError() != null) {
+            update(new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, managedNode.getError()));
+            return lastStatus;
+        }
         try {
             BtczChainInfo info = walletService.getChainInfo();
             if (!walletService.getExpectedChain().equals(info.getChain())) {
@@ -130,6 +166,8 @@ public class BtczConnectionService {
             }
         } catch (BtczRpcException e) {
             if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            else if (e.isConnectionError() && managedNode != null && managedNode.isRunning()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, null);
+            else if (e.isConnectionError() && managedNode != null && managedNode.hasExited()) next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, managedNode.getExitMessage());
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
             else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
         } catch (RuntimeException e) {

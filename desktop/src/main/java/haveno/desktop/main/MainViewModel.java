@@ -727,7 +727,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
             case CONNECTING:
                 return Res.get("mainView.footer.btczInfo.connecting");
             case STARTING:
-                return Res.get("mainView.footer.btczInfo.starting");
+                // the node ExchangeZ runs says what it is doing, e.g. how much of its first download is done
+                return status.getMessage() == null ? Res.get("mainView.footer.btczInfo.starting") : Res.get("mainView.footer.btczInfo.preparing", status.getMessage());
             case SYNCING:
                 return Res.get("mainView.footer.btczInfo.syncing", status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
             case SYNCED:
@@ -746,7 +747,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
      */
     String getBtczInfoTooltip(BtczNodeStatus status) {
         if (status.getState() == BtczNodeStatus.State.NOT_CONFIGURED) return Res.get("mainView.footer.btczInfo.tooltip.notConfigured");
-        String node = Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
+        String node = btczConnectionService.getManagedNodeDataDir() != null
+                ? Res.get("mainView.footer.btczInfo.tooltip.managed", config.btczNetwork, btczConnectionService.getManagedNodeDataDir().getAbsolutePath()) : Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
         return status.getMessage() == null ? node : node + "\n" + status.getMessage();
     }
 

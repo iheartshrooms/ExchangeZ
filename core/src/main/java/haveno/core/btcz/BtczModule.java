@@ -27,6 +27,7 @@ import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,21 @@ public class BtczModule extends AppModule {
 
     @Provides
     @Singleton
-    BtczRpcConfig provideBtczRpcConfig() {
+    BtczManagedNodeHolder provideBtczManagedNodeHolder() {
+        return new BtczManagedNodeHolder(BtczManagedNode.create(config).orElse(null));
+    }
+
+    @Provides
+    @Singleton
+    BtczRpcConfig provideBtczRpcConfig(BtczManagedNodeHolder managedNode) {
+        // the node the app runs for the user, when no node of the user's own is set up
+        if (managedNode.get() != null) {
+            try {
+                return managedNode.get().prepareConfig();
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not write the settings of the BitcoinZ node in " + managedNode.get().getDataDir(), e);
+            }
+        }
         return new BtczRpcConfig(config.btczNodeHost, config.btczNodePort, config.btczNodeUsername, config.btczNodePassword);
     }
 
@@ -78,10 +93,10 @@ public class BtczModule extends AppModule {
 
     @Provides
     @Singleton
-    BtczConnectionService provideBtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig) {
+    BtczConnectionService provideBtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, BtczManagedNodeHolder managedNode) {
         // BitcoinZ mines a block every 2.5 minutes, so checking every 10 seconds is plenty; regtest blocks come on demand
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
-        return new BtczConnectionService(walletService, rpcConfig, pollInterval);
+        return new BtczConnectionService(walletService, rpcConfig, pollInterval, managedNode.get());
     }
 
     @Provides

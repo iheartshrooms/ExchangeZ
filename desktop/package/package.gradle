@@ -195,9 +195,51 @@ task retrieveAndExtractJavaBinaries {
     }
 }
 
+// ExchangeZ: the BitcoinZ node bundled with the Windows installer, from BitcoinZ's own release, checked against a pinned hash
+task retrieveBitcoinZBinaries {
+    description = 'Retrieve the BitcoinZ node binaries bundled with the installer'
+    dependsOn('retrieveAndExtractJavaBinaries')
+
+    doLast {
+        if (!Os.isFamily(Os.FAMILY_WINDOWS)) return // the macOS and Linux packages get theirs in their own steps
+        String version = '2.3.1'
+        String archiveURL = "https://github.com/btcz/bitcoinz/releases/download/${version}/bitcoinz-${version}-win64.zip"
+        String archiveSHA256 = '64a055afe834b03267ec9bfb46e8238d23a1e713970f081fcaeb79f653b7a9d0'
+
+        File tempRootDir = getJavaBinariesDownloadURLs.property("tempRootDir") as File
+        File downloadDir = new File(tempRootDir, "bitcoinz-download")
+        downloadDir.mkdirs()
+        File archiveFile = new File(downloadDir, archiveURL.tokenize('/').last())
+        println "Downloading ${archiveURL}"
+        ant.get(src: archiveURL, dest: archiveFile)
+
+        // checked here rather than with ant's checksum task, whose result property can't be set twice in one build
+        String actualSHA256 = java.security.MessageDigest.getInstance('SHA-256').digest(archiveFile.bytes).encodeHex().toString()
+        if (actualSHA256 != archiveSHA256) throw new GradleException("Checksum mismatch for ${archiveFile.name}: ${actualSHA256}, expected ${archiveSHA256}")
+        println 'Checksum verified'
+        ant.unzip(src: archiveFile, dest: downloadDir)
+
+        // only the node, its command line tool and BitcoinZ's license go into the installer, in a folder of their own
+        File contentDir = new File(tempRootDir, "bitcoinz")
+        contentDir.mkdirs()
+        copy {
+            from new File(downloadDir, "bitcoinz-${version}-win64")
+            include 'bitcoinzd.exe', 'bitcoinz-cli.exe'
+            into contentDir
+        }
+        copy {
+            from "${project(':desktop').projectDir}/package/bitcoinz"
+            into contentDir
+        }
+        ext.bitcoinzContentDir = contentDir.path
+        println "BitcoinZ ${version} node prepared in ${contentDir}"
+    }
+}
+
 task packageInstallers {
     description = 'Call jpackage to prepare platform-specific binaries for this platform'
     dependsOn('retrieveAndExtractJavaBinaries')
+    dependsOn('retrieveBitcoinZBinaries')
     // Clean all previous artifacts and create a fresh shadowJar for the installers
     dependsOn(rootProject.clean)
     dependsOn(':core:havenoDeps')
@@ -246,7 +288,7 @@ task packageInstallers {
         // Remove the -SNAPSHOT suffix from the version string (originally defined in build.gradle)
         // Having it in would have resulted in an invalid version property for several platforms (mac, linux/rpm)
         String appVersion = version.replaceAll("-SNAPSHOT", "")
-        println "Packaging Haveno version ${appVersion}"
+        println "Packaging ${Os.isFamily(Os.FAMILY_WINDOWS) ? 'ExchangeZ' : 'Haveno'} version ${appVersion}"
 
         // zip jar lib for Raspberry Pi only on macOS as there are path issues on Windows and it is only needed once
         // for the release
@@ -257,8 +299,10 @@ task packageInstallers {
         }
 
         //String appDescription = 'A decentralized monero exchange network.'
-        String appCopyright = '© 2026 Haveno'
-        String appNameAndVendor = 'Haveno'
+        // ExchangeZ: the Windows installer is ExchangeZ's; the macOS and Linux packages are renamed in their own steps
+        boolean isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
+        String appCopyright = isWindows ? '© 2026 ExchangeZ contributors' : '© 2026 Haveno'
+        String appNameAndVendor = isWindows ? 'ExchangeZ' : 'Haveno'
 
         String commonOpts = new String(
                 // Generic options
@@ -276,19 +320,24 @@ task packageInstallers {
                         // Options for creating the application launcher
                         " --main-jar ${mainJarName}" +
                         " --main-class haveno.desktop.app.HavenoAppMain" +
-                        rootProject.ext.havenoDesktopJpackageOpts +
-                        " --arguments --baseCurrencyNetwork=XMR_STAGENET"
+                        rootProject.ext.havenoDesktopJpackageOpts
+                // ExchangeZ: no network argument, so the installed app starts on BitcoinZ mainnet (Config's default)
                 // Note: -Djdk.module.illegalAccess=deny breaks Guice reflection (UI won't load)
         )
 
         if (Os.isFamily(Os.FAMILY_WINDOWS)) {
             String windowsOpts = new String(
-                    " --icon \"${project(':desktop').projectDir}/package/windows/Haveno.ico\"" +
+                    " --icon \"${project(':desktop').projectDir}/package/windows/ExchangeZ.ico\"" +
                             " --resource-dir \"${project(':desktop').projectDir}/package/windows\"" +
                             " --win-dir-chooser" +
                             " --win-per-user-install" +
                             " --win-menu" +
-                            " --win-shortcut"
+                            " --win-menu-group ExchangeZ" +
+                            " --win-shortcut" +
+                            // fixed, so each new ExchangeZ installer replaces the version installed before it
+                            " --win-upgrade-uuid 09a7e2e6-2f58-4743-b0ec-6188efe6442e" +
+                            // the BitcoinZ node the app runs for the user, unchanged from BitcoinZ's release
+                            " --app-content \"${retrieveBitcoinZBinaries.property('bitcoinzContentDir')}\""
             )
 
             executeCmd(jPackageFilePath + commonOpts + windowsOpts + " --verbose > desktop/build/output.txt --type exe")

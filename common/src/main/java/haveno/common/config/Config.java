@@ -116,6 +116,10 @@ public class Config {
     public static final String BTCZ_NODE_PORT = "btczNodePort";
     public static final String BTCZ_NODE_USERNAME = "btczNodeUsername";
     public static final String BTCZ_NODE_PASSWORD = "btczNodePassword";
+    public static final String BTCZ_RUN_NODE = "btczRunNode";
+    public static final String BTCZ_NODE_BINARY = "btczNodeBinary";
+    public static final String BTCZ_NODE_PRUNE = "btczNodePrune";
+    public static final String BTCZ_NODE_ARGS = "btczNodeArgs";
     public static final String BTCZ_NETWORK = "btczNetwork";
     public static final String BTCZ_FLOAT_FUND_ADDRESS = "btczFloatFundAddress";
     public static final String BTC_FLOAT_FUND_ADDRESS = "btcFloatFundAddress";
@@ -246,6 +250,10 @@ public class Config {
     public final int btczNodePort;
     public final String btczNodeUsername;
     public final String btczNodePassword;
+    public final boolean btczRunNode;
+    public final String btczNodeBinary;
+    public final int btczNodePrune;
+    public final String btczNodeArgs;
     public final String btczNetwork;
     public final String btczFloatFundAddress;
     public final String btcFloatFundAddress;
@@ -697,6 +705,31 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<Boolean> btczRunNodeOpt =
+                parser.accepts(BTCZ_RUN_NODE, "Run the BitcoinZ node that comes with the app when no node password is set " +
+                        "(default: true)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(true);
+
+        ArgumentAcceptingOptionSpec<String> btczNodeBinaryOpt =
+                parser.accepts(BTCZ_NODE_BINARY, "Path of the bitcoinzd program the app runs (default: the one installed with the app)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<Integer> btczNodePruneOpt =
+                parser.accepts(BTCZ_NODE_PRUNE, "For the BitcoinZ node the app runs: keep only about this many MB of old blocks, " +
+                        "at least 550 (default: 0, keep all blocks)")
+                        .withRequiredArg()
+                        .ofType(int.class)
+                        .defaultsTo(0);
+
+        ArgumentAcceptingOptionSpec<String> btczNodeArgsOpt =
+                parser.accepts(BTCZ_NODE_ARGS, "Extra options for the BitcoinZ node the app runs, separated by commas, " +
+                        "e.g. addnode=127.0.0.1:12000 for a test network")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<String> btczNetworkOpt =
                 parser.accepts(BTCZ_NETWORK, "BitcoinZ network of the node: mainnet, testnet or regtest (default: matches the base currency network)")
                         .withRequiredArg()
@@ -1020,6 +1053,10 @@ public class Config {
                     : options.valueOf(btczNodePortOpt);
             this.btczNodeUsername = options.valueOf(btczNodeUsernameOpt);
             this.btczNodePassword = options.valueOf(btczNodePasswordOpt);
+            this.btczRunNode = options.valueOf(btczRunNodeOpt);
+            this.btczNodeBinary = options.valueOf(btczNodeBinaryOpt);
+            this.btczNodePrune = options.valueOf(btczNodePruneOpt);
+            this.btczNodeArgs = options.valueOf(btczNodeArgsOpt);
             this.btczFloatFundAddress = options.valueOf(btczFloatFundAddressOpt);
             this.btcFloatFundAddress = options.valueOf(btcFloatFundAddressOpt);
             this.ltcFloatFundAddress = options.valueOf(ltcFloatFundAddressOpt);
@@ -1066,6 +1103,8 @@ public class Config {
 
         if (!BTCZ_MAINNET.equals(btczNetwork) && !BTCZ_TESTNET.equals(btczNetwork) && !BTCZ_REGTEST.equals(btczNetwork))
             throw new ConfigException("The '%s' option must be %s, %s or %s, not '%s'", BTCZ_NETWORK, BTCZ_MAINNET, BTCZ_TESTNET, BTCZ_REGTEST, btczNetwork);
+        if (btczNodePrune != 0 && btczNodePrune < 550)
+            throw new ConfigException("The '%s' option must be 0 or at least 550, not %d", BTCZ_NODE_PRUNE, btczNodePrune);
 
         // keep real coins and test coins apart: a mainnet app only talks to a mainnet node, and vice versa
         if (baseCurrencyNetwork.isMainnet() != BTCZ_MAINNET.equals(btczNetwork))

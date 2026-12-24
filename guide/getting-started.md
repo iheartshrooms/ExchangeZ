@@ -5,7 +5,8 @@ This page takes you from installing ExchangeZ to being ready for your first trad
 ## What you need
 
 - **A computer** running Windows, macOS or Linux, which stays on while you trade.
-- **A BitcoinZ node.** ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (`bitcoinzd`) and uses it to check every trade on the blockchain. The installer will be able to set one up for you. If you already run a node, you can use that instead.
+- **A BitcoinZ node.** ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (`bitcoinzd`) and uses it to check every trade on the blockchain. The Windows version comes with one and runs it for you, so there is nothing to set up. If you already run a node, you can use that instead.
+- **Disk space** for the BitcoinZ blockchain, unless you turn on **Save disk space** (see step 3).
 - **For atomic swaps only:** a Bitcoin or Litecoin node for the coin you swap. See [Atomic swaps](swaps.md).
 
 ## 1. Install ExchangeZ
@@ -20,21 +21,27 @@ Go to **Account → Account password** and set a password. ExchangeZ then asks f
 
 There is no "forgot password" button, so keep your password somewhere safe.
 
-## 3. Connect your nodes
+## 3. Let your BitcoinZ node sync
 
-Go to **Settings → Network info**. Under **Your nodes** you see the BitcoinZ node and, if you set them up, the Bitcoin and Litecoin nodes, each with its status.
+When ExchangeZ starts, it starts its BitcoinZ node, and stops it when you close the app. You can follow it in the status bar at the bottom of the window:
+
+- The first time, the node downloads about 770 MB of files BitcoinZ needs to work (the same files every Zcash-family wallet uses). ExchangeZ checks each file's fingerprint before using it.
+- Then it downloads the whole BitcoinZ blockchain, which can take hours. You can trade once the status bar says **synced**.
+
+Go to **Settings → Network info** to see your nodes. Under **Your nodes** you see the BitcoinZ node and, if you set them up, the Bitcoin and Litecoin nodes, each with its status.
 
 ![Your nodes in Settings → Network info](images/nodes.png)
 
-For each node, fill in its host, RPC port, user name and password, then click **Save**. ExchangeZ uses the new settings the next time it starts. The status bar at the bottom of the window shows whether each node is ready.
+- **Save disk space** keeps only about 2 GB of recent blocks instead of the whole blockchain. Your wallet works the same. Turning it off later means downloading the whole blockchain again.
+- **To use a node you run yourself,** fill in its host, RPC port, user name and password, then click **Save**. ExchangeZ uses it instead of its own node from the next start. Do the same for a Bitcoin or Litecoin node you want to use for atomic swaps.
 
-A new node first downloads the whole BitcoinZ blockchain, which can take hours. You can trade once the status bar says the node is synced.
+Saved settings are used the next time ExchangeZ starts.
 
 ## 4. Back up
 
 Go to **Account → Backup**.
 
-- **Back up your wallets** saves a copy of each node's wallet. Your coins live there. For the BitcoinZ wallet, your node needs an `exportdir` folder set in `bitcoinz.conf`; the app tells you what to add if it is missing.
+- **Back up your wallets** saves a copy of each node's wallet. Your coins live there. If ExchangeZ runs your BitcoinZ node, this just works. If you run your own node, it needs an `exportdir` folder set in `bitcoinz.conf`; the app tells you what to add if it is missing.
 - **Back up app data** saves ExchangeZ's own data, including the keys of trades that are still open.
 
 Make a new backup after each trade, and keep backups somewhere other than your computer, like a USB stick.
