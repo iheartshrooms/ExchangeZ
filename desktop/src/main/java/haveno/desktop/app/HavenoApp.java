@@ -143,6 +143,7 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
     // true if the window position was restored from saved bounds at startup (else we migrate the legacy cookie)
     private boolean restoredWindowBounds;
     private boolean openingPasswordRecovery;
+    private final TrayIcons tray = new TrayIcons(); // ExchangeZ: keeps the app running with its window closed, when the trader wants
 
     public HavenoApp() {
         shutDownHandler = this::stop;
@@ -188,6 +189,9 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
             // now unlocked: capture the current position (or migrate legacy bounds) and track future moves
             finalizeWindowBounds(injector.getInstance(User.class));
+
+            // ExchangeZ: started at login, the app goes on running in the tray without its window, if the trader keeps it there
+            if (injector.getInstance(Config.class).startMinimized && isKeptInTray()) hideToTray();
         } catch (Throwable throwable) {
             log.error("Error during app init", throwable);
             handleUncaughtException(throwable, false);
@@ -332,6 +336,7 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
     @Override
     public void stop() {
+        tray.remove();
         if (!shutDownRequested) {
             new Popup().headLine(Res.get("popup.shutDownInProgress.headline"))
                     .backgroundInfo(Res.get("popup.shutDownInProgress.msg"))
@@ -610,7 +615,9 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
     private void configureStage(Scene scene) {
         stage.setOnCloseRequest(event -> {
             event.consume();
-            shutDownByUser();
+            // ExchangeZ: once unlocked, closing the window can leave the app running in the tray, for trade alerts
+            if (mainView != null && isKeptInTray()) hideToTray();
+            else shutDownByUser();
         });
 
         // configure the primary stage
@@ -641,7 +648,33 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
         scene = createAndConfigScene(startupShell, injector);
         configureStage(scene);
         restoredWindowBounds = readStartupWindowBounds().map(bounds -> applyStageBounds(stage, bounds)).orElse(false);
+        // ExchangeZ: started at login, the window starts minimized (a password screen is then one click away)
+        if (injector.getInstance(Config.class).startMinimized) stage.setIconified(true);
         stage.show();
+    }
+
+    // ExchangeZ: whether closing the window keeps the app running in the tray (Settings → Preferences)
+    private boolean isKeptInTray() {
+        return StartupSettings.read(appDataDir()).getAsOptionalBoolean(CookieKey.KEEP_IN_TRAY).orElse(false) && TrayIcons.isSupported();
+    }
+
+    private void hideToTray() {
+        String appName = stage.getTitle();
+        tray.show(appName, this::openFromTray, this::quitFromTray);
+        stage.hide();
+        tray.tellStillRunning(appName);
+    }
+
+    private void openFromTray() {
+        stage.show();
+        stage.setIconified(false);
+        stage.toFront();
+    }
+
+    // the window comes back first, since quitting may ask about open trades
+    private void quitFromTray() {
+        openFromTray();
+        shutDownByUser();
     }
 
     private void finalizeWindowBounds(User user) {

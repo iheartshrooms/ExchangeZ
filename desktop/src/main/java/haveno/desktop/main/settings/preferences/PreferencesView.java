@@ -45,8 +45,11 @@ import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.user.Cookie;
+import haveno.core.user.CookieKey;
 import haveno.core.user.DontShowAgainLookup;
 import haveno.core.user.Preferences;
+import haveno.core.user.StartupSettings;
 import haveno.core.user.User;
 import haveno.core.util.FormattingUtils;
 import haveno.core.util.ParsingUtils;
@@ -54,7 +57,9 @@ import haveno.core.util.validation.InputValidator.ValidationResult;
 import haveno.core.util.validation.IntegerValidator;
 import haveno.core.util.validation.RegexValidator;
 import haveno.core.util.validation.RegexValidatorFactory;
+import haveno.desktop.app.AutoStart;
 import haveno.desktop.app.HavenoApp;
+import haveno.desktop.app.TrayIcons;
 import haveno.desktop.common.view.ActivatableViewAndModel;
 import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.components.AutoTooltipButton;
@@ -133,6 +138,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private int gridRow = 0;
     private int displayCurrenciesGridRowIndex = 0;
     private GridPane optionsGridPane, currenciesGridPane;
+    // ExchangeZ: starting at login and keeping running in the tray, for trade alerts
+    private final Config config;
+    private final AutoStart autoStart;
+    private ToggleButton startAtLogin, keepInTray;
     private InputTextField ignoreTradersListInputTextField,
             autoConfRequiredConfirmationsTf, autoConfServiceAddressTf, autoConfTradeLimitTf, clearDataAfterDaysInputTextField,
             rpcUserTextField, blockNotifyPortTextField;
@@ -195,6 +204,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.filterManager = filterManager;
         this.storageDir = storageDir;
         this.displayStandbyModeFeature = Utilities.isLinux() || Utilities.isOSX() || Utilities.isWindows();
+        this.config = config;
+        this.autoStart = new AutoStart(config);
     }
 
     @Override
@@ -274,7 +285,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         GridPane.setValignment(optionsGridPane, VPos.TOP);
         root.add(optionsGridPane, 0, 0);
 
-        int titledGroupBgRowSpan = displayStandbyModeFeature ? 11 : 10;
+        int titledGroupBgRowSpan = (displayStandbyModeFeature ? 11 : 10) + (BtczOfferService.isBitcoinZ() ? 2 : 0);
         TitledGroupBg titledGroupBg = addTitledGroupBg(optionsGridPane, gridRow, titledGroupBgRowSpan, Res.get("setting.preferences.general"));
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -332,6 +343,13 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             // AvoidStandbyModeService feature works only on OSX & Windows
             avoidStandbyMode = addSlideToggleButton(optionsGridPane, ++gridRow,
                     Res.get("setting.preferences.avoidStandbyMode"), 8);
+        }
+
+        if (BtczOfferService.isBitcoinZ()) {
+            startAtLogin = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.startAtLogin"),
+                    Res.get(autoStart.isSupported() ? "setting.preferences.startAtLogin.info" : "setting.preferences.startAtLogin.unavailable"));
+            keepInTray = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.keepInTray"),
+                    Res.get(TrayIcons.isSupported() ? "setting.preferences.keepInTray.info" : "setting.preferences.keepInTray.unavailable"));
         }
 
         autoCompleteTrades = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow,
@@ -1021,6 +1039,24 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             preferences.setUseStandbyMode(false);
         }
 
+        if (startAtLogin != null) {
+            startAtLogin.setDisable(!autoStart.isSupported());
+            startAtLogin.setSelected(autoStart.isEnabled());
+            startAtLogin.setOnAction(e -> {
+                if (!autoStart.setEnabled(startAtLogin.isSelected())) {
+                    new Popup().warning(Res.get("setting.preferences.startAtLogin.failed")).show();
+                    startAtLogin.setSelected(autoStart.isEnabled());
+                }
+            });
+            keepInTray.setDisable(!TrayIcons.isSupported());
+            keepInTray.setSelected(TrayIcons.isSupported() && StartupSettings.read(config.appDataDir).getAsOptionalBoolean(CookieKey.KEEP_IN_TRAY).orElse(false));
+            keepInTray.setOnAction(e -> {
+                Cookie setting = new Cookie();
+                setting.putAsBoolean(CookieKey.KEEP_IN_TRAY, keepInTray.isSelected());
+                StartupSettings.write(config.appDataDir, setting); // read before login, when the window can already be closed
+            });
+        }
+
         autoCompleteTrades.setSelected(preferences.isAutoCompleteTrades());
         autoCompleteTrades.setOnAction(e -> preferences.setAutoCompleteTrades(autoCompleteTrades.isSelected()));
 
@@ -1098,6 +1134,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         resetDontShowAgainButton.setOnAction(null);
         if (displayStandbyModeFeature) {
             avoidStandbyMode.setOnAction(null);
+        }
+        if (startAtLogin != null) {
+            startAtLogin.setOnAction(null);
+            keepInTray.setOnAction(null);
         }
         autoCompleteTrades.setOnAction(null);
         useSoundForNotifications.setOnAction(null);
