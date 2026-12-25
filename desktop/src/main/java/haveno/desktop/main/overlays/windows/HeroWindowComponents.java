@@ -18,6 +18,7 @@
 package haveno.desktop.main.overlays.windows;
 
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
+import haveno.core.app.AppInfo;
 import haveno.desktop.components.ExternalHyperlink;
 import haveno.desktop.components.HyperlinkWithIcon;
 import haveno.desktop.util.FormBuilder;
@@ -43,7 +44,7 @@ import java.text.DateFormat;
 import java.util.Date;
 
 /** Shared icon rows and amount treatments for hero windows. */
-final class HeroWindowComponents {
+public final class HeroWindowComponents {
     private HeroWindowComponents() {
     }
 
@@ -80,6 +81,25 @@ final class HeroWindowComponents {
         row.setFillHeight(false);
         row.setMinHeight(Region.USE_PREF_SIZE);
         return row;
+    }
+
+    /**
+     * ExchangeZ: where to ask the community, in this order: the BitcoinZ Discord and Telegram, and GitHub issues.
+     */
+    public static HBox communityLinks() {
+        HBox links = new HBox(14);
+        links.setAlignment(Pos.CENTER_LEFT);
+        links.getChildren().addAll(
+                communityLink(Res.get("shared.community.discord"), AppInfo.DISCORD),
+                communityLink(Res.get("shared.community.telegram"), AppInfo.TELEGRAM),
+                communityLink(Res.get("shared.community.github"), AppInfo.ISSUES));
+        return links;
+    }
+
+    private static HyperlinkWithIcon communityLink(String text, String url) {
+        HyperlinkWithIcon link = new ExternalHyperlink(text);
+        link.setOnAction(e -> GUIUtil.openWebPage(url));
+        return link;
     }
 
     static HBox featureRow(MaterialDesignIcon icon, String accent, String title, String body) {

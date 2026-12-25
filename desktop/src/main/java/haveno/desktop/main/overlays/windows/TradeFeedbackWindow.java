@@ -49,10 +49,9 @@ public class TradeFeedbackWindow extends HeroInfoWindow<TradeFeedbackWindow> {
                         Res.get("tradeFeedbackWindow.feedback.title"),
                         Res.get("tradeFeedbackWindow.feedback.body")),
                 createSeparator(),
-                createFeatureRow(new ChatIcon(),
+                withCommunityLinks(createFeatureRow(new ChatIcon(),
                         ACCENT_PURPLE,
                         Res.get("tradeFeedbackWindow.support.title"),
-                        Res.get("tradeFeedbackWindow.support.body"),
-                        Res.get("tradeFeedbackWindow.support.link"), MATRIX_URL));
+                        Res.get("tradeFeedbackWindow.support.body"))));
     }
 }

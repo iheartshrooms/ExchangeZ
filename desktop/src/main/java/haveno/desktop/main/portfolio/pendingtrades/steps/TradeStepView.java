@@ -18,7 +18,6 @@
 package haveno.desktop.main.portfolio.pendingtrades.steps;
 
 import monero.wallet.model.MoneroTxWallet;
-import haveno.core.app.AppInfo;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.util.FormattingUtils;
 import javafx.css.PseudoClass;
@@ -47,12 +46,12 @@ import haveno.core.user.Preferences;
 import haveno.desktop.components.BusyAnimation;
 import haveno.desktop.components.PopOverWrapper;
 import haveno.desktop.components.controlsfx.control.PopOver;
+import haveno.desktop.main.overlays.windows.HeroWindowComponents;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
-import javafx.scene.control.Hyperlink;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextArea;
@@ -610,10 +609,10 @@ public abstract class TradeStepView extends VBox {
             cancelPane = new TradeCancelPane(trade, model.dataModel, this::onCancelUpdated);
             helpPane.getChildren().add(cancelPane.getAskLink());
         }
-        Hyperlink communityHelp = new Hyperlink(Res.get("supportInfoWindow.community.link"));
-        communityHelp.setWrapText(true);
-        communityHelp.setOnAction(event -> GUIUtil.openWebPage(AppInfo.COMMUNITY));
-        helpPane.getChildren().add(communityHelp);
+        // ExchangeZ: the community's Discord, Telegram and GitHub, in that order
+        Label communityHelp = new Label(Res.get("supportInfoWindow.community.link"));
+        communityHelp.getStyleClass().add("trade-secondary");
+        helpPane.getChildren().addAll(communityHelp, HeroWindowComponents.communityLinks());
         helpPane.getStyleClass().add("trade-help");
         sidebar.getChildren().addAll(deadlinePane, depositsPane, helpPane);
         if (cancelPane != null) {

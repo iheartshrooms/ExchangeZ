@@ -3383,6 +3383,37 @@ textfield */
     -fx-background-color: derive(-bs-blue-transparent, -15%);
 }
 
+/* ExchangeZ: the linked price fields' box on the create offer screen */
+.price-group {
+    -fx-border-color: -bs-color-primary;
+    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+    -fx-padding: 8 12 10 12;
+}
+
+.price-group-heading {
+    -fx-text-fill: -bs-color-primary;
+    -fx-font-size: 0.85em;
+}
+
+.price-group-heading .glyph-icon {
+    -fx-fill: -bs-color-primary;
+}
+
+.price-group-line {
+    -fx-border-color: -bs-color-hairline;
+    -fx-border-width: 1 0 0 0;
+    -fx-max-height: 1;
+    -fx-pref-height: 1;
+}
+
+.price-group-mode {
+    -fx-text-fill: -bs-rd-font-dark-gray;
+    -fx-font-size: 0.85em;
+    -fx-padding: 8 0 0 0;
+}
+
 /* ExchangeZ: the below/above market choice over the percentage field, small enough to sit where its heading was */
 .toggle-button-no-slider.margin-direction-button {
     -fx-pref-height: 22px;

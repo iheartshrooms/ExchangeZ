@@ -145,6 +145,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     private BusyAnimation waitingForFundsSpinner;
     private AutoTooltipButton nextButton, cancelButton1, cancelButton2, placeOfferButton, fundFromSavingsWalletButton;
     private Button priceTypeToggleButton;
+    // ExchangeZ: the two linked price fields in one box, the one in use on top, with the switch between them
+    private VBox priceGroupBox, activePriceSlot, inactivePriceSlot;
+    private HBox priceSwitchRow;
+    private Label priceModeLabel;
     private ToggleButton marginBelowButton, marginAboveButton;
     private boolean updatingMargin;
     private InvalidationListener marginFieldListener, marginModelListener;
@@ -556,7 +560,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         GridPane.setColumnSpan(secondRowHBox, 2); // keep same span as firstRowHBox so both rows shrink consistently
         priceTypeToggleButton.setVisible(false);
-        HBox.setMargin(priceTypeToggleButton, new Insets(16, -14, 0, 0));
+        priceSwitchRow.setVisible(false); // the offer is being reviewed: no switching
 
         resultLabel.getStyleClass().add("small");
         xLabel.getStyleClass().add("small");
@@ -1061,6 +1065,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
                     !PaymentMethod.isFixedPriceOnly(model.getDataModel().paymentAccount.getPaymentMethod().getId());
             percentagePriceBox.setVisible(showPriceToggle);
             priceTypeToggleButton.setVisible(showPriceToggle);
+            priceSwitchRow.setVisible(showPriceToggle);
+            priceSwitchRow.setManaged(showPriceToggle);
+            inactivePriceSlot.setVisible(showPriceToggle);
+            inactivePriceSlot.setManaged(showPriceToggle);
             boolean fixedPriceSelected = !model.getDataModel().getUseMarketBasedPrice().get() || !showPriceToggle;
             updatePriceToggleButtons(fixedPriceSelected);
         }
@@ -1682,6 +1690,46 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         gridPane.getChildren().add(firstRowHBox);
     }
 
+    // how far below the top of the first row the amount fields and the × and = signs sit, beside the price box
+    private static final double PRICE_GROUP_FIELD_OFFSET = 28;
+    private static final double PRICE_GROUP_SIGN_OFFSET = 30;
+
+    private void buildPriceGroup() {
+        Label heading = new Label(Res.get("createOffer.priceGroup.title"));
+        heading.setGraphic(getIcon(MaterialDesignIcon.LINK_VARIANT));
+        heading.getStyleClass().add("price-group-heading");
+        activePriceSlot = new VBox();
+        inactivePriceSlot = new VBox();
+        Region lineLeft = new Region();
+        Region lineRight = new Region();
+        lineLeft.getStyleClass().add("price-group-line");
+        lineRight.getStyleClass().add("price-group-line");
+        HBox.setHgrow(lineLeft, Priority.ALWAYS);
+        HBox.setHgrow(lineRight, Priority.ALWAYS);
+        priceSwitchRow = new HBox(6, lineLeft, priceTypeToggleButton, lineRight);
+        priceSwitchRow.setAlignment(Pos.CENTER);
+        priceSwitchRow.setPadding(new Insets(8, 0, 0, 0));
+        priceModeLabel = new Label();
+        priceModeLabel.setWrapText(true);
+        priceModeLabel.getStyleClass().add("price-group-mode");
+        priceGroupBox = new VBox(0, heading, activePriceSlot, priceSwitchRow, inactivePriceSlot, priceModeLabel);
+        priceGroupBox.getStyleClass().add("price-group");
+        priceGroupBox.setMaxWidth(Region.USE_PREF_SIZE);
+        priceModeLabel.maxWidthProperty().bind(activePriceSlot.widthProperty());
+        // the price box takes the price field's place in the first row; the amounts and signs beside it line up
+        // with the price field in use, below the box's heading
+        firstRowHBox.getChildren().set(firstRowHBox.getChildren().indexOf(percentagePriceBox), priceGroupBox);
+        firstRowHBox.setAlignment(Pos.TOP_LEFT);
+        firstRowHBox.setFillHeight(false);
+        for (Node node : firstRowHBox.getChildren()) {
+            if (node == priceGroupBox) continue;
+            boolean sign = node == xLabel || node == resultLabel;
+            HBox.setMargin(node, new Insets(sign ? PRICE_GROUP_SIGN_OFFSET : PRICE_GROUP_FIELD_OFFSET, 0, 0, 0));
+        }
+        activePriceSlot.getChildren().setAll(percentagePriceBox);
+        inactivePriceSlot.getChildren().setAll(fixedPriceBox);
+    }
+
     private ToggleButton createMarginDirectionButton(String text, ToggleGroup group) {
         ToggleButton button = new ToggleButton(text) {
             @Override
@@ -1743,25 +1791,13 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         percentagePriceBox.setDisable(fixedPriceSelected);
         fixedPriceBox.setDisable(!fixedPriceSelected);
 
+        // the field in use goes on top of the price box, the linked one below the switch
+        activePriceSlot.getChildren().setAll(fixedPriceSelected ? fixedPriceBox : percentagePriceBox);
+        inactivePriceSlot.getChildren().setAll(fixedPriceSelected ? percentagePriceBox : fixedPriceBox);
+        priceModeLabel.setText(Res.get(fixedPriceSelected ? "createOffer.priceGroup.fixed" : "createOffer.priceGroup.market"));
         if (fixedPriceSelected) {
-            firstRowHBox.getChildren().remove(percentagePriceBox);
-            secondRowHBox.getChildren().remove(fixedPriceBox);
-
-            if (!firstRowHBox.getChildren().contains(fixedPriceBox))
-                firstRowHBox.getChildren().add(2, fixedPriceBox);
-            if (!secondRowHBox.getChildren().contains(percentagePriceBox))
-                secondRowHBox.getChildren().add(2, percentagePriceBox);
-
             model.triggerPrice.set("");
             model.onTriggerPriceTextFieldChanged();
-        } else {
-            firstRowHBox.getChildren().remove(fixedPriceBox);
-            secondRowHBox.getChildren().remove(percentagePriceBox);
-
-            if (!firstRowHBox.getChildren().contains(percentagePriceBox))
-                firstRowHBox.getChildren().add(2, percentagePriceBox);
-            if (!secondRowHBox.getChildren().contains(fixedPriceBox))
-                secondRowHBox.getChildren().add(2, fixedPriceBox);
         }
 
         triggerPriceVBox.setVisible(!fixedPriceSelected);
@@ -1812,7 +1848,6 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         priceTypeToggleButton.setMinWidth(Region.USE_PREF_SIZE);
         priceTypeToggleButton.setTooltip(new Tooltip(Res.get("createOffer.priceTypeToggle")));
         editOfferElements.add(priceTypeToggleButton);
-        HBox.setMargin(priceTypeToggleButton, new Insets(25, 1.5, 0, 0));
         priceTypeToggleButton.setOnAction((actionEvent) ->
                 updatePriceToggleButtons(model.getDataModel().getUseMarketBasedPrice().getValue()));
 
@@ -1832,7 +1867,13 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         secondRowHBox = new HBox();
         secondRowHBox.setSpacing(5);
         secondRowHBox.setAlignment(Pos.CENTER_LEFT);
-        secondRowHBox.getChildren().addAll(amountInputBoxTuple.second, fakeXLabel, fixedPriceBox, priceTypeToggleButton, triggerPriceVBox);
+        priceTypeToggleButton.setTooltip(new Tooltip(Res.get("createOffer.priceTypeToggle")));
+        HBox.setMargin(priceTypeToggleButton, Insets.EMPTY);
+        buildPriceGroup();
+        // keeps the auto-pause price under the amount it is compared with, past the price box
+        Region priceGroupSpacer = new Region();
+        priceGroupSpacer.minWidthProperty().bind(priceGroupBox.widthProperty().add(resultLabel.widthProperty()).add(5));
+        secondRowHBox.getChildren().addAll(amountInputBoxTuple.second, fakeXLabel, priceGroupSpacer, triggerPriceVBox);
         GridPane.setColumnSpan(secondRowHBox, 2);
         GridPane.setRowIndex(secondRowHBox, ++gridRow);
         GridPane.setColumnIndex(secondRowHBox, 0);

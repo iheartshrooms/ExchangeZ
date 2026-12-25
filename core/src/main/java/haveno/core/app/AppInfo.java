@@ -30,10 +30,11 @@ public final class AppInfo {
     public static final String LICENSE = REPOSITORY + "/blob/master/LICENSE";
     // the user guide, published from the guide folder to GitHub Pages
     public static final String GUIDE = "https://iheartshrooms.github.io/ExchangeZ/";
-    // the BitcoinZ community chats (bridged to each other); "Ask the community" links go to Telegram
+    // the BitcoinZ community chats (bridged to each other); "Ask the community" offers Discord, Telegram and
+    // GitHub issues, in that order, and a single community link goes to Discord
     public static final String TELEGRAM = "https://t.me/bitcoinzcommunity";
     public static final String DISCORD = "https://discord.gg/K59mxyf";
-    public static final String COMMUNITY = TELEGRAM;
+    public static final String COMMUNITY = DISCORD;
     public static final String PRICE_INDEX = NAME + " Price Index";
 
     private AppInfo() {
