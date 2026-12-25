@@ -43,13 +43,10 @@ $chat = 'discord:' . $userId;
 $choice = $interaction['data']['options'][0]['name'] ?? 'code';
 
 try {
-    if ($choice === 'new') {
-        discord_reply(code_message(code_for_chat($chat, true), true));
-    } elseif ($choice === 'stop') {
+    if ($choice === 'stop') {
         discord_reply(delete_chat_code($chat) ? STOPPED_MESSAGE : NO_CODE_MESSAGE);
     } else {
-        discord_reply(code_message(code_for_chat($chat, false), false)
-            . "\n\nAlerts come as direct messages from this bot, so keep direct messages from this server's members switched on.");
+        discord_reply(code_message(code_for_chat($chat, $choice === 'new'), $choice === 'new') . "\n\n" . DISCORD_DM_MESSAGE);
     }
 } catch (Throwable $e) {
     error_log('ExchangeZ alert service: ' . $e->getMessage());

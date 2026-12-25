@@ -171,8 +171,12 @@ function code_message(string $code, bool $renewed): string
     return ($renewed ? "Your new ExchangeZ alert code (the old one no longer works):\n\n" : "Your ExchangeZ alert code:\n\n")
         . $code . "\n\n"
         . "In ExchangeZ, open Settings → Alerts, paste this code and click \"Send a test alert\".\n"
-        . "Keep it secret: anyone with it can send you these alerts. Alerts never include amounts, addresses or payment details.";
+        . "Keep it secret: anyone with it can send you these alerts. Alerts never include amounts, addresses or payment details.\n"
+        . "Privacy: https://iheartshrooms.github.io/ExchangeZ/privacy.html";
 }
+
+const DISCORD_DM_MESSAGE = "Alerts come as direct messages from this bot, which only reach you while you stay in this server and allow direct messages from its members. "
+    . "To check: click the server's name at the top left, then Privacy Settings, and switch on Direct Messages.";
 
 const STOPPED_MESSAGE = 'Your ExchangeZ alert code is deleted, so no more alerts will come here. Ask for a new code at any time.';
 const NO_CODE_MESSAGE = 'You have no ExchangeZ alert code.';

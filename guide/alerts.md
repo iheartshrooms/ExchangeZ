@@ -50,6 +50,8 @@ You can use Telegram or Discord, not both: the app keeps one code.
 
 Anyone who has your code could send you these alerts (but nothing else), so keep it to yourself. If it gets out, get a new one.
 
+The full details are in [Alert bot privacy](privacy.md) and [Alert bot terms](terms.md).
+
 ## If alerts don't arrive
 
 - **"The alert service doesn't know this code":** the code was replaced or stopped. Ask the bot for your code again and paste it in.

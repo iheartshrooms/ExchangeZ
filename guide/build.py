@@ -35,6 +35,8 @@ PAGES = [
     "faq",
     "glossary",
     "arbitrators",
+    "privacy",
+    "terms",
 ]
 
 CSS = """
