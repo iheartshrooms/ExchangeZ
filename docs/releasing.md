@@ -55,7 +55,9 @@ A short documentation check (PORTING.md step 21), done before every release so t
 
 1. **Set the version.** The new version number goes in `common/src/main/java/haveno/common/app/Version.java`
    (`VERSION`) and in `gradle/libs.versions.toml` (`haveno-desktop`, which names the installers), and to
-   match, in `SeedNodeMain.java` and `RelayMain.java` (`VERSION`), in
+   match, in `SeedNodeMain.java` and `RelayMain.java` (`VERSION`), with a new `<release>` line
+   (version and date) at the top of the list in `desktop/package/linux/exchange.haveno.Haveno.metainfo.xml`
+   (what Linux software centers show), in
    a pull request like any other change. It must be higher than the last release, or installers
    won't upgrade. Merge it. (If the two numbers differ, the draft release step fails, which shows
    the mistake before anything is published.)
