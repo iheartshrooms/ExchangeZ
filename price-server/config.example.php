@@ -20,6 +20,12 @@ return [
     // often differ a lot. When they disagree by more, no new price is published.
     'max_disagreement' => 1.0,
 
+    // When only one site is working, a move bigger than this from the last published price (0.5 = 50%) is only
+    // published once it has been seen in jump_confirm_checks checks in a row (3 checks = about 15 minutes),
+    // so one site's glitch can't move every market-price offer at once.
+    'max_single_source_jump' => 0.5,
+    'jump_confirm_checks' => 3,
+
     // A price older than this is no longer published, so the app pauses market-price offers
     // instead of using a stale price. 86400 = 24 hours.
     'max_price_age_seconds' => 86400,

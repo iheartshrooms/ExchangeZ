@@ -1069,11 +1069,16 @@ public class Config {
             // processed yet.
             // practice mode is chosen at the command line (the practice shortcut), and keeps its own data folder
             this.practice = cliOpts.valueOf(practiceOpt);
-            this.appName = practice && !cliOpts.has(appNameOpt) ? defaultAppName + PRACTICE_APP_NAME_SUFFIX : options.valueOf(appNameOpt);
+            // practice data always lives in a folder of its own, whatever name or folder is given, so starting practice
+            // over (which empties its folder) can never touch the real app's data
+            String givenAppName = practice && !cliOpts.has(appNameOpt) ? defaultAppName : options.valueOf(appNameOpt);
+            this.appName = practice && !givenAppName.endsWith(PRACTICE_APP_NAME_SUFFIX) ? givenAppName + PRACTICE_APP_NAME_SUFFIX : givenAppName;
             this.userDataDir = options.valueOf(userDataDirOpt);
-            this.appDataDir = mkAppDataDir(options.has(appDataDirOpt) ?
-                    options.valueOf(appDataDirOpt) :
-                    new File(userDataDir, appName));
+            File givenAppDataDir = options.has(appDataDirOpt) ? options.valueOf(appDataDirOpt) : new File(userDataDir, appName);
+            if (practice && !givenAppDataDir.getName().endsWith(PRACTICE_APP_NAME_SUFFIX)) {
+                givenAppDataDir = new File(givenAppDataDir.getAbsoluteFile().getParentFile(), givenAppDataDir.getName() + PRACTICE_APP_NAME_SUFFIX);
+            }
+            this.appDataDir = mkAppDataDir(givenAppDataDir);
 
             // If the config file has not yet been processed, either because a relative
             // path was provided at the command line, or because no value was provided at

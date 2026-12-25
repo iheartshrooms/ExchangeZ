@@ -366,7 +366,11 @@ public class HttpClientImpl implements HttpClient {
         }
     }
 
+    // ExchangeZ: no download is allowed to fill the disk; installers are a few hundred MB
+    private static final long MAX_DOWNLOAD_BYTES = 1024L * 1024 * 1024;
+
     private static void copy(InputStream in, File target, long size, BiConsumer<Long, Long> progress) throws IOException {
+        if (size > MAX_DOWNLOAD_BYTES) throw new IOException("Download is too big (" + size + " bytes)");
         try (InputStream source = in; OutputStream out = new FileOutputStream(target)) {
             byte[] buffer = new byte[1 << 16];
             long received = 0;
@@ -374,6 +378,7 @@ public class HttpClientImpl implements HttpClient {
             while ((read = source.read(buffer)) != -1) {
                 out.write(buffer, 0, read);
                 received += read;
+                if (received > MAX_DOWNLOAD_BYTES) throw new IOException("Download is too big (over " + MAX_DOWNLOAD_BYTES + " bytes)");
                 progress.accept(received, size);
             }
         }

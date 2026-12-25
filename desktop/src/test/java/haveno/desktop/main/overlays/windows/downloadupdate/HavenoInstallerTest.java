@@ -65,6 +65,24 @@ public class HavenoInstallerTest {
 
         // tampered data does not match the signature, even with the correct pinned fingerprint
         assertEquals(HavenoInstaller.VerifyStatusEnum.FAIL, HavenoInstaller.verifySignature(pubKeyFile, sigFile, dataFile, TEST_KEY_FINGERPRINT));
+
+        // ExchangeZ: a key with a signing subkey and an encryption subkey, like the ones Kleopatra and gpg make
+        dataFile = resource("test.txt");
+        pubKeyFile = resource("subkey-test-key.asc");
+        String subkeyTestFingerprint = "50E7BB11D36157D335046C8F1D9E41BF92B14C9F";
+
+        // a signature by the signing subkey is accepted
+        assertEquals(HavenoInstaller.VerifyStatusEnum.OK, HavenoInstaller.verifySignature(pubKeyFile, resource("test.txt.subkey.asc"), dataFile, subkeyTestFingerprint));
+
+        // a SHA-1 signature is refused, even though the key and data are right
+        assertEquals(HavenoInstaller.VerifyStatusEnum.FAIL, HavenoInstaller.verifySignature(pubKeyFile, resource("test.txt.sha1.asc"), dataFile, subkeyTestFingerprint));
+
+        // a text-mode signature (line endings changed before signing) is refused: an installer is signed byte for byte
+        assertEquals(HavenoInstaller.VerifyStatusEnum.FAIL, HavenoInstaller.verifySignature(pubKeyFile, resource("test.txt.textmode.asc"), dataFile, subkeyTestFingerprint));
+    }
+
+    private File resource(String name) throws Exception {
+        return new File(this.getClass().getResource("/downloadUpdate/" + name).toURI().getPath());
     }
 
     @Test

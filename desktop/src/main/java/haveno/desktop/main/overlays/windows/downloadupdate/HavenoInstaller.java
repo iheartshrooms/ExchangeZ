@@ -25,6 +25,8 @@ import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.bcpg.HashAlgorithmTags;
+import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPObjectFactory;
 import org.bouncycastle.openpgp.PGPPublicKey;
@@ -43,12 +45,19 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SignatureException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 
@@ -72,6 +81,8 @@ public class HavenoInstaller {
 
     @Nullable
     private final HttpClientImpl httpClient; // ExchangeZ: downloads through Tor; null downloads directly
+    @Nullable
+    private File downloadDir; // ExchangeZ: the update's own folder, once downloading
 
     public HavenoInstaller() {
         this(null);
@@ -115,9 +126,52 @@ public class HavenoInstaller {
 
     private Optional<DownloadTask> getDownloadTask(List<FileDescriptor> fileDescriptors) {
         try {
-            return Optional.of(downloadFiles(fileDescriptors, Utilities.getDownloadOfHomeDir(), httpClient));
+            // ExchangeZ: a new folder only this user can open, not the shared Downloads folder, so nothing unchecked is left
+            // where it could be run by mistake, and no other program's files sit beside the installer
+            deleteDownloads();
+            downloadDir = Files.createTempDirectory("exchangez-update").toFile();
+            return Optional.of(downloadFiles(fileDescriptors, downloadDir.getAbsolutePath(), httpClient));
         } catch (IOException exception) {
             return Optional.empty();
+        }
+    }
+
+    /**
+     * The folder the update is downloaded to, or null before a download.
+     */
+    @Nullable
+    public File getDownloadDir() {
+        return downloadDir;
+    }
+
+    /**
+     * Deletes the downloaded update and its folder.
+     */
+    public void deleteDownloads() {
+        if (downloadDir == null) return;
+        try (Stream<Path> paths = Files.walk(downloadDir.toPath())) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+            log.info("Deleted the update download {}", downloadDir);
+        } catch (IOException e) {
+            log.warn("Could not delete the update download {}: {}", downloadDir, e.getMessage());
+        }
+        downloadDir = null;
+    }
+
+    /**
+     * The SHA-256 of a file, to check that an installer is still the one that was verified.
+     */
+    public static String sha256(File file) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = new FileInputStream(file)) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) digest.update(buffer, 0, read);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -154,6 +208,22 @@ public class HavenoInstaller {
      *                   signature could be extracted from the provided files due to a "bad" format.<br>
      *                   <code>FileNotFoundException, IOException, SignatureException, PGPException</code>
      */
+    // SHA-256, SHA-384, SHA-512 (RFC 4880 hash algorithm ids)
+    private static final Set<Integer> STRONG_HASHES = Set.of(HashAlgorithmTags.SHA256, HashAlgorithmTags.SHA384, HashAlgorithmTags.SHA512);
+
+    // the key ring's primary key signs; a subkey only if its binding signature by the primary key allows signing
+    private static boolean isSigningKey(PGPPublicKeyRing ring, PGPPublicKey key) throws PGPException {
+        if (key.isMasterKey()) return true;
+        Iterator<PGPSignature> bindings = key.getSignaturesOfType(PGPSignature.SUBKEY_BINDING);
+        while (bindings.hasNext()) {
+            PGPSignature binding = bindings.next();
+            binding.init(new BcPGPContentVerifierBuilderProvider(), ring.getPublicKey());
+            if (!binding.verifyCertification(ring.getPublicKey(), key)) continue;
+            if (binding.getHashedSubPackets() != null && (binding.getHashedSubPackets().getKeyFlags() & KeyFlags.SIGN_DATA) != 0) return true;
+        }
+        return false;
+    }
+
     public static VerifyStatusEnum verifySignature(File pubKeyFile, File sigFile, File dataFile, String expectedFingerprint) throws Exception {
         InputStream inputStream;
         int bytesRead;
@@ -206,6 +276,21 @@ public class HavenoInstaller {
         String normalizedExpected = expectedFingerprint == null ? "" : expectedFingerprint.replaceAll("\\s", "");
         if (normalizedExpected.isEmpty() || !actualFingerprint.equalsIgnoreCase(normalizedExpected)) {
             log.warn("Public key fingerprint {} does not match the pinned fingerprint {}", actualFingerprint, normalizedExpected);
+            return VerifyStatusEnum.FAIL;
+        }
+
+        // ExchangeZ: only a detached signature of the file's bytes, with SHA-256 or stronger, by a key allowed to sign
+        // (the primary key, or a subkey bound to it for signing) that isn't revoked
+        if (pgpSignature.getSignatureType() != PGPSignature.BINARY_DOCUMENT) {
+            log.warn("The signature is of type {}, not a signature of the file", pgpSignature.getSignatureType());
+            return VerifyStatusEnum.FAIL;
+        }
+        if (!STRONG_HASHES.contains(pgpSignature.getHashAlgorithm())) {
+            log.warn("The signature uses hash algorithm {}, which is too weak", pgpSignature.getHashAlgorithm());
+            return VerifyStatusEnum.FAIL;
+        }
+        if (publicKey.hasRevocation() || !isSigningKey(pgpPublicKeyRing, publicKey)) {
+            log.warn("Key {} is revoked or not allowed to sign", Long.toHexString(publicKey.getKeyID()));
             return VerifyStatusEnum.FAIL;
         }
 

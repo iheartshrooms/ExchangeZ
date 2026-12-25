@@ -87,6 +87,7 @@ public class PracticeRobot {
     static final BigInteger ATOMIC_UNITS = BigInteger.TEN.pow(8);
     static final BigInteger OFFER_AMOUNT = BigInteger.valueOf(100_000).multiply(ATOMIC_UNITS);
     static final long STEP_WAIT_MS = TimeUnit.SECONDS.toMillis(20); // how long the robot "thinks" before each step
+    static final long TAKE_RETRY_MS = TimeUnit.MINUTES.toMillis(1); // how long before taking an offer again after it failed
 
     private final PracticeHelperApp app;
     private final Supplier<RobotBehaviour> behaviour;
@@ -210,6 +211,9 @@ public class PracticeRobot {
                         log.info("Practice robot took offer {}", offer.getId());
                     } catch (RuntimeException e) {
                         log.info("Practice robot could not take offer {}: {}", offer.getId(), e.getMessage());
+                        // e.g. its coins are set aside for its own offers until more arrive: it tries again after a wait
+                        done.remove("take " + offer.getId());
+                        firstSeen.put("take " + offer.getId(), System.currentTimeMillis() + TAKE_RETRY_MS - STEP_WAIT_MS);
                     }
                 }
             }

@@ -2,7 +2,7 @@
 
 ExchangeZ lets you buy and sell BitcoinZ (BTCZ) directly with other people. You can pay with money (fiat), like a bank transfer, Zelle or cash, or with other crypto. No company holds your coins, and nobody needs to know who you are to use it.
 
-> **Status:** ExchangeZ is still being built and tested. It is not released yet, so the download links and some details in this guide may change before launch.
+> **Status:** ExchangeZ 0.1.0 is a preview and has not been fully tested. Try it in [practice mode](practice.md) first. If you use real coins, use only small amounts you can afford to lose, and tell us about any problem (see [Getting help](#getting-help)). Details in this guide may still change.
 
 ## How a trade works
 
