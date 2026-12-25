@@ -153,16 +153,22 @@ jobs:
         if: ${{ runner.os == 'Linux' }}
         # ExchangeZ: installs the deb, then checks the app, its practice launcher, the bundled BitcoinZ node and the java practice mode needs
         run: |
-          set -e
+          set -ex
           ls -la desktop/build/temp-*/binaries/
           # a desktop always has these menu folders; this build machine has none, and the package's menu entries need them
           sudo mkdir -p /usr/share/applications /usr/share/desktop-directories
           sudo apt-get install -y ./desktop/build/temp-*/binaries/exchangez_*.deb
           test -x /opt/exchangez/bin/ExchangeZ
           test -x "/opt/exchangez/bin/ExchangeZ Practice"
-          test -f /usr/share/applications/exchangez-ExchangeZ.desktop
-          test -f /usr/share/applications/exchangez-ExchangeZ_Practice.desktop
-          /opt/exchangez/lib/bitcoinz/bitcoinzd --version | head -n 1
+          # the package puts its menu entries in place with xdg-desktop-menu, which picks the system's menu folder
+          for entry in exchangez-ExchangeZ.desktop exchangez-ExchangeZ_Practice.desktop; do
+            if [ ! -f "/usr/share/applications/$entry" ] && [ ! -f "/usr/local/share/applications/$entry" ]; then
+              echo "Menu entry $entry is missing; it is at:"; sudo find / -xdev -name "$entry" 2>/dev/null || true; exit 1
+            fi
+          done
+          # not piped into head: the step runs with pipefail, and head closing the pipe early would fail it
+          /opt/exchangez/lib/bitcoinz/bitcoinzd --version > bitcoinzd-version.txt
+          head -n 1 bitcoinzd-version.txt
           /opt/exchangez/lib/runtime/bin/java -version
           test -x desktop/build/temp-*/binaries/ExchangeZ-*.AppImage
           test -f desktop/build/temp-*/binaries/exchangez-*.rpm
@@ -182,7 +188,8 @@ jobs:
           echo "Version shown: $version"
           grep -q "VERSION = \"$version\"" common/src/main/java/haveno/common/app/Version.java
           test -x "$app/Contents/MacOS/ExchangeZ"
-          "$app/Contents/bitcoinz/bitcoinzd" --version | head -n 1
+          "$app/Contents/bitcoinz/bitcoinzd" --version > bitcoinzd-version.txt
+          head -n 1 bitcoinzd-version.txt
           "$app/Contents/runtime/Contents/Home/bin/java" -version
           hdiutil detach /Volumes/ExchangeZ-check
         shell: bash
