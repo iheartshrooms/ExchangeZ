@@ -27,6 +27,8 @@ import haveno.common.app.Version;
 import haveno.common.util.Utilities;
 import haveno.network.Socks5ProxyProvider;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -38,6 +40,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
@@ -277,43 +280,10 @@ public class HttpClientImpl implements HttpClient {
         // This code is adapted from:
         //  http://stackoverflow.com/a/25203021/5616248
 
-        // HC 5.6 routes plain HTTP via DefaultHttpClientConnectionOperator + SocketConfig socks
-        // proxy (not ConnectionSocketFactory.connectSocket). Keep custom socket factories for
-        // HTTPS TLS upgrade; pair with FakeDnsResolver so .onion hostnames stay unresolved.
-        var reg = RegistryBuilder.<ConnectionSocketFactory>create()
-                .register("http", SocksConnectionSocketFactory.INSTANCE)
-                .register("https", new SocksSSLConnectionSocketFactory(SSLContexts.createSystemDefault()))
-                .build();
-
-        DnsResolver dnsResolver = socks5Proxy.resolveAddrLocally()
-                ? SystemDefaultDnsResolver.INSTANCE
-                : new FakeDnsResolver();
-        PoolingHttpClientConnectionManager cm = new PoolingHttpClientConnectionManager(
-                reg,
-                PoolConcurrencyPolicy.STRICT,
-                PoolReusePolicy.LIFO,
-                TimeValue.ofMinutes(5),
-                null,
-                dnsResolver,
-                null);
         InetSocketAddress socksAddress = new InetSocketAddress(socks5Proxy.getInetAddress(), socks5Proxy.getPort());
-        cm.setDefaultSocketConfig(SocketConfig.custom()
-                .setSocksProxyAddress(socksAddress)
-                .setSoTimeout(Timeout.ofMilliseconds(readTimeoutMs))
-                .build());
-        cm.setDefaultConnectionConfig(ConnectionConfig.custom()
-                .setConnectTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
-                .setSocketTimeout(Timeout.ofMilliseconds(readTimeoutMs))
-                .build());
         CloseableHttpClient httpclient = null;
         try {
-            httpclient = checkNotNull(HttpClients.custom()
-                    .setConnectionManager(cm)
-                    .setDefaultRequestConfig(RequestConfig.custom()
-                            .setConnectionRequestTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
-                            .setResponseTimeout(Timeout.ofMilliseconds(readTimeoutMs))
-                            .build())
-                    .build());
+            httpclient = createProxiedHttpClient(socks5Proxy);
             synchronized (requestLock) {
                 if (requestGen != gen) throw new IOException("Request was canceled");
                 this.closeableHttpClient = httpclient;
@@ -359,6 +329,91 @@ public class HttpClientImpl implements HttpClient {
         } finally {
             doShutDown(null, httpclient);
         }
+    }
+
+    /**
+     * ExchangeZ: downloads a whole file (e.g. an app update) to {@code target}, through Tor unless
+     * this client ignores the proxy or has none, following redirects.
+     *
+     * @param progress told the bytes received so far and the file's size (-1 if unknown)
+     */
+    public void download(String url, File target, BiConsumer<Long, Long> progress) throws IOException {
+        Socks5Proxy socks5Proxy = ignoreSocks5Proxy ? null : getSocks5Proxy(socks5ProxyProvider);
+        if (socks5Proxy == null) {
+            HttpURLConnection direct = (HttpURLConnection) new URL(url).openConnection();
+            direct.setConnectTimeout(connectTimeoutMs);
+            direct.setReadTimeout(readTimeoutMs);
+            direct.setRequestProperty("User-Agent", "haveno/" + Version.VERSION);
+            try {
+                if (direct.getResponseCode() != 200) throw new IOException("Download of " + url + " failed with HTTP " + direct.getResponseCode());
+                copy(direct.getInputStream(), target, direct.getContentLengthLong(), progress);
+            } finally {
+                direct.disconnect();
+            }
+            return;
+        }
+        try (CloseableHttpClient httpclient = createProxiedHttpClient(socks5Proxy)) {
+            HttpClientContext context = HttpClientContext.create();
+            context.setAttribute("socks.address", new InetSocketAddress(socks5Proxy.getInetAddress(), socks5Proxy.getPort()));
+            HttpGet request = new HttpGet(url);
+            request.setHeader("User-Agent", "haveno/" + Version.VERSION);
+            try (CloseableHttpResponse response = httpclient.execute(request, context)) {
+                if (response.getCode() != 200 || response.getEntity() == null) throw new IOException("Download of " + url + " failed with HTTP " + response.getCode());
+                copy(response.getEntity().getContent(), target, response.getEntity().getContentLength(), progress);
+            }
+        }
+    }
+
+    private static void copy(InputStream in, File target, long size, BiConsumer<Long, Long> progress) throws IOException {
+        try (InputStream source = in; OutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[1 << 16];
+            long received = 0;
+            int read;
+            while ((read = source.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                received += read;
+                progress.accept(received, size);
+            }
+        }
+    }
+
+    // a client that connects through the Tor (SOCKS5) proxy, leaving host names for Tor to resolve
+    private CloseableHttpClient createProxiedHttpClient(Socks5Proxy socks5Proxy) {
+        // HC 5.6 routes plain HTTP via DefaultHttpClientConnectionOperator + SocketConfig socks
+        // proxy (not ConnectionSocketFactory.connectSocket). Keep custom socket factories for
+        // HTTPS TLS upgrade; pair with FakeDnsResolver so .onion hostnames stay unresolved.
+        var reg = RegistryBuilder.<ConnectionSocketFactory>create()
+                .register("http", SocksConnectionSocketFactory.INSTANCE)
+                .register("https", new SocksSSLConnectionSocketFactory(SSLContexts.createSystemDefault()))
+                .build();
+
+        DnsResolver dnsResolver = socks5Proxy.resolveAddrLocally()
+                ? SystemDefaultDnsResolver.INSTANCE
+                : new FakeDnsResolver();
+        PoolingHttpClientConnectionManager cm = new PoolingHttpClientConnectionManager(
+                reg,
+                PoolConcurrencyPolicy.STRICT,
+                PoolReusePolicy.LIFO,
+                TimeValue.ofMinutes(5),
+                null,
+                dnsResolver,
+                null);
+        InetSocketAddress socksAddress = new InetSocketAddress(socks5Proxy.getInetAddress(), socks5Proxy.getPort());
+        cm.setDefaultSocketConfig(SocketConfig.custom()
+                .setSocksProxyAddress(socksAddress)
+                .setSoTimeout(Timeout.ofMilliseconds(readTimeoutMs))
+                .build());
+        cm.setDefaultConnectionConfig(ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
+                .setSocketTimeout(Timeout.ofMilliseconds(readTimeoutMs))
+                .build());
+        return checkNotNull(HttpClients.custom()
+                .setConnectionManager(cm)
+                .setDefaultRequestConfig(RequestConfig.custom()
+                        .setConnectionRequestTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
+                        .setResponseTimeout(Timeout.ofMilliseconds(readTimeoutMs))
+                        .build())
+                .build());
     }
 
     private HttpUriRequest getHttpUriRequest(HttpMethod httpMethod, String baseUrl, String param)

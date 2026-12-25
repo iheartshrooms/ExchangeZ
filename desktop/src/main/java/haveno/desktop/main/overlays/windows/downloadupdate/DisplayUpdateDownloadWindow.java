@@ -23,11 +23,13 @@ import haveno.common.config.Config;
 import haveno.common.util.Utilities;
 import haveno.core.alert.Alert;
 import haveno.core.locale.Res;
+import haveno.desktop.app.HavenoApp;
 import haveno.desktop.components.AutoTooltipButton;
 import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.components.BusyAnimation;
 import haveno.desktop.main.overlays.Overlay;
 import haveno.desktop.main.overlays.popups.Popup;
+import haveno.network.http.HttpClientImpl;
 import static haveno.desktop.util.FormBuilder.addLabel;
 import static haveno.desktop.util.FormBuilder.addMultilineLabel;
 import java.io.File;
@@ -53,12 +55,17 @@ import javafx.scene.control.Separator;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWindow> {
-    private final Alert alert;
+    // ExchangeZ: the version to download and what to say about it, from a signed alert or from ExchangeZ's latest GitHub release
+    private final String version;
+    private final String message;
     private final Config config;
+    @Nullable
+    private final HttpClientImpl httpClient; // downloads through Tor when set
     private Optional<DownloadTask> downloadTaskOptional;
     private VerifyTask verifyTask;
     private ProgressBar progressBar;
@@ -70,8 +77,14 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public DisplayUpdateDownloadWindow(Alert alert, Config config) {
-        this.alert = alert;
+        this(checkNotNull(alert, "alertMessage must not be null").getVersion(), alert.getMessage(), config, null);
+    }
+
+    public DisplayUpdateDownloadWindow(String version, String message, Config config, @Nullable HttpClientImpl httpClient) {
+        this.version = version;
+        this.message = message;
         this.config = config;
+        this.httpClient = httpClient;
         this.type = Type.Attention;
     }
 
@@ -93,8 +106,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private void addContent() {
-        checkNotNull(alert, "alertMessage must not be null");
-        addMultilineLabel(gridPane, ++rowIndex, alert.getMessage(), 10);
+        addMultilineLabel(gridPane, ++rowIndex, message, 10);
 
         Separator separator = new Separator();
         separator.setMouseTransparent(true);
@@ -167,7 +179,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
         GridPane.setMargin(separator2, new Insets(20, 0, 20, 0));
         gridPane.getChildren().add(separator2);
 
-        HavenoInstaller installer = new HavenoInstaller();
+        HavenoInstaller installer = new HavenoInstaller(httpClient);
         String downloadFailedString = Res.get("displayUpdateDownloadWindow.download.failed");
         downloadButton.setOnAction(e -> {
             if (installer.isSupportedOS()) {
@@ -181,7 +193,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                 statusLabel.setText(Res.get("displayUpdateDownloadWindow.status.downloading"));
 
                 // download installer
-                downloadTaskOptional = installer.download(alert.getVersion());
+                downloadTaskOptional = installer.download(version);
                 if (downloadTaskOptional.isPresent()) {
                     final DownloadTask downloadTask = downloadTaskOptional.get();
                     final ChangeListener<String> downloadedFilesListener = (observable, oldValue, newValue) -> {
@@ -239,12 +251,20 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                                 Optional<HavenoInstaller.VerifyDescriptor> verifyFailed = verifyResults.stream()
                                         .filter(verifyDescriptor -> !HavenoInstaller.VerifyStatusEnum.OK.equals(verifyDescriptor.getVerifyStatusEnum())).findFirst();
                                 if (verifyResults == null || verifyResults.isEmpty() || verifyFailed.isPresent()) {
+                                    // ExchangeZ: a download that fails the signature check is deleted, so it can't be run by mistake
+                                    deleteDownloads(downloadTask.getFileDescriptors());
                                     showErrorMessage(downloadButton, statusLabel, Res.get("displayUpdateDownloadWindow.verify.failed"));
                                 } else {
                                     verifiedSigLabel.getStyleClass().add("success-text");
+                                    Optional<File> installerFile = downloadTask.getFileDescriptors().stream()
+                                            .filter(fileDescriptor -> fileDescriptor.getType() == HavenoInstaller.DownloadType.INSTALLER)
+                                            .map(HavenoInstaller.FileDescriptor::getSaveFile)
+                                            .findFirst();
                                     new Popup().feedback(Res.get("displayUpdateDownloadWindow.success"))
-                                            .actionButtonText(Res.get("displayUpdateDownloadWindow.download.openDir"))
-                                            .onAction(() -> {
+                                            .actionButtonText(Res.get("displayUpdateDownloadWindow.install"))
+                                            .onAction(() -> installerFile.ifPresent(this::runInstallerAndClose))
+                                            .secondaryActionButtonText(Res.get("displayUpdateDownloadWindow.download.openDir"))
+                                            .onSecondaryAction(() -> {
                                                 try {
                                                     Utilities.openFile(new File(Utilities.getDownloadOfHomeDir()));
                                                     doClose();
@@ -267,6 +287,26 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                 showErrorMessage(downloadButton, statusLabel, (Res.get("displayUpdateDownloadWindow.installer.failed")));
             }
         });
+    }
+
+    // ExchangeZ: starts the checked installer and closes the app, so the installer can replace it; the wallet and data stay
+    private void runInstallerAndClose(File installerFile) {
+        try {
+            if (!installerFile.canExecute() && !installerFile.setExecutable(true)) log.info("Could not mark {} as a program", installerFile);
+            new ProcessBuilder(installerFile.getAbsolutePath()).start();
+            log.info("Started the installer {}; closing so it can update the app", installerFile);
+            HavenoApp.getShutDownHandler().run();
+        } catch (IOException e) {
+            log.warn("Could not start the installer {}: {}", installerFile, e.getMessage());
+            new Popup().warning(Res.get("displayUpdateDownloadWindow.install.failed", installerFile.getAbsolutePath())).show();
+        }
+    }
+
+    private static void deleteDownloads(List<HavenoInstaller.FileDescriptor> fileDescriptors) {
+        for (HavenoInstaller.FileDescriptor fileDescriptor : fileDescriptors) {
+            if (fileDescriptor.getType() == HavenoInstaller.DownloadType.KEY || fileDescriptor.getSaveFile() == null) continue;
+            if (fileDescriptor.getSaveFile().delete()) log.warn("Deleted {}, which failed the signature check", fileDescriptor.getSaveFile());
+        }
     }
 
     private void copyJarHashToDataDir(HavenoInstaller.FileDescriptor fileDescriptor) {
@@ -297,7 +337,8 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
 
     @Override
     protected void addButtons() {
-        closeButton = new AutoTooltipButton(Res.get("displayUpdateDownloadWindow.button.ignoreDownload"));
+        // ExchangeZ: opened from the update check (with a Tor client), closing skips nothing, so the button just says Cancel
+        closeButton = new AutoTooltipButton(Res.get(httpClient != null ? "shared.cancel" : "displayUpdateDownloadWindow.button.ignoreDownload"));
         closeButton.setOnAction(event -> doClose());
         actionButton = new AutoTooltipButton(Res.get("displayUpdateDownloadWindow.button.downloadLater"));
         actionButton.setDefaultButton(false);

@@ -79,3 +79,16 @@ Trades move along only while ExchangeZ is open, so you hear about them only then
 With both on, ExchangeZ waits in the tray from the moment you log in.
 
 ![The start-at-login and tray switches](images/tray-settings.png)
+
+## Updates
+
+Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. If one is, a message shows what's new, with **Download** and **Later**.
+
+- **Download** fetches the installer through Tor, then checks its signature against the ExchangeZ release key built into the app. If the check passes, choose **Close and install**: ExchangeZ closes and the installer starts. Your wallet, trades and settings stay as they are.
+- If the signature can't be checked, the download is deleted and nothing is installed.
+- **Later** asks again the next day.
+- To stop the daily check, switch off **Check for ExchangeZ updates** under **Settings → Preferences**. New versions are always listed on the [releases page](https://github.com/iheartshrooms/ExchangeZ/releases).
+
+The app installs updates by itself on Windows for now. On other systems, **Download** opens the releases page.
+
+![A new version is available](images/update-available.png)

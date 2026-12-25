@@ -28,5 +28,6 @@ public enum CookieKey {
     CSS_THEME,
     USER_LANGUAGE,
     USE_SOFTWARE_RENDERING,
-    KEEP_IN_TRAY // ExchangeZ: closing the window keeps the app running in the tray
+    KEEP_IN_TRAY, // ExchangeZ: closing the window keeps the app running in the tray
+    CHECK_FOR_UPDATES // ExchangeZ: look for newer ExchangeZ releases on GitHub (on unless switched off)
 }

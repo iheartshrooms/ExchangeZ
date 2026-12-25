@@ -19,7 +19,9 @@ package haveno.desktop.main.overlays.windows.downloadupdate;
 
 import com.google.common.collect.Lists;
 import haveno.common.file.FileUtil;
+import haveno.network.http.HttpClientImpl;
 import javafx.concurrent.Task;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -42,6 +44,8 @@ public class DownloadTask extends Task<List<HavenoInstaller.FileDescriptor>> {
     private String fileName = null;
     private final List<HavenoInstaller.FileDescriptor> fileDescriptors;
     private final String saveDir;
+    @Nullable
+    private HttpClientImpl httpClient; // ExchangeZ: downloads over the web go through it (Tor); null downloads directly
 
     /**
      * Prepares a task to download a file from {@code fileDescriptors} to the system's download dir.
@@ -69,6 +73,15 @@ public class DownloadTask extends Task<List<HavenoInstaller.FileDescriptor>> {
         this.fileDescriptors = fileDescriptors;
         this.saveDir = saveDir;
         log.info("Starting DownloadTask with file:{}, saveDir:{}, nr of files: {}", fileDescriptors, saveDir, fileDescriptors.size());
+    }
+
+    /**
+     * ExchangeZ: downloads files from the web through this client (and so through Tor), instead of
+     * directly.
+     */
+    public DownloadTask withHttpClient(@Nullable HttpClientImpl httpClient) {
+        this.httpClient = httpClient;
+        return this;
     }
 
     /**
@@ -108,6 +121,12 @@ public class DownloadTask extends Task<List<HavenoInstaller.FileDescriptor>> {
         if (outputFile.exists()) {
             log.info("We found an existing file and rename it as *.backup.");
             FileUtil.renameFile(outputFile, new File(outputFile.getAbsolutePath() + ".backup"));
+        }
+
+        // ExchangeZ: through Tor, unless it is one of the app's own files (the bundled keys)
+        if (httpClient != null && url.getProtocol().startsWith("http")) {
+            httpClient.download(url.toString(), outputFile, (received, size) -> updateProgress(received, size));
+            return;
         }
 
         URLConnection urlConnection = url.openConnection();

@@ -69,6 +69,7 @@ import haveno.desktop.components.InputTextField;
 import haveno.desktop.components.PasswordTextField;
 import haveno.desktop.components.TitledGroupBg;
 import haveno.desktop.main.overlays.popups.Popup;
+import haveno.desktop.main.overlays.windows.downloadupdate.ReleaseCheck;
 import haveno.desktop.main.overlays.windows.EditCustomExplorerWindow;
 import static haveno.desktop.util.FormBuilder.addAutocompleteComboBox;
 import static haveno.desktop.util.FormBuilder.addButton;
@@ -141,7 +142,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     // ExchangeZ: starting at login and keeping running in the tray, for trade alerts
     private final Config config;
     private final AutoStart autoStart;
-    private ToggleButton startAtLogin, keepInTray;
+    private ToggleButton startAtLogin, keepInTray, checkForUpdates;
     private InputTextField ignoreTradersListInputTextField,
             autoConfRequiredConfirmationsTf, autoConfServiceAddressTf, autoConfTradeLimitTf, clearDataAfterDaysInputTextField,
             rpcUserTextField, blockNotifyPortTextField;
@@ -285,7 +286,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         GridPane.setValignment(optionsGridPane, VPos.TOP);
         root.add(optionsGridPane, 0, 0);
 
-        int titledGroupBgRowSpan = (displayStandbyModeFeature ? 11 : 10) + (BtczOfferService.isBitcoinZ() ? 2 : 0);
+        int titledGroupBgRowSpan = (displayStandbyModeFeature ? 11 : 10) + (BtczOfferService.isBitcoinZ() ? 3 : 0);
         TitledGroupBg titledGroupBg = addTitledGroupBg(optionsGridPane, gridRow, titledGroupBgRowSpan, Res.get("setting.preferences.general"));
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -350,6 +351,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                     Res.get(autoStart.isSupported() ? "setting.preferences.startAtLogin.info" : "setting.preferences.startAtLogin.unavailable"));
             keepInTray = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.keepInTray"),
                     Res.get(TrayIcons.isSupported() ? "setting.preferences.keepInTray.info" : "setting.preferences.keepInTray.unavailable"));
+            checkForUpdates = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.checkForUpdates"),
+                    Res.get("setting.preferences.checkForUpdates.info"));
         }
 
         autoCompleteTrades = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow,
@@ -1055,6 +1058,12 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                 setting.putAsBoolean(CookieKey.KEEP_IN_TRAY, keepInTray.isSelected());
                 StartupSettings.write(config.appDataDir, setting); // read before login, when the window can already be closed
             });
+            checkForUpdates.setSelected(ReleaseCheck.isEnabled(config));
+            checkForUpdates.setOnAction(e -> {
+                Cookie setting = new Cookie();
+                setting.putAsBoolean(CookieKey.CHECK_FOR_UPDATES, checkForUpdates.isSelected());
+                StartupSettings.write(config.appDataDir, setting);
+            });
         }
 
         autoCompleteTrades.setSelected(preferences.isAutoCompleteTrades());
@@ -1138,6 +1147,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         if (startAtLogin != null) {
             startAtLogin.setOnAction(null);
             keepInTray.setOnAction(null);
+            checkForUpdates.setOnAction(null);
         }
         autoCompleteTrades.setOnAction(null);
         useSoundForNotifications.setOnAction(null);
