@@ -55,6 +55,10 @@ public final class SwapScript {
     static final int OP_CHECKSIG = 0xac;
     static final int OP_CHECKLOCKTIMEVERIFY = 0xb1;
     static final int OP_PUSHDATA1 = 0x4c;
+    static final int OP_PUSHDATA2 = 0x4d;
+    static final int OP_PUSHDATA4 = 0x4e;
+    static final int OP_1NEGATE = 0x4f;
+    static final int OP_16 = 0x60;
 
     // block heights below this are heights; nLockTime reads larger values as times
     public static final long MAX_HEIGHT = 500_000_000L;
@@ -176,31 +180,42 @@ public final class SwapScript {
     }
 
     /**
-     * The data pushed by a script that only pushes, such as a claim's input script; OP_0 and
-     * OP_1 come out as an empty array and {1}.
+     * The data pushed by a script that only pushes, such as a claim's input script, with every
+     * push opcode the node accepts: OP_0 comes out as an empty array, OP_1NEGATE and OP_1 to
+     * OP_16 as the number's one-byte encoding.
      */
     public static List<byte[]> parsePushes(byte[] script) {
         List<byte[]> pushes = new ArrayList<>();
         int i = 0;
         while (i < script.length) {
             int op = script[i++] & 0xff;
-            int length;
+            long length;
             if (op == OP_0) {
                 pushes.add(new byte[0]);
                 continue;
-            } else if (op == OP_1) {
-                pushes.add(new byte[] {1});
+            } else if (op == OP_1NEGATE) {
+                pushes.add(new byte[] {(byte) 0x81});
+                continue;
+            } else if (op >= OP_1 && op <= OP_16) {
+                pushes.add(new byte[] {(byte) (op - OP_1 + 1)});
                 continue;
             } else if (op < OP_PUSHDATA1) {
                 length = op;
-            } else if (op == OP_PUSHDATA1 && i < script.length) {
-                length = script[i++] & 0xff;
+            } else if (op == OP_PUSHDATA1 && i + 1 <= script.length) {
+                length = script[i] & 0xff;
+                i += 1;
+            } else if (op == OP_PUSHDATA2 && i + 2 <= script.length) {
+                length = (script[i] & 0xff) | (script[i + 1] & 0xff) << 8;
+                i += 2;
+            } else if (op == OP_PUSHDATA4 && i + 4 <= script.length) {
+                length = (script[i] & 0xffL) | (script[i + 1] & 0xffL) << 8 | (script[i + 2] & 0xffL) << 16 | (script[i + 3] & 0xffL) << 24;
+                i += 4;
             } else {
                 throw new IllegalArgumentException("Not a push-only script at byte " + (i - 1));
             }
             if (i + length > script.length) throw new IllegalArgumentException("Push runs past the script's end");
-            pushes.add(Arrays.copyOfRange(script, i, i + length));
-            i += length;
+            pushes.add(Arrays.copyOfRange(script, i, i + (int) length));
+            i += (int) length;
         }
         return pushes;
     }

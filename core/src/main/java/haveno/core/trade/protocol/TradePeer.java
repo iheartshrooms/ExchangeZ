@@ -189,7 +189,7 @@ public final class TradePeer implements PersistablePayload {
     @Nullable
     private SwapPeerData swapPeerData; // ExchangeZ atomic swaps: this party's public swap data
     @Nullable
-    private String reserveCoin;
+    private String reserveCoin; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
     @Nullable
     private SwapLock swapLock; // ExchangeZ atomic swaps: this trader's swap lock
     private boolean swapLockMessageAcked; // ExchangeZ atomic swaps: whether this party acknowledged our swap lock message
@@ -200,7 +200,8 @@ public final class TradePeer implements PersistablePayload {
     @Nullable
     private String swapRefundTxId; // ExchangeZ atomic swaps: this trader's refund of its own lock, saved before it is broadcast
     @Nullable
-    private String swapRefundTxHex; // ExchangeZ: the coin of this trader's reserve tx and security deposit (BTC or LTC in some swaps), null for BTCZ
+    private String swapRefundTxHex;
+    private boolean swapSettled; // ExchangeZ atomic swaps: this trader's claim or refund has confirmed
 
     public TradePeer() {
     }
@@ -439,6 +440,7 @@ public final class TradePeer implements PersistablePayload {
         Optional.ofNullable(swapClaimTxHex).ifPresent(e -> builder.setSwapClaimTxHex(swapClaimTxHex));
         Optional.ofNullable(swapRefundTxId).ifPresent(e -> builder.setSwapRefundTxId(swapRefundTxId));
         Optional.ofNullable(swapRefundTxHex).ifPresent(e -> builder.setSwapRefundTxHex(swapRefundTxHex));
+        builder.setSwapSettled(swapSettled);
 
         builder.setCurrentDate(currentDate);
         return builder.build();
@@ -521,6 +523,7 @@ public final class TradePeer implements PersistablePayload {
             tradePeer.setSwapClaimTxHex(ProtoUtil.stringOrNullFromProto(proto.getSwapClaimTxHex()));
             tradePeer.setSwapRefundTxId(ProtoUtil.stringOrNullFromProto(proto.getSwapRefundTxId()));
             tradePeer.setSwapRefundTxHex(ProtoUtil.stringOrNullFromProto(proto.getSwapRefundTxHex()));
+            tradePeer.setSwapSettled(proto.getSwapSettled());
 
             return tradePeer;
         }

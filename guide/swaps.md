@@ -51,11 +51,11 @@ The trade screen shows each lock and claim, its transaction, and the network fee
 Each lock has a **deadline**. If the swap doesn't finish in time, each trader takes their own coins back:
 
 - The seller's BTCZ lock can be taken back after **6 hours**.
-- The buyer's BTC or LTC lock can be taken back after **12 hours**. The buyer locks first, and gets the longer deadline because Bitcoin's blocks are slower.
+- The buyer's BTC or LTC lock can be taken back after **24 hours**. The buyer locks first, and gets the much longer deadline so the seller always has time to claim the BTC or LTC after the buyer claims the BTCZ.
 
 Your app does this by itself, as soon as it's running again after the deadline. A trader who walks away and doesn't lock or claim in time can lose their trade bond to the other trader through a [dispute](disputes.md).
 
-Keep ExchangeZ running during a swap. In particular, a buyer must claim the BTCZ before the seller's 6-hour deadline.
+Keep ExchangeZ running during a swap. In particular, a buyer must claim the BTCZ before the seller's 6-hour deadline. To keep both sides safe, the seller's app only locks BTCZ while the buyer's lock has at least 18 hours left, and the buyer's app only claims while its own lock has at least 6 hours left.
 
 ## Getting your coins out faster
 
