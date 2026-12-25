@@ -416,6 +416,24 @@ public class BtczTradeService {
     }
 
     /**
+     * Checks that every coin a deposit spends is still unspent (the mempool counts), as the
+     * arbitrator does right before broadcasting the two deposits one after the other: if one of
+     * them could no longer go through, neither is sent, so no deposit ends up alone in escrow.
+     */
+    public void checkDepositInputsUnspent(String coin, String depositTxHex) {
+        boolean btcz = BtczOfferService.BTCZ.equals(coin);
+        SwapNodeService node = btcz ? null : getReadySwapNode(coin);
+        JsonObject tx = btcz ? walletService.decodeRawTransaction(depositTxHex) : node.decodeTransaction(depositTxHex);
+        for (JsonElement element : tx.getAsJsonArray("vin")) {
+            JsonObject input = element.getAsJsonObject();
+            String txid = input.get("txid").getAsString();
+            int vout = input.get("vout").getAsInt();
+            JsonObject output = btcz ? walletService.getTxOut(txid, vout) : node.getTxOut(txid, vout);
+            if (output == null) throw new IllegalStateException("The " + coin + " deposit spends " + txid + ":" + vout + ", which is already spent");
+        }
+    }
+
+    /**
      * Broadcasts this trader's own deposit again, in case the arbitrator's broadcast did not reach the network.
      */
     public void rebroadcastDeposit(String depositTxHex) {
@@ -423,6 +441,13 @@ public class BtczTradeService {
     }
 
     // ------------------------------- payout -------------------------------
+
+    /**
+     * Whether a payout received from another party is completely and validly signed.
+     */
+    public boolean isFullySigned(String txHex) {
+        return walletService.isFullySigned(txHex);
+    }
 
     /**
      * The escrow's unspent outputs with at least the given confirmations, as this node sees them.

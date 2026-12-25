@@ -1005,6 +1005,15 @@ public class BtczWalletService {
         return new SignedInputs(Collections.unmodifiableList(inputs), inputAmount);
     }
 
+    /**
+     * Whether a transaction is completely and validly signed, as the node checks it against the
+     * coins it spends, without adding any signature.
+     */
+    public boolean isFullySigned(String txHex) {
+        JsonObject check = rpc.call("signrawtransaction", txHex, new JsonArray(), new JsonArray()).getAsJsonObject();
+        return getBoolean(check, "complete") && txHex.equalsIgnoreCase(check.get("hex").getAsString());
+    }
+
     // ------------------------------- deposits into escrow -------------------------------
 
     /**

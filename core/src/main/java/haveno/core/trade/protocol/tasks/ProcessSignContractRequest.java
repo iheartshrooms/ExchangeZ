@@ -43,6 +43,7 @@ import monero.common.MoneroUtils;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -77,6 +78,18 @@ public class ProcessSignContractRequest extends TradeTask {
                       : processModel.getBtczTradeService().getReadySwapNode(depositCoin).isValidAddress(payoutAddress))
               : MoneroUtils.isValidAddress(payoutAddress, XmrWalletService.getMoneroNetworkType()));
           if (!isValidPayoutAddress) throw new IllegalArgumentException("Invalid payout address in sign contract request for trade " + trade.getId());
+
+          // ExchangeZ: each trader's payout address must be its own, or no normal payout could pay both
+          if (BtczOfferService.isBitcoinZ()) {
+              for (TradePeer other : List.of(trade.getMaker(), trade.getTaker(), trade.getSelf())) {
+                  if (other != sender && payoutAddress.equals(other.getPayoutAddressString())) {
+                      throw new IllegalArgumentException("Payout address in sign contract request for trade " + trade.getId() + " is another party's");
+                  }
+              }
+              if (payoutAddress.equals(processModel.getMultisigAddress())) {
+                  throw new IllegalArgumentException("Payout address in sign contract request for trade " + trade.getId() + " is the escrow's");
+              }
+          }
 
           sender.setDepositTxHash(request.getDepositTxHash());
           sender.setAccountId(request.getAccountId());
