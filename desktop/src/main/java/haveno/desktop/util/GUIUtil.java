@@ -109,6 +109,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -186,6 +187,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -1690,6 +1692,62 @@ public class GUIUtil {
     public static void applyTableStyle(TableView<?> tableView, boolean applyRoundedArc) {
         if (applyRoundedArc) applyRoundedTable(tableView);
         applyEdgeColumnStyleClasses(tableView);
+        applyColumnAutoFit(tableView);
+    }
+
+    // ExchangeZ: a column grows to fit its heading and what its rows show, up to this width
+    private static final double AUTO_FIT_MAX_COLUMN_WIDTH = 320;
+    // cells stretching their content to the column (e.g. full-width buttons) ask for about this much, so they don't count
+    private static final double AUTO_FIT_FILL_WIDTH = 1000;
+    // the heading's side padding and room for the sort arrow
+    private static final double AUTO_FIT_HEADER_EXTRA = 42;
+
+    // ExchangeZ: shares a table's width out in proportion to what each column needs (its heading and the rows on
+    // screen when they first appear) instead of equally, and keeps those proportions when the window is resized; a
+    // trader who drags a column divider keeps their widths
+    private static <T> void applyColumnAutoFit(TableView<T> tableView) {
+        if (tableView.getColumnResizePolicy() == TableView.CONSTRAINED_RESIZE_POLICY) {
+            tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        }
+        AtomicBoolean fittedToRows = new AtomicBoolean(false);
+        Runnable fit = () -> {
+            if (fittedToRows.get() || tableView.getSkin() == null) return;
+            List<TableCell<?, ?>> cells = new ArrayList<>();
+            for (Node node : tableView.lookupAll(".table-cell")) {
+                if (node instanceof TableCell<?, ?> cell && !cell.isEmpty() && cell.isVisible()) cells.add(cell);
+            }
+            for (TableColumn<T, ?> column : tableView.getVisibleLeafColumns()) {
+                double needed = getColumnHeaderWidth(column);
+                for (TableCell<?, ?> cell : cells) {
+                    if (cell.getTableColumn() != column) continue;
+                    double cellWidth = cell.prefWidth(-1);
+                    if (cellWidth < AUTO_FIT_FILL_WIDTH) needed = Math.max(needed, Math.min(cellWidth, AUTO_FIT_MAX_COLUMN_WIDTH));
+                }
+                column.setPrefWidth(Math.max(column.getMinWidth(), needed));
+            }
+            if (!cells.isEmpty()) fittedToRows.set(true);
+            tableView.requestLayout();
+        };
+        InvalidationListener later = obs -> UserThread.runAfter(fit, 300, TimeUnit.MILLISECONDS);
+        tableView.skinProperty().addListener(later);
+        tableView.itemsProperty().addListener((observable, oldItems, newItems) -> {
+            if (newItems != null) newItems.addListener(later);
+            later.invalidated(null);
+        });
+        if (tableView.getItems() != null) tableView.getItems().addListener(later);
+        later.invalidated(null);
+    }
+
+    private static double getColumnHeaderWidth(TableColumn<?, ?> column) {
+        Node graphic = column.getGraphic();
+        double width;
+        if (graphic != null) {
+            width = graphic.prefWidth(-1);
+        } else {
+            Text text = new Text(column.getText() == null ? "" : column.getText());
+            width = text.getLayoutBounds().getWidth();
+        }
+        return width + AUTO_FIT_HEADER_EXTRA;
     }
 
     // rounds the table without clipping it, so css can draw a shadow around it: css rounds the header and a clip

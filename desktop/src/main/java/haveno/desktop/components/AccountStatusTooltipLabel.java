@@ -21,6 +21,7 @@ import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.UserThread;
 import haveno.core.account.sign.SignedWitnessService;
 import haveno.core.app.AppInfo;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.offer.OfferRestrictions;
 import haveno.core.trade.HavenoUtils;
@@ -35,6 +36,8 @@ import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Skin;
+import javafx.scene.control.skin.LabelSkin;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
@@ -44,9 +47,12 @@ import java.util.concurrent.TimeUnit;
 public class AccountStatusTooltipLabel extends AutoTooltipLabel {
 
     public static final int DEFAULT_WIDTH = 300;
+    // days a bitcoinz payment account must have been trusted before its limit is lifted (AccountAge.TWO_MONTHS_OR_MORE)
+    private static final long BTCZ_LIMIT_LIFTED_DAYS = 60;
     private final Node textIcon;
     private final OfferBookListItem.WitnessAgeData witnessAgeData;
     private final String popupTitle;
+    private final boolean limitLifted;
     private PopOver popOver;
     private boolean keepPopOverVisible = false;
 
@@ -54,11 +60,24 @@ public class AccountStatusTooltipLabel extends AutoTooltipLabel {
         super(witnessAgeData.getDisplayString());
         this.witnessAgeData = witnessAgeData;
         this.textIcon = FormBuilder.getIcon(witnessAgeData.getIcon());
-        this.popupTitle = witnessAgeData.isLimitLifted()
+        // ExchangeZ: a new BitcoinZ account may buy half the usual maximum until it has been trusted for two months
+        // (AccountAgeWitnessService, BtczTradeRules.NEW_ACCOUNT_LIMIT_PCT), not Haveno's fixed amount after one month
+        this.limitLifted = BtczOfferService.isBitcoinZ()
+                ? witnessAgeData.isAccountSigned() && witnessAgeData.getDays() >= BTCZ_LIMIT_LIFTED_DAYS
+                : witnessAgeData.isLimitLifted();
+        this.popupTitle = limitLifted
                 ? Res.get("offerbook.timeSinceSigning.tooltip.accountLimitLifted")
-                : Res.get("offerbook.timeSinceSigning.tooltip.accountLimit", HavenoUtils.formatXmr(OfferRestrictions.TOLERATED_SMALL_TRADE_AMOUNT, true));
+                : BtczOfferService.isBitcoinZ()
+                        ? Res.get("offerbook.timeSinceSigning.tooltip.accountLimit.btcz")
+                        : Res.get("offerbook.timeSinceSigning.tooltip.accountLimit", HavenoUtils.formatXmr(OfferRestrictions.TOLERATED_SMALL_TRADE_AMOUNT, true));
 
         positionAndActivateIcon();
+    }
+
+    // ExchangeZ: no tooltip of its own when the text is cut short, which would cover the account details popup
+    @Override
+    protected Skin<?> createDefaultSkin() {
+        return new LabelSkin(this);
     }
 
     private void positionAndActivateIcon() {
@@ -96,8 +115,10 @@ public class AccountStatusTooltipLabel extends AutoTooltipLabel {
                 witnessAgeData.isAccountSigned()
         );
         Label waitLabel = createDetailsItem(
-                Res.get("offerbook.timeSinceSigning.tooltip.checkmark.wait", SignedWitnessService.SIGNER_AGE_DAYS),
-                witnessAgeData.isLimitLifted()
+                BtczOfferService.isBitcoinZ()
+                        ? Res.get("offerbook.timeSinceSigning.tooltip.checkmark.wait.btcz", BTCZ_LIMIT_LIFTED_DAYS)
+                        : Res.get("offerbook.timeSinceSigning.tooltip.checkmark.wait", SignedWitnessService.SIGNER_AGE_DAYS),
+                limitLifted
         );
 
         Hyperlink learnMoreLink = new ExternalHyperlink(Res.get("offerbook.timeSinceSigning.tooltip.learnMore"),
