@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=ExchangeZ
+GenericName=BitcoinZ Exchange
+Comment=Trade BitcoinZ person to person, over Tor
+Exec=ExchangeZ
+Icon=exchangez
+Terminal=false
+Type=Application
+Categories=Office;Finance;Network;
+Keywords=BitcoinZ;BTCZ;exchange;P2P;
+X-AppImage-Name=ExchangeZ
+StartupWMClass=haveno.desktop.app.HavenoApp

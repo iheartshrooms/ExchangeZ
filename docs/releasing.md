@@ -52,7 +52,12 @@ anyone, including whoever builds the app.
    **Releases**, with the installers attached. Only people who can edit the repository can see a
    draft.
 3. **Download the installers.** Open the draft release (**Releases → Edit**) and download each
-   installer, e.g. `exchangez-v0.2.0-windows-x86_64-installer.exe`.
+   installer: Windows (`exchangez-v0.2.0-windows-x86_64-installer.exe`), Linux (`.deb`, `.rpm` and
+   `.AppImage`) and macOS (`.dmg`, one for Apple Silicon Macs, `aarch64`, and one for Intel Macs,
+   `x86_64`).
+   - The Windows and Linux x86_64 files are always there. The macOS and Linux ARM (`aarch64`) ones are
+     added only if GitHub managed to build them; GitHub often has no free Mac. If one is missing and
+     you want it in this release, delete the draft and run step 2 again.
 4. **Sign each installer.** In Kleopatra, choose **File → Sign/Encrypt…**, pick the installer, then:
    - tick **Sign as:** with the `ExchangeZ releases` key;
    - untick **Encrypt**;
@@ -61,7 +66,12 @@ anyone, including whoever builds the app.
    - click **Sign** and enter the passphrase.
 
    This makes a file next to the installer with `.asc` added, e.g.
-   `exchangez-v0.2.0-windows-x86_64-installer.exe.asc`. Its name must stay exactly that.
+   `exchangez-v0.2.0-windows-x86_64-installer.exe.asc`. Its name must stay exactly that. Kleopatra
+   can sign several files at once: pick them all in the same window.
+
+   The app checks the Windows installer's signature itself before updating. The Linux and macOS
+   files are installed by hand, so their signatures are for people who check them themselves; sign
+   them too.
 
    From a command prompt, this does the same: `gpg --armor --detach-sign exchangez-v0.2.0-windows-x86_64-installer.exe`
 5. **Check the signature.** In Kleopatra, choose **File → Decrypt/Verify…** and pick the `.asc` file.

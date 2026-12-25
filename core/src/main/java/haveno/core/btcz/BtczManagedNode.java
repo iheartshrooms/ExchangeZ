@@ -139,15 +139,18 @@ public class BtczManagedNode {
     }
 
     /**
-     * The bitcoinzd program installed with the app, in the bitcoinz folder beside the app's
-     * launcher (where the Windows installer puts it), if there is one.
+     * The bitcoinzd program installed with the app, in the bitcoinz folder the installer puts
+     * near the app's launcher (beside it on Windows, in lib on Linux, in Contents on macOS), if
+     * there is one.
      */
     public static Optional<File> findInstalledBinary() {
         String appPath = System.getProperty("jpackage.app-path");
         if (appPath == null) return Optional.empty();
         String name = isWindows() ? "bitcoinzd.exe" : "bitcoinzd";
         File appDir = new File(appPath).getAbsoluteFile().getParentFile();
-        for (File dir : new File[] {appDir, new File(appDir, "app"), appDir.getParentFile()}) {
+        File parentDir = appDir.getParentFile();
+        File libDir = parentDir == null ? null : new File(parentDir, "lib");
+        for (File dir : new File[] {appDir, new File(appDir, "app"), parentDir, libDir}) {
             if (dir == null) continue;
             File binary = new File(new File(dir, "bitcoinz"), name);
             if (binary.isFile()) return Optional.of(binary);

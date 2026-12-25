@@ -86,8 +86,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm libfuse2 flatpak flatpak-builder appstream
-          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo apt-get install -y rpm libfuse2
       - name: Install WiX Toolset
         if: runner.os == 'Windows'
         run: |
@@ -128,6 +127,8 @@ jobs:
           Write-Output "Installed in $appDir"
           if (-not (Test-Path "$appDir\ExchangeZ.exe")) { throw 'The installed app has no ExchangeZ.exe' }
           if (-not (Test-Path "$appDir\ExchangeZ Practice.exe")) { throw 'The installed app has no ExchangeZ Practice.exe' }
+          # practice mode starts its seed node and robots with the app's own java
+          if (-not (Test-Path "$appDir\runtime\bin\java.exe")) { throw 'The installed app has no runtime\bin\java.exe' }
           & $node.FullName --version | Select-Object -First 1
           if ($LASTEXITCODE -ne 0) { throw 'bitcoinzd.exe did not run' }
           & (Join-Path $node.DirectoryName 'bitcoinz-cli.exe') --version | Select-Object -First 1
@@ -147,6 +148,39 @@ jobs:
           java -cp "$env:RUNNER_TEMP\autostart;$jars" AutoStartCheck $exe.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Starting at login did not work' }
         shell: powershell
+      - name: Check the Linux packages
+        if: ${{ runner.os == 'Linux' }}
+        # ExchangeZ: installs the deb, then checks the app, its practice launcher, the bundled BitcoinZ node and the java practice mode needs
+        run: |
+          set -e
+          ls -la desktop/build/temp-*/binaries/
+          sudo apt-get install -y ./desktop/build/temp-*/binaries/exchangez_*.deb
+          test -x /opt/exchangez/bin/ExchangeZ
+          test -x "/opt/exchangez/bin/ExchangeZ Practice"
+          test -f /usr/share/applications/exchangez-ExchangeZ.desktop
+          test -f /usr/share/applications/exchangez-ExchangeZ_Practice.desktop
+          /opt/exchangez/lib/bitcoinz/bitcoinzd --version | head -n 1
+          /opt/exchangez/lib/runtime/bin/java -version
+          test -x desktop/build/temp-*/binaries/ExchangeZ-*.AppImage
+          test -f desktop/build/temp-*/binaries/exchangez-*.rpm
+          sudo apt-get remove -y exchangez
+        shell: bash
+      - name: Check the macOS app
+        if: ${{ runner.os == 'macOS' }}
+        # ExchangeZ: opens the disk image, then checks the app's name and version, the bundled BitcoinZ node and the java practice mode needs
+        run: |
+          set -e
+          ls -la desktop/build/temp-*/binaries/
+          dmg=$(ls desktop/build/temp-*/binaries/ExchangeZ-*.dmg | head -n 1)
+          hdiutil attach "$dmg" -nobrowse -mountpoint /Volumes/ExchangeZ-check
+          app=/Volumes/ExchangeZ-check/ExchangeZ.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"
+          test -x "$app/Contents/MacOS/ExchangeZ"
+          "$app/Contents/bitcoinz/bitcoinzd" --version | head -n 1
+          "$app/Contents/runtime/Contents/Home/bin/java" -version
+          hdiutil detach /Volumes/ExchangeZ-check
+        shell: bash
       - name: Build Daemon JAR
         run: ./gradlew :daemon:shadowJar
         working-directory: .
@@ -174,26 +208,22 @@ jobs:
         run: |
             mkdir ${{ github.workspace }}/release-linux-rpm
             mkdir ${{ github.workspace }}/release-linux-deb
-            mkdir ${{ github.workspace }}/release-linux-flatpak
             mkdir ${{ github.workspace }}/release-linux-appimage
-            mv desktop/build/temp-*/binaries/haveno-*.rpm ${{ github.workspace }}/release-linux-rpm/haveno-v${{ env.VERSION }}-linux-${{ matrix.arch }}-installer.rpm
-            mv desktop/build/temp-*/binaries/haveno_*.deb ${{ github.workspace }}/release-linux-deb/haveno-v${{ env.VERSION }}-linux-${{ matrix.arch }}-installer.deb
-            mv desktop/build/temp-*/binaries/*.flatpak ${{ github.workspace }}/release-linux-flatpak/haveno-v${{ env.VERSION }}-linux-${{ matrix.arch }}.flatpak
-            mv desktop/build/temp-*/binaries/haveno_*.AppImage ${{ github.workspace }}/release-linux-appimage/haveno-v${{ env.VERSION }}-linux-${{ matrix.arch }}.AppImage
+            mv desktop/build/temp-*/binaries/exchangez-*.rpm ${{ github.workspace }}/release-linux-rpm/exchangez-v${{ env.VERSION }}-linux-${{ matrix.arch }}-installer.rpm
+            mv desktop/build/temp-*/binaries/exchangez_*.deb ${{ github.workspace }}/release-linux-deb/exchangez-v${{ env.VERSION }}-linux-${{ matrix.arch }}-installer.deb
+            mv desktop/build/temp-*/binaries/ExchangeZ-*.AppImage ${{ github.workspace }}/release-linux-appimage/exchangez-v${{ env.VERSION }}-linux-${{ matrix.arch }}.AppImage
             cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/release-linux-deb
             cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/release-linux-rpm
             cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/release-linux-appimage
-            cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/release-linux-flatpak
-            cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/haveno-v${{ env.VERSION }}-linux-${{ matrix.arch }}-SNAPSHOT-all.jar.SHA-256
         shell: bash
       - name: Move Release Files for macOS
-        if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'MacOS' }}
+        if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'macOS' }}
         run: |
             mkdir ${{ github.workspace }}/release-macos-${{ matrix.arch }}
-            mv desktop/build/temp-*/binaries/Haveno-*.dmg ${{ github.workspace }}/release-macos-${{ matrix.arch }}/haveno-v${{ env.VERSION }}-macos-${{ matrix.arch }}-installer.dmg
+            mv desktop/build/temp-*/binaries/ExchangeZ-*.dmg ${{ github.workspace }}/release-macos-${{ matrix.arch }}/exchangez-v${{ env.VERSION }}-macos-${{ matrix.arch }}-installer.dmg
             cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/release-macos-${{ matrix.arch }}
-            cp desktop/build/temp-*/binaries/desktop-*.jar.SHA-256 ${{ github.workspace }}/haveno-v${{ env.VERSION }}-macos-${{ matrix.arch }}-SNAPSHOT-all.jar.SHA-256
         shell: bash
+
       - name: Move Release Files on Windows
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Windows' }}
         run: |
@@ -241,7 +271,7 @@ jobs:
         name: "macOS artifacts"
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'MacOS' }}
         with:
-          name: haveno-macos-${{ matrix.arch }}
+          name: exchangez-macos-${{ matrix.arch }}
           path: ${{ github.workspace }}/release-macos-${{ matrix.arch }}
 
       # Linux artifacts
@@ -249,29 +279,22 @@ jobs:
         name: "Linux - deb artifact"
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' }}
         with:
-          name: haveno-linux-${{ matrix.arch }}-deb
+          name: exchangez-linux-${{ matrix.arch }}-deb
           path: ${{ github.workspace }}/release-linux-deb
 
       - uses: actions/upload-artifact@v4
         name: "Linux - rpm artifact"
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' }}
         with:
-          name: haveno-linux-${{ matrix.arch }}-rpm
+          name: exchangez-linux-${{ matrix.arch }}-rpm
           path: ${{ github.workspace }}/release-linux-rpm
 
       - uses: actions/upload-artifact@v4
         name: "Linux - AppImage artifact"
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' }}
         with:
-          name: haveno-linux-${{ matrix.arch }}-appimage
+          name: exchangez-linux-${{ matrix.arch }}-appimage
           path: ${{ github.workspace }}/release-linux-appimage
-
-      - uses: actions/upload-artifact@v4
-        name: "Linux - flatpak artifact"
-        if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' }}
-        with:
-          name: haveno-linux-${{ matrix.arch }}-flatpak
-          path: ${{ github.workspace }}/release-linux-flatpak
 
       # Daemon artifacts
       - uses: actions/upload-artifact@v4
@@ -298,9 +321,11 @@ jobs:
   # ExchangeZ: one draft release with the installers, made after all builds finish. A draft is not offered to
   # anyone (the app's update check reads only published releases) until the release key's holder signs the
   # installers on their own computer, adds the signatures and publishes it (docs/releasing.md).
+  # It runs even when some builds failed or never got a machine (GitHub often has no free Mac), so those don't block
+  # a release: the Windows and Linux x86_64 files must be there, the macOS and Linux ARM ones are added when they are.
   draft-release:
     needs: build
-    if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.draft_release) }}
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.draft_release)) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -327,10 +352,27 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             artifacts/exchangez-windows-x86_64/exchangez-v${{ env.VERSION }}-windows-x86_64-installer.exe
+            artifacts/exchangez-linux-x86_64-deb/exchangez-v${{ env.VERSION }}-linux-x86_64-installer.deb
+            artifacts/exchangez-linux-x86_64-rpm/exchangez-v${{ env.VERSION }}-linux-x86_64-installer.rpm
+            artifacts/exchangez-linux-x86_64-appimage/exchangez-v${{ env.VERSION }}-linux-x86_64.AppImage
             artifacts/daemon-windows/daemon-windows.jar
             artifacts/daemon-windows/daemon-windows.jar.SHA-256
             artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar
             artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar.SHA-256
+      - name: Add the macOS and Linux ARM files that were built
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          draft: true
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: ExchangeZ ${{ env.VERSION }}
+          fail_on_unmatched_files: false
+          files: |
+            artifacts/exchangez-macos-aarch64/exchangez-v${{ env.VERSION }}-macos-aarch64-installer.dmg
+            artifacts/exchangez-macos-x86_64/exchangez-v${{ env.VERSION }}-macos-x86_64-installer.dmg
+            artifacts/exchangez-linux-aarch64-deb/exchangez-v${{ env.VERSION }}-linux-aarch64-installer.deb
+            artifacts/exchangez-linux-aarch64-rpm/exchangez-v${{ env.VERSION }}-linux-aarch64-installer.rpm
+            artifacts/exchangez-linux-aarch64-appimage/exchangez-v${{ env.VERSION }}-linux-aarch64.AppImage
 
 # https://git-scm.com/docs/git-tag      - git-tag Docu
 #

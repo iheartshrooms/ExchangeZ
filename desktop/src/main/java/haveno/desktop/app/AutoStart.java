@@ -51,10 +51,21 @@ public class AutoStart {
     private final File home;
 
     public AutoStart(Config config) {
-        String appPath = System.getProperty("jpackage.app-path");
-        this.launcher = config.practice || appPath == null ? null : new File(appPath).getAbsoluteFile();
+        this.launcher = config.practice ? null : findLauncher();
         this.name = config.appName;
         this.home = new File(System.getProperty("user.home"));
+    }
+
+    /**
+     * The installed app's own launcher, or null when the app runs from a build. An AppImage runs
+     * from a folder that only exists while it runs, so there it is the AppImage file itself.
+     */
+    @Nullable
+    public static File findLauncher() {
+        String appImage = System.getenv("APPIMAGE");
+        if (appImage != null && new File(appImage).isFile()) return new File(appImage).getAbsoluteFile();
+        String appPath = System.getProperty("jpackage.app-path");
+        return appPath == null ? null : new File(appPath).getAbsoluteFile();
     }
 
     /**
