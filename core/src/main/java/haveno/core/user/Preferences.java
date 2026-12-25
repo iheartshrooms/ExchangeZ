@@ -33,6 +33,7 @@ import haveno.core.locale.CountryUtil;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.GlobalSettings;
+import haveno.core.locale.LanguageUtil;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.locale.TraditionalCurrency;
 import haveno.core.payment.PaymentAccount;
@@ -176,6 +177,10 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
         String userLanguageFromSettings = readUserLanguageFromSettings();
         if (userLanguageFromSettings != null && !userLanguageFromSettings.isEmpty())
             GlobalSettings.setLocale(new Locale(userLanguageFromSettings, GlobalSettings.getLocale().getCountry()));
+        else if (LanguageUtil.isPartlyTranslated(GlobalSettings.getLocale().toLanguageTag()))
+            // ExchangeZ: a new user starts in English while the computer's language is only partly translated;
+            // they can still choose it in Settings
+            GlobalSettings.setLocale(new Locale(LanguageUtil.getEnglishLanguageLocaleCode(), GlobalSettings.getLocale().getCountry()));
 
         useAnimationsProperty.addListener((ov) -> {
             prefPayload.setUseAnimations(useAnimationsProperty.get());

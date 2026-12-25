@@ -1,5 +1,7 @@
 # Create Haveno network quick start guide
 
+> **ExchangeZ:** this is Haveno's quick start for a network on Monero. An ExchangeZ version comes with launch infrastructure, PORTING.md step 23. Until then, read it as background only.
+
 These instructions describe how to quickly start a public Haveno network running on Monero's main network from your local machine, which is useful for demonstration and testing.
 
 For a more robust and decentralized deployment to VPS for reliable uptime, see the [deployment guide](./deployment-guide.md).

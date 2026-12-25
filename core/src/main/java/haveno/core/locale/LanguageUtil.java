@@ -120,6 +120,18 @@ public class LanguageUtil {
         return new Locale(Locale.ENGLISH.getLanguage()).getLanguage();
     }
 
+    // ExchangeZ: languages whose translation matches the current English text; the others still have
+    // Haveno's wording in places and newer texts in English, until translators bring them up to date
+    private static final List<String> upToDateLanguageCodes = Arrays.asList("en");
+
+    /**
+     * Whether a language's translation is out of date or incomplete, so the app shows English beside it.
+     */
+    public static boolean isPartlyTranslated(String code) {
+        String language = Locale.forLanguageTag(code).getLanguage();
+        return !upToDateLanguageCodes.contains(language);
+    }
+
     public static String getDisplayName(String code) {
         Locale locale = Locale.forLanguageTag(code);
         return locale.getDisplayName(locale);

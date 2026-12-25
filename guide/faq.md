@@ -56,6 +56,10 @@ Yes, with XMR as the payment method: your trade partner sends XMR by hand, like 
 
 Nothing you need to do. A network upgrade changes how BitcoinZ transactions are signed, so ExchangeZ signs your offer's reserved funds again when the upgrade arrives and sends the offer back to its arbitrator. Your offer may disappear from the offer list for a moment while that happens. Keep ExchangeZ open around an upgrade so this can happen; if it was closed, it happens when you start it again.
 
+## Can I use ExchangeZ in my language?
+
+Yes, but for now only English is fully up to date. The other languages came with the app ExchangeZ was built from: some of their texts still describe that app, and newer ones are in English. That's why ExchangeZ starts in English and marks the others "(partly translated)" under **Settings → Preferences → Language**. If anything is unclear in another language, switch back to English. If you'd like to help translate, see [Contributing](https://github.com/iheartshrooms/ExchangeZ/blob/master/docs/CONTRIBUTING.md#translations).
+
 ## Where do I get help?
 
 Ask on [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf), or report a bug on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues).

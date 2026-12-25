@@ -47,6 +47,7 @@ import haveno.core.user.Preferences.NetworkSettings;
 import haveno.core.user.Preferences.UseTorForXmr;
 import haveno.core.xmr.nodes.XmrNodes.MoneroNodesOption;
 import haveno.core.locale.GlobalSettings;
+import haveno.core.locale.LanguageUtil;
 import haveno.core.locale.Res;
 import javafx.collections.ObservableList;
 import org.junit.jupiter.api.BeforeEach;
@@ -1013,5 +1014,14 @@ public class PreferencesTest {
         preferences.readPersisted(() -> {
             assertEquals("US Dollar (USD)", preferences.getTraditionalCurrenciesAsObservable().get(0).getNameAndCode());
         });
+    }
+
+    @Test
+    public void onlyUpToDateTranslationsAreNotMarkedPartlyTranslated() {
+        assertFalse(LanguageUtil.isPartlyTranslated("en"));
+        assertFalse(LanguageUtil.isPartlyTranslated("en-US"));
+        assertTrue(LanguageUtil.isPartlyTranslated("de"));
+        assertTrue(LanguageUtil.isPartlyTranslated("pt-BR"));
+        assertTrue(LanguageUtil.isPartlyTranslated("zh-Hans"));
     }
 }

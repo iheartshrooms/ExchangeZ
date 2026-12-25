@@ -1,5 +1,7 @@
 # Developer Guide
 
+> **ExchangeZ:** this is Haveno's developer guide. Its Monero and API sections still describe Haveno; building and the end-to-end tests work the same way for ExchangeZ. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [PORTING.md](../PORTING.md).
+
 This document is a guide for Haveno development.
 
 ## Install and test Haveno

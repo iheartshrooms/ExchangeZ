@@ -1,4 +1,6 @@
 # **Using External `tor` with Haveno**
+
+> **ExchangeZ:** written for Haveno; it works the same for ExchangeZ. Where it says Haveno, read ExchangeZ, and use the `ExchangeZ` data folder.
 ## [How to Install little-t-`tor` for Your Platform](https://support.torproject.org/little-t-tor/#little-t-tor_install-little-t-tor)
 
 The following `tor` installation instructions are presented here for convenience.

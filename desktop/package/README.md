@@ -1,39 +1,30 @@
-Follow these instructions to create installers for the Haveno Java desktop application on each platform.
+Follow these instructions to create installers for the ExchangeZ desktop application on each platform. Release installers are built by GitHub Actions instead (see [docs/releasing.md](../../docs/releasing.md)); these steps are for building one yourself.
 
 > **Note**
-> These steps will delete the previously built Haveno binaries, so they'll need rebuilt after.
+> These steps will delete the previously built binaries, so they'll need rebuilt after.
 
 ## Linux
 
-From x86_64 machine:
+From an x86_64 or aarch64 machine:
 
 1. `sudo apt-get update`
-2. `sudo apt install -y rpm libfuse2 flatpak flatpak-builder appstream`
-3. `flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo`
-4. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && skip-tests` after refreshed)
-5. `./gradlew packageInstallers`
-6. Confirm prompts.
-7. Path to installer is printed at the end. Execute to install, e.g.: `sudo dpkg -i <path>.deb` or open `<path>.deb` with Software Install.
+2. `sudo apt install -y rpm fakeroot libfuse2`
+3. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && make skip-tests` after refreshed)
+4. `./gradlew packageInstallers` (set `CI=true` to skip the questions it asks)
+5. The installers (`.deb`, `.rpm` and AppImage) are printed at the end. Install with e.g. `sudo apt install ./<path>.deb`.
 
-Note: Please see [flatpak.md](../../docs/flatpak.md) for information on
-distributing Haveno via Flatpak.
-
-Haveno data folder on Linux: `/home/<username>/.local/share/Haveno/`
+ExchangeZ data folder on Linux: `/home/<username>/.local/share/ExchangeZ/` (practice mode: `ExchangeZ-Practice`)
 
 ## macOS
 
-From x86_64 machine:
+On the kind of Mac the installer is for (Apple Silicon or Intel):
 
-1. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && skip-tests` after refreshed)
+1. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && make skip-tests` after refreshed)
 2. `./gradlew packageInstallers`
-3. Confirm prompts.
-4. Path to installer printed at end.
-5. `open <path>`
-6. Open installer and drag Haveno.app to Applications.
-7. `sudo xattr -rd com.apple.quarantine /Applications/Haveno.app`
-8. Right click /Applications/Haveno.app > Open. Repeat again if necessary, despite being "damaged".
+3. The `.dmg` is printed at the end. Open it and drag ExchangeZ.app to Applications.
+4. The app isn't signed by Apple, so the first start needs **System Settings → Privacy & Security → Open Anyway**.
 
-Haveno data folder on Mac: `/Users/<username>/Library/Application Support/Haveno/`
+ExchangeZ data folder on Mac: `/Users/<username>/Library/Application Support/ExchangeZ/`
 
 ## Windows
 
@@ -49,17 +40,19 @@ Haveno data folder on Mac: `/Users/<username>/Library/Application Support/Haveno
 2. Install Wix Toolset 3: <https://github.com/wixtoolset/wix3/releases/tag/wix314rtm>
 3. Open MSYS2 for the following commands.
 4. `export PATH=$PATH:$JAVA_HOME/bin:"C:\Program Files (x86)\WiX Toolset v3.14\bin"`
-5. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && skip-tests` after refreshed)
+5. `./gradlew clean build --refresh-keys --refresh-dependencies` (or `make clean && make skip-tests` after refreshed)
 6. `./gradlew packageInstallers`
 7. Confirm prompts.
 8. Path to installer is printed at the end. Execute to install.
 
-Haveno data folder on Windows: `~\AppData\Roaming\Haveno\`
+ExchangeZ data folder on Windows: `~\AppData\Roaming\ExchangeZ\`
 
-## Copying installer and rebuilding Haveno binaries
+Every installer includes BitcoinZ 2.3.1's `bitcoinzd` and `bitcoinz-cli`, downloaded from BitcoinZ's release and checked against a pinned SHA-256 (`retrieveBitcoinZBinaries` in `package.gradle`).
+
+## Copying installer and rebuilding the binaries
 
 1. Copy the installer to a safe location because it will be deleted in the next step.
-2. `make clean && make` (or `make clean && make skip-tests`) to rebuild Haveno apps.
+2. `make clean && make` (or `make clean && make skip-tests`) to rebuild the apps.
 
 ## Additional Notes
 
