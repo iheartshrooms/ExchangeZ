@@ -174,7 +174,7 @@ US law on non-custodial developers is unsettled. Federal protections for develop
 
 The build moves through four steps, and each gate must pass before the next step starts.
 
-Changed since this was first written (decided for ExchangeZ): there is no public test network. **Practice mode** replaces it: a private BitcoinZ network with robot traders on the user's own computer, where anyone can try every part of a trade with pretend coins. Steps 1 and 2 were done on regtest networks with real BitcoinZ 2.3.1 nodes. **0.1.0 is a preview release** for practice mode and small live trades, published before the audit and legal review, which still come before version 1.0.
+Changed since this was first written (decided for ExchangeZ): there is no public test network. **Practice mode** replaces it: a private BitcoinZ network with robot traders on the user's own computer, where anyone can try every part of a trade with pretend coins. Steps 1 and 2 were done on regtest networks with real BitcoinZ 2.3.1 nodes. **0.1.0 is a preview release** for practice mode, published before the audit and legal review, which still come before version 1.0. The live network (seed nodes, the network's keys, the first arbitrators) comes with 0.2.
 
 ```mermaid
 flowchart LR

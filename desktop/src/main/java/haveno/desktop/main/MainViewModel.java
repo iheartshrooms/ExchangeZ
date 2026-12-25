@@ -69,6 +69,7 @@ import haveno.desktop.main.portfolio.PortfolioView;
 import haveno.desktop.main.portfolio.pendingtrades.PendingTradesView;
 import haveno.desktop.app.HavenoApp;
 import haveno.desktop.common.model.ViewModel;
+import haveno.desktop.app.PracticeLauncher;
 import haveno.desktop.components.TxIdTextField;
 import haveno.desktop.main.account.AccountView;
 import haveno.desktop.main.account.content.backup.BackupView;
@@ -92,6 +93,7 @@ import haveno.desktop.main.shared.PriceFeedComboBoxItem;
 import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.BootstrapListener;
 import haveno.network.p2p.P2PService;
+import haveno.network.p2p.seed.SeedNodeRepository;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
@@ -143,6 +145,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     private final PriceFeedService priceFeedService;
     private final Config config;
     private final ReleaseCheck releaseCheck; // ExchangeZ: looks for newer ExchangeZ releases on GitHub
+    private final SeedNodeRepository seedNodeRepository;
     private final AccountAgeWitnessService accountAgeWitnessService;
     @Getter
     private final TorNetworkSettingsWindow torNetworkSettingsWindow;
@@ -193,8 +196,10 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                          TorNetworkSettingsWindow torNetworkSettingsWindow,
                          CorruptedStorageFileHandler corruptedStorageFileHandler,
                          Navigation navigation,
-                         ReleaseCheck releaseCheck) {
+                         ReleaseCheck releaseCheck,
+                         SeedNodeRepository seedNodeRepository) {
         this.havenoSetup = havenoSetup;
+        this.seedNodeRepository = seedNodeRepository;
         this.releaseCheck = releaseCheck;
         this.xmrConnectionService = xmrConnectionService;
         this.btczConnectionService = btczConnectionService;
@@ -360,6 +365,28 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 })
                 .closeButtonText(Res.get("update.later"))
                 .show();
+    }
+
+    /**
+     * Whether this is the live network but no seed nodes are known yet, so no offers or traders can be found.
+     */
+    private boolean isLiveNetworkNotRunning() {
+        return config.baseCurrencyNetwork.isMainnet() && seedNodeRepository.getSeedNodeAddresses().isEmpty();
+    }
+
+    private void showLiveNetworkNotRunning() {
+        PracticeLauncher practiceLauncher = new PracticeLauncher(config);
+        Popup popup = new Popup().headLine(Res.get("popup.liveNetworkNotRunning.headline"))
+                .information(Res.get("popup.liveNetworkNotRunning.msg"));
+        if (practiceLauncher.isSupported()) {
+            popup.actionButtonText(Res.get("setting.preferences.openPractice"))
+                    .onAction(() -> {
+                        boolean opened = practiceLauncher.open();
+                        new Popup().information(Res.get(opened ? "setting.preferences.openPractice.opening" : "setting.preferences.openPractice.failed")).show();
+                    })
+                    .closeButtonText(Res.get("shared.close"));
+        }
+        popup.show();
     }
 
     private void setupHandlers() {
@@ -541,7 +568,11 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 .useShutDownButton()
                 .show());
 
-        havenoSetup.setFilterWarningHandler(warning -> new Popup().warning(warning).show());
+        havenoSetup.setFilterWarningHandler(warning -> {
+            // ExchangeZ: with no seed nodes there is no network to send a filter, so say what that really means
+            if (isLiveNetworkNotRunning()) showLiveNetworkNotRunning();
+            else new Popup().warning(warning).show();
+        });
 
         this.footerVersionInfo.setValue(FormattingUtils.formatVersion());
         this.getNewVersionAvailableProperty().addListener((observable, oldValue, newValue) -> {
