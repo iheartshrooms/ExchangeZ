@@ -27,9 +27,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -66,6 +69,7 @@ public class BtczManagedNode {
     public static final String RPC_USER = "exchangez";
     public static final int MAINNET_RPC_PORT = 21979; // not BitcoinZ's 1979, so it never meets a node the user runs too
     public static final int TESTNET_RPC_PORT = 31979;
+    public static final int REGTEST_RPC_PORT = 41979; // practice mode's, so it can run beside a test network's app
     public static final String CONF_FILE_NAME = "bitcoinz.conf";
     static final String PARAMS_URL = "https://download.z.cash/downloads/";
 
@@ -184,7 +188,8 @@ public class BtczManagedNode {
 
     public int getRpcPort() {
         if (rpcPort != 0) return rpcPort;
-        return Config.BTCZ_MAINNET.equals(network) ? MAINNET_RPC_PORT : TESTNET_RPC_PORT;
+        if (Config.BTCZ_MAINNET.equals(network)) return MAINNET_RPC_PORT;
+        return Config.BTCZ_REGTEST.equals(network) ? REGTEST_RPC_PORT : TESTNET_RPC_PORT;
     }
 
     /**
@@ -301,7 +306,14 @@ public class BtczManagedNode {
      */
     void ensureParamsFiles() throws IOException {
         synchronized (PARAMS_LOCK) {
-            downloadMissingParamsFiles();
+            Files.createDirectories(paramsDir.toPath());
+            // the real app and practice mode are separate programs that may start at once: a file lock lets one
+            // download while the other waits, then finds the files in place
+            try (FileChannel lockChannel = FileChannel.open(new File(paramsDir, ".exchangez-download.lock").toPath(),
+                    StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                 FileLock ignored = lockChannel.lock()) {
+                downloadMissingParamsFiles();
+            }
         }
     }
 
@@ -319,11 +331,23 @@ public class BtczManagedNode {
 
     private boolean isValid(ParamsFile file) throws IOException {
         File target = new File(paramsDir, file.getName());
-        return target.isFile() && target.length() == file.getSize() && file.getSha256().equals(sha256(target));
+        if (!target.isFile() || target.length() != file.getSize()) return false;
+        // hashing 777 MB takes a while, and practice mode starts several nodes: a file already checked, unchanged since,
+        // isn't hashed again
+        File checked = new File(paramsDir, file.getName() + ".exchangez-checked");
+        String stamp = file.getSha256() + " " + target.length() + " " + target.lastModified();
+        if (checked.isFile() && stamp.equals(Files.readString(checked.toPath()).trim())) return true;
+        if (!file.getSha256().equals(sha256(target))) return false;
+        try {
+            Files.writeString(checked.toPath(), stamp);
+        } catch (IOException e) {
+            log.debug("Could not note that {} was checked: {}", file.getName(), e.getMessage());
+        }
+        return true;
     }
 
     private void download(ParamsFile file, long doneBefore, long total) throws IOException {
-        File part = new File(paramsDir, file.getName() + ".part");
+        File part = Files.createTempFile(paramsDir.toPath(), file.getName() + ".", ".part").toFile(); // this program's own
         log.info("Downloading {} for the BitcoinZ node", file.getName());
         HttpURLConnection connection = (HttpURLConnection) new URL(PARAMS_URL + file.getName()).openConnection();
         connection.setConnectTimeout((int) Duration.ofSeconds(30).toMillis());
@@ -337,6 +361,9 @@ public class BtczManagedNode {
                 received += read;
                 preparing = Res.get("btczNode.downloading", (doneBefore + received) / 1_000_000, total / 1_000_000);
             }
+        } catch (IOException e) {
+            Files.deleteIfExists(part.toPath());
+            throw e;
         } finally {
             connection.disconnect();
         }

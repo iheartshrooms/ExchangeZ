@@ -147,6 +147,41 @@ function combine_prices(array $coingecko, array $coinmarketcap, array $config): 
     return ['status' => 'unavailable', 'prices' => [], 'errors' => $errors, 'sources' => []];
 }
 
+/**
+ * With only one site working there is nothing to check its price against, so a sudden big move
+ * (a site's glitch, or a thin market pushed for a moment) is held back until it has lasted for
+ * jump_confirm_checks checks in a row. Returns true while a jump is being held; notes it in $state.
+ * Prices both sites agree on are always used.
+ */
+function hold_single_source_jump(array &$state, array $combined, array $config): bool
+{
+    $maxJump = $config['max_single_source_jump'] ?? 0.5;
+    $confirmChecks = $config['jump_confirm_checks'] ?? 3;
+    $new = $combined['prices']['USD'] ?? null;
+    $old = $state['prices']['USD'] ?? null;
+    $fresh = $state['prices_at'] > 0 && time() - $state['prices_at'] <= $config['max_price_age_seconds'];
+    if ($combined['status'] === 'average' || !is_valid_price($new) || !is_valid_price($old) || !$fresh
+            || abs($new - $old) / min($new, $old) <= $maxJump) {
+        unset($state['held_jump']);
+        return false;
+    }
+    // the same new level seen again counts towards confirming it; a different level starts over
+    $held = $state['held_jump'] ?? null;
+    if (is_array($held) && is_valid_price($held['usd'] ?? null) && abs($new - $held['usd']) / min($new, $held['usd']) <= 0.1) {
+        $held['checks']++;
+    } else {
+        $held = ['usd' => $new, 'since' => time(), 'checks' => 1];
+    }
+    if ($held['checks'] >= $confirmChecks) {
+        unset($state['held_jump']);
+        return false;
+    }
+    $held['usd'] = $new;
+    $state['held_jump'] = $held;
+    $state['last_check']['status'] .= ', big move held back';
+    return true;
+}
+
 function read_state(): array
 {
     $json = @file_get_contents(data_file('state.json'));
@@ -188,7 +223,7 @@ function update_if_due(array $config, bool $force = false): array
         $combined = combine_prices(fetch_coingecko($config), fetch_coinmarketcap($config), $config);
         $state['checked_at'] = time();
         $state['last_check'] = $combined;
-        if (count($combined['prices']) > 0) {
+        if (count($combined['prices']) > 0 && !hold_single_source_jump($state, $combined, $config)) {
             $state['prices'] = $combined['prices'];
             $state['prices_at'] = time();
             $state['prices_status'] = $combined['status'];

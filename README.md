@@ -3,7 +3,7 @@
 ExchangeZ is an open-source, peer-to-peer platform for trading [BitcoinZ (BTCZ)](https://getbtcz.com) for fiat currencies or other cryptocurrencies, without a central exchange.
 
 > [!warning]
-> ExchangeZ is in early development and **does not work yet**. It is being ported from Haveno, which trades Monero. Do not use it with real funds.
+> **ExchangeZ 0.1.0 is a preview and has not been fully tested.** Try it first in practice mode (pretend coins and robot traders on your own computer). If you use real coins, use only small amounts you can afford to lose, and report problems on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues), [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf). No independent security review has been done yet.
 
 ## How it works
 
@@ -18,16 +18,11 @@ The developers of this repository publish code only. They do not run a trading n
 
 ## Status
 
-| Step | Status |
-| --- | --- |
-| 1. Fork Haveno and map the port | In progress |
-| 2. BTCZ wallet layer | In progress |
-| 3. BTCZ multisig escrow in the trade protocol | Not started |
-| 4. Screens and settings | Not started |
-| 5. Test trades and disputes on BTCZ testnet | Not started |
-| Security audit and legal review | Not started |
+- **Working, in preview:** trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac.
+- **Not tested yet:** complete trades on the live network, the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
+- **Still to do:** BTCZ ⇄ Monero trades, offers with several payment methods, swaps without your own Bitcoin or Litecoin node, swap watchers, automatic confirmation of Bitcoin and Litecoin payments, an independent security and legal review, and a phone app (after 1.0).
 
-See [DESIGN.md](DESIGN.md) for the design (how trades, escrow, arbitration and governance work) and [PORTING.md](PORTING.md) for the technical plan and the list of files that need to change.
+The [ExchangeZ guide](https://iheartshrooms.github.io/ExchangeZ/) explains how to use it. See [DESIGN.md](DESIGN.md) for the design (how trades, escrow, arbitration and governance work) and [PORTING.md](PORTING.md) for the technical plan and the list of files that need to change.
 
 ## Contributing
 

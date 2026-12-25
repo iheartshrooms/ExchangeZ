@@ -68,6 +68,9 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
     private final HttpClientImpl httpClient; // downloads through Tor when set
     private Optional<DownloadTask> downloadTaskOptional;
     private VerifyTask verifyTask;
+    private HavenoInstaller installer;
+    private boolean verified; // ExchangeZ: the download passed the signature check
+    private String verifiedInstallerSha256;
     private ProgressBar progressBar;
     private BusyAnimation busyAnimation;
 
@@ -76,8 +79,9 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
     // Public API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public DisplayUpdateDownloadWindow(Alert alert, Config config) {
-        this(checkNotNull(alert, "alertMessage must not be null").getVersion(), alert.getMessage(), config, null);
+    // ExchangeZ: an update named in a signed alert also downloads through Tor
+    public DisplayUpdateDownloadWindow(Alert alert, Config config, @Nullable HttpClientImpl httpClient) {
+        this(checkNotNull(alert, "alertMessage must not be null").getVersion(), alert.getMessage(), config, httpClient);
     }
 
     public DisplayUpdateDownloadWindow(String version, String message, Config config, @Nullable HttpClientImpl httpClient) {
@@ -179,7 +183,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
         GridPane.setMargin(separator2, new Insets(20, 0, 20, 0));
         gridPane.getChildren().add(separator2);
 
-        HavenoInstaller installer = new HavenoInstaller(httpClient);
+        installer = new HavenoInstaller(httpClient);
         String downloadFailedString = Res.get("displayUpdateDownloadWindow.download.failed");
         downloadButton.setOnAction(e -> {
             if (installer.isSupportedOS()) {
@@ -221,6 +225,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                                 .findFirst();
                         downloadedFilesLabel.getStyleClass().removeAll("error-text", "success-text");
                         if (downloadResults == null || downloadResults.isEmpty() || downloadFailed.isPresent()) {
+                            installer.deleteDownloads(); // ExchangeZ: e.g. the installer came but its signature didn't
                             showErrorMessage(downloadButton, statusLabel, downloadFailedString);
                             downloadedFilesLabel.getStyleClass().add("error-text");
                         } else {
@@ -252,7 +257,7 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                                         .filter(verifyDescriptor -> !HavenoInstaller.VerifyStatusEnum.OK.equals(verifyDescriptor.getVerifyStatusEnum())).findFirst();
                                 if (verifyResults == null || verifyResults.isEmpty() || verifyFailed.isPresent()) {
                                     // ExchangeZ: a download that fails the signature check is deleted, so it can't be run by mistake
-                                    deleteDownloads(downloadTask.getFileDescriptors());
+                                    installer.deleteDownloads();
                                     showErrorMessage(downloadButton, statusLabel, Res.get("displayUpdateDownloadWindow.verify.failed"));
                                 } else {
                                     verifiedSigLabel.getStyleClass().add("success-text");
@@ -260,13 +265,20 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
                                             .filter(fileDescriptor -> fileDescriptor.getType() == HavenoInstaller.DownloadType.INSTALLER)
                                             .map(HavenoInstaller.FileDescriptor::getSaveFile)
                                             .findFirst();
+                                    verified = true;
+                                    try {
+                                        // noted now, and checked again right before the installer runs
+                                        if (installerFile.isPresent()) verifiedInstallerSha256 = HavenoInstaller.sha256(installerFile.get());
+                                    } catch (IOException readError) {
+                                        log.warn("Could not read the verified installer: {}", readError.getMessage());
+                                    }
                                     new Popup().feedback(Res.get("displayUpdateDownloadWindow.success"))
                                             .actionButtonText(Res.get("displayUpdateDownloadWindow.install"))
                                             .onAction(() -> installerFile.ifPresent(this::runInstallerAndClose))
                                             .secondaryActionButtonText(Res.get("displayUpdateDownloadWindow.download.openDir"))
                                             .onSecondaryAction(() -> {
                                                 try {
-                                                    Utilities.openFile(new File(Utilities.getDownloadOfHomeDir()));
+                                                    Utilities.openFile(installer.getDownloadDir() != null ? installer.getDownloadDir() : new File(Utilities.getDownloadOfHomeDir()));
                                                     doClose();
                                                 } catch (IOException e2) {
                                                     log.error(e2.getMessage());
@@ -292,6 +304,13 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
     // ExchangeZ: starts the checked installer and closes the app, so the installer can replace it; the wallet and data stay
     private void runInstallerAndClose(File installerFile) {
         try {
+            // the installer must still be the very file whose signature was checked
+            if (verifiedInstallerSha256 == null || !verifiedInstallerSha256.equals(HavenoInstaller.sha256(installerFile))) {
+                log.warn("The installer {} changed after its signature was checked; not running it", installerFile);
+                installer.deleteDownloads();
+                new Popup().warning(Res.get("displayUpdateDownloadWindow.verify.failed")).show();
+                return;
+            }
             if (!installerFile.canExecute() && !installerFile.setExecutable(true)) log.info("Could not mark {} as a program", installerFile);
             new ProcessBuilder(installerFile.getAbsolutePath()).start();
             log.info("Started the installer {}; closing so it can update the app", installerFile);
@@ -299,13 +318,6 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
         } catch (IOException e) {
             log.warn("Could not start the installer {}: {}", installerFile, e.getMessage());
             new Popup().warning(Res.get("displayUpdateDownloadWindow.install.failed", installerFile.getAbsolutePath())).show();
-        }
-    }
-
-    private static void deleteDownloads(List<HavenoInstaller.FileDescriptor> fileDescriptors) {
-        for (HavenoInstaller.FileDescriptor fileDescriptor : fileDescriptors) {
-            if (fileDescriptor.getType() == HavenoInstaller.DownloadType.KEY || fileDescriptor.getSaveFile() == null) continue;
-            if (fileDescriptor.getSaveFile().delete()) log.warn("Deleted {}, which failed the signature check", fileDescriptor.getSaveFile());
         }
     }
 
@@ -392,6 +404,8 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
             verifyTask.cancel();
         if (downloadTaskOptional != null && downloadTaskOptional.isPresent() && downloadTaskOptional.get().isRunning())
             downloadTaskOptional.get().cancel();
+        // ExchangeZ: a download not (yet) shown to be signed is deleted when the window closes, e.g. cancelled while checking
+        if (installer != null && !verified) installer.deleteDownloads();
     }
 
     private void showErrorMessage(Button downloadButton, Label statusLabel, String errorMsg) {

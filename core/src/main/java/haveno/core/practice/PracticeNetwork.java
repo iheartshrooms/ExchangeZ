@@ -665,6 +665,10 @@ public class PracticeNetwork {
     public static boolean startOverIfRequested(Config config) throws IOException {
         File request = getStartOverFile(config);
         if (!config.practice || !request.exists()) return false;
+        // only ever a practice folder (Config gives practice mode one of its own)
+        if (!config.appDataDir.getName().endsWith(Config.PRACTICE_APP_NAME_SUFFIX)) {
+            throw new IOException("Not starting practice over: " + config.appDataDir + " is not a practice folder");
+        }
         Path keep = config.configFile == null ? null : config.configFile.toPath().toAbsolutePath();
         File[] files = config.appDataDir.listFiles();
         if (files != null) {

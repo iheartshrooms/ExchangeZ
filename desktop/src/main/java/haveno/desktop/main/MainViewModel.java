@@ -462,7 +462,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         openOfferManager.setReserveFailureHandler(offer -> UserThread.execute(() ->
                 new Popup().warning(Res.get("createOffer.reserveFailure", offer.getShortId())).show()));
 
-        havenoSetup.setDisplayUpdateHandler((alert, key) -> new DisplayUpdateDownloadWindow(alert, config)
+        havenoSetup.setDisplayUpdateHandler((alert, key) -> new DisplayUpdateDownloadWindow(alert, config, releaseCheck.createHttpClient())
                 .actionButtonText(Res.get("displayUpdateDownloadWindow.button.downloadLater"))
                 .onAction(() -> {
                     preferences.dontShowAgain(key, false); // update later

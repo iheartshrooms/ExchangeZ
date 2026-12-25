@@ -457,14 +457,15 @@ public class BtczOfferService {
     // ------------------------------- addresses -------------------------------
 
     /**
-     * The float fund's address: set with the btczFloatFundAddress option, or the fund's
-     * published address on mainnet.
+     * The float fund's address: the fund's published address on mainnet, else the one set with
+     * the btczFloatFundAddress option.
      *
      * @throws IllegalStateException if this network has no float fund address
      */
     public String getFloatFundAddress() {
-        if (!floatFundAddressOption.isEmpty()) return floatFundAddressOption;
+        // on mainnet always the fund's published address: a changed setting would only make every offer and deposit fail
         if (Config.baseCurrencyNetwork().isMainnet()) return BtczTradeRules.FLOAT_FUND_ADDRESS_MAINNET;
+        if (!floatFundAddressOption.isEmpty()) return floatFundAddressOption;
         throw new IllegalStateException("No float fund address is set for " + Config.baseCurrencyNetwork() + ": start the app with --" + Config.BTCZ_FLOAT_FUND_ADDRESS);
     }
 
@@ -494,17 +495,19 @@ public class BtczOfferService {
     }
 
     /**
-     * The float fund's address in a coin: BTCZ, or a swap coin, set with the btcFloatFundAddress
-     * or ltcFloatFundAddress option, or the fund's published address on BitcoinZ mainnet.
+     * The float fund's address in a coin: BTCZ, or a swap coin: the fund's published address on
+     * BitcoinZ mainnet, else the one set with the btcFloatFundAddress or ltcFloatFundAddress option.
      *
      * @throws IllegalStateException if none is set
      */
     public String getFloatFundAddress(String coin) {
         if (BTCZ.equals(coin)) return getFloatFundAddress();
-        String address = swapFloatFundAddressOptions.get(coin);
-        if (address == null && Config.baseCurrencyNetwork() == BaseCurrencyNetwork.BTCZ_MAINNET) {
+        String address = null;
+        if (Config.baseCurrencyNetwork() == BaseCurrencyNetwork.BTCZ_MAINNET) {
             if ("BTC".equals(coin)) address = BtczTradeRules.BTC_FLOAT_FUND_ADDRESS_MAINNET;
             if ("LTC".equals(coin)) address = BtczTradeRules.LTC_FLOAT_FUND_ADDRESS_MAINNET;
+        } else {
+            address = swapFloatFundAddressOptions.get(coin);
         }
         if (address == null) {
             throw new IllegalStateException("No float fund address is set for " + coin + ", which swap fees and penalties in " + coin

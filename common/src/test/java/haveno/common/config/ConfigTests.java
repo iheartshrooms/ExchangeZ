@@ -416,7 +416,7 @@ public class ConfigTests {
     }
 
     @Test
-    public void whenPracticeIsSet_thenTheAppUsesItsOwnFolderAndThePracticeNetworkOnThisComputer() {
+    public void whenPracticeIsSet_thenTheAppUsesItsOwnFolderAndThePracticeNetworkOnThisComputer() throws IOException {
         Config config = configWithOpts(opt(PRACTICE, true));
         assertTrue(config.practice);
         assertEquals(config.defaultAppName + Config.PRACTICE_APP_NAME_SUFFIX, config.appName);
@@ -429,6 +429,12 @@ public class ConfigTests {
         assertEquals(List.of("localhost:" + Config.PRACTICE_SEED_NODE_PORT), config.seedNodes);
         assertEquals(List.of("http://127.0.0.1:" + Config.PRACTICE_PRICE_PORT + "/"), config.providers);
         assertEquals(Config.PRACTICE_FLOAT_FUND_ADDRESS, config.btczFloatFundAddress);
+
+        // a name or folder given for practice still gets practice's own folder, so starting over never empties the real one
+        Config named = configWithOpts(opt(PRACTICE, true), opt(APP_NAME, "ExchangeZ"));
+        assertEquals("ExchangeZ" + Config.PRACTICE_APP_NAME_SUFFIX, named.appDataDir.getName());
+        Config inFolder = configWithOpts(opt(PRACTICE, true), opt(APP_DATA_DIR, new File(createTempDirectory("exchangez-practice").toFile(), "ExchangeZ").getAbsolutePath()));
+        assertEquals("ExchangeZ" + Config.PRACTICE_APP_NAME_SUFFIX, inFolder.appDataDir.getName());
 
         Config real = new Config();
         assertFalse(real.practice);
