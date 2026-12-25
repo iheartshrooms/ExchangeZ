@@ -1,5 +1,7 @@
 ## Overview
 
+> **ExchangeZ:** this describes Haveno's trade protocol with Monero multisig. ExchangeZ keeps the same messages and steps, with BitcoinZ 2-of-3 P2SH escrow in place of Monero multisig, and adds atomic swaps; see [DESIGN.md](../../DESIGN.md) and PORTING.md steps 5 and 6.
+
 Haveno is a decentralized network where people meet to exchange XMR for fiat or other cryptocurrencies. There are no central entities involved and trades happen directly between traders, which are both required to deposit and lock some XMR until the trade is completed. In case of disagreement between traders, both of them can request the involvement of an arbitrator, which will resolve the dispute.
 
 This document provides a simplified overview of Haveno's trade protocol, but a PDF with the technical details is available: [trade-protocol.pdf](trade-protocol.pdf).

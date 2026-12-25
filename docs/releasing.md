@@ -39,6 +39,18 @@ replacement key, should one ever be needed.
 The secret key's file and the passphrase are the only things to keep private. Never send them to
 anyone, including whoever builds the app.
 
+## Before a release
+
+A short documentation check (PORTING.md step 21), done before every release so the words match the app. Each item is quick when nothing changed:
+
+- **README:** the status list (what works, what's untested, what's still to do) and the preview warning still match the release.
+- **The guide:** pages and screenshots match what traders and arbitrators see in this version. Changes are meant to update the guide in the same pull request; this is the last look. Check the guide's front-page status note too.
+- **DESIGN.md:** decisions made since the last release are reflected, and answered open questions are ticked.
+- **docs/:** anything that says how to build, release or run ExchangeZ still works.
+- **SECURITY.md and CONTRIBUTING.md:** links and contact routes still work.
+- **Translations:** any language a translator has brought up to date can lose its "partly translated" mark (`LanguageUtil.isPartlyTranslated`).
+- **Release notes:** list what's new, what's fixed, and anything traders must do, in plain words.
+
 ## Each release
 
 1. **Set the version.** The new version number goes in `common/src/main/java/haveno/common/app/Version.java`

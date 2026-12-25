@@ -108,7 +108,7 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 6. **Built-in atomic swaps** (BTC, LTC): the recommended way to trade BTCZ for other crypto (DESIGN.md, "Crypto-for-crypto trades inside ExchangeZ"). The swapped coins are locked by hash locks and time locks on their own chains and never touch the arbitrator; the arbitrator only ever handles the traders' security deposits.
    - **How a swap runs** (BTCZ for BTC; LTC the same):
      1. Both traders lock a security deposit in a 2-of-3 escrow with the arbitrator, as in stage 5. **Each trader chooses whether their deposit is in BTCZ or in the swap's other coin** (decided for ExchangeZ); Bitcoin and Litecoin hold 2-of-3 escrows like BitcoinZ. Deposit sizes are those of crypto trades (15% each, at least $1).
-     2. The trader paying with the other coin (the BTCZ buyer) makes a secret and locks their BTC in a swap address that pays the BTCZ seller with the secret, or refunds the buyer after **12 hours** (decided for ExchangeZ). They lock first because Bitcoin's slow blocks need the longer deadline.
+     2. The trader paying with the other coin (the BTCZ buyer) makes a secret and locks their BTC in a swap address that pays the BTCZ seller with the secret, or refunds the buyer after **24 hours** (decided for ExchangeZ; 12 hours at first, raised before 0.1.0 after the pre-release review, `docs/prerelease-review.md`). They lock first because Bitcoin's slow blocks need the longer deadline. The seller locks only while the buyer's lock has at least 18 hours left, and the buyer claims only while its own lock has at least 6 hours left.
      3. Once that lock has enough confirmations (2 for BTC, 6 for LTC), the BTCZ seller locks their BTCZ in a swap address with the same secret hash, which pays the buyer with the secret or refunds the seller after **6 hours** (decided for ExchangeZ).
      4. After 10 confirmations of the BTCZ lock (the recommended wait of 5e), the buyer claims the BTCZ, which reveals the secret on the BitcoinZ chain; the seller's app reads it and claims the BTC. Both deposits are then paid back.
      5. If a trader walks away (does not lock or claim in time), the other trader's coins come back at the refund deadline, and the arbitrator can give the walk-away's deposit to the other trader through a dispute.
@@ -246,21 +246,14 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
     - **History:** the log is a small data file outside the public web folder, backed up daily. Each change can also be saved as a dated copy, so the log's history is public too.
     - **Wording:** the page presents the float fund as the BitcoinZ community's, never as owned by any one person, with spending approved by community vote (DESIGN.md).
     - **Links:** the app's fee screens, the fee document and the guide link to it.
-21. **Documentation refresh before release** (requested for ExchangeZ):
-    - **README:** rewrite it for users and contributors. Its status table still shows the first plan:
-        - what ExchangeZ is;
-        - its status;
-        - download and install;
-        - the guide;
-        - building from source;
-        - how to report bugs and security problems;
-        - the license: AGPL-3.0, with credit to Haveno and Bisq.
-    - **SECURITY.md:** how to report a vulnerability privately. Haveno just added one, which can be adapted.
-    - **CONTRIBUTING.md:** update it for ExchangeZ.
-    - **DESIGN.md:** check it against the decisions made since it was written.
-    - **`docs/`:** go through Haveno's documents (deployment guide, mainnet setup, installing, Tor, user guide, bounties). Each is rewritten for ExchangeZ, folded into the guide, or removed.
-    - **Translations:** the other languages in the app still have Haveno-era wording. They are refreshed from the English text, or marked as needing help from translators in the community.
-    - **Version number:** the app still calls itself version 1.14.0 (Haveno's). ExchangeZ gets its own (for example 0.9.0 for the first public test, 1.0.0 at launch), shown in the app, the installer and the releases.
+21. **Documentation refresh before release** (requested for ExchangeZ; done for 0.1.0, and repeated before every release: `docs/releasing.md`, "Before a release"):
+    - **README** (done): what ExchangeZ is, its status, download and install, the guide, building from source, reporting bugs and security problems, and the license (AGPL-3.0, with credit to Haveno and Bisq).
+    - **SECURITY.md** (done): reporting a vulnerability privately through GitHub, adapted from Haveno's.
+    - **CONTRIBUTING.md** (done): rewritten for ExchangeZ (where to talk, how changes are made and checked, translations).
+    - **DESIGN.md** (done): checked against the decisions made since it was written; answered questions marked, the roadmap changed to practice mode and a preview instead of a public test network.
+    - **`docs/`** (done): each of Haveno's documents is kept for developers and marked as Haveno's, rewritten for ExchangeZ, or removed (`docs/README.md` lists them). The network-operator guides (deployment, creating a network) stay as Haveno wrote them until step 23.
+    - **Translations** (for now): the other languages still have Haveno-era wording, and about 440 newer texts are English in every language. Until translators in the community refresh them, the app starts in English for new users, marks the other languages "(partly translated)" in Settings, and warns when one is chosen. CONTRIBUTING.md asks for help.
+    - **Version number** (done): ExchangeZ is numbered on its own from 0.1.0 (step 12a).
 22. **Security and legal review** (before launch; the README already lists it): an independent review of the escrow, swap and reserve code, and a check of what the guide, the fee document and the float fund page promise.
 23. **Launch infrastructure** (before mainnet; not needed for practice mode):
     - **Seed nodes:** at least two, running all the time, so new apps can find the network. These need small servers (the IONOS web hosting can't run them).

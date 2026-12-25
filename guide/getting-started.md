@@ -38,6 +38,16 @@ Not sure which Mac you have? Click the Apple menu → **About This Mac**: it say
 
 **Linux, AppImage:** make the file runnable (right-click it → **Properties → Permissions → Allow executing file as program**, or `chmod +x` in a terminal) and double-click it. It runs without installing.
 
+### Check your download (optional, recommended)
+
+Every installer on the Releases page has a signature file beside it, with the same name plus `.asc`. It proves the installer was made with the ExchangeZ release key and hasn't been changed since. Checking it takes a few minutes:
+
+1. Download the installer's `.asc` file and the [ExchangeZ release key](https://github.com/iheartshrooms/ExchangeZ/raw/master/desktop/src/main/resources/keys/32028B3DF88C110983199CB2B092D7B505F49043.asc).
+2. **Windows:** install [Gpg4win](https://www.gpg4win.org/), open **Kleopatra**, choose **Import** and pick the key file. Then choose **Decrypt/Verify** and pick the installer's `.asc` file, with the installer in the same folder. **Mac or Linux:** with GnuPG installed, run `gpg --import` with the key file, then `gpg --verify` with the `.asc` file and then the installer.
+3. The check must say the signature is **good** (or **valid**) and made by the key with fingerprint `32028B3D F88C1109 83199CB2 B092D7B5 05F49043`. If it says anything else, don't install it, and tell the community.
+
+A warning that the key isn't "certified" or "trusted" is normal: it only means you haven't told your own GnuPG to vouch for the key.
+
 ## 2. Choose a password
 
 Go to **Account → Account password** and set a password. ExchangeZ then asks for it each time it starts, and again before it sends coins out of your wallet. It also encrypts the app's own keys on your computer.

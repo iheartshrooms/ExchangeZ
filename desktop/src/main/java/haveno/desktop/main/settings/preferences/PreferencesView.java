@@ -880,7 +880,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         userLanguageComboBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(String code) {
-                return LanguageUtil.getDisplayName(code);
+                // ExchangeZ: marks languages whose translation is out of date
+                return LanguageUtil.isPartlyTranslated(code)
+                        ? Res.get("setting.preferences.language.partlyTranslated", LanguageUtil.getDisplayName(code))
+                        : LanguageUtil.getDisplayName(code);
             }
 
             @Override
@@ -893,7 +896,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             String selectedItem = userLanguageComboBox.getSelectionModel().getSelectedItem();
             if (selectedItem != null) {
                 preferences.setUserLanguage(selectedItem);
-                new Popup().information(Res.get("settings.preferences.languageChange"))
+                // ExchangeZ: an out-of-date translation could explain a step wrongly, so say so (a new text, so English until translated)
+                String languageChange = Res.get("settings.preferences.languageChange");
+                if (LanguageUtil.isPartlyTranslated(selectedItem))
+                    languageChange += "\n\n" + Res.get("setting.preferences.language.partlyTranslated.warning", LanguageUtil.getDisplayName(selectedItem));
+                new Popup().information(languageChange)
                         .closeButtonText(Res.get("shared.ok"))
                         .show();
 

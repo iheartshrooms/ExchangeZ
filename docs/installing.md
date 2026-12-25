@@ -1,5 +1,7 @@
 # Build and run Haveno
 
+> **ExchangeZ:** this is Haveno's guide to running a local network on Monero's test networks, kept for work on the Monero code ExchangeZ still contains. To build and run ExchangeZ, see the [README](../README.md#building-from-source). The easiest local BitcoinZ network is practice mode (`--practice=true`), which runs its own regtest nodes, seed node, arbitrator and robot traders.
+
 These are the steps to build and run Haveno using the *official test network*.
 
 > [!warning]

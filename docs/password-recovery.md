@@ -1,5 +1,7 @@
 # Recovering an interrupted password change
 
+> **ExchangeZ:** written for Haveno. The parts about Monero wallets don't apply: the BitcoinZ wallets are in the BitcoinZ nodes and don't use the account password. The recovery tool itself hasn't been tried with ExchangeZ yet.
+
 Haveno validates the new password and saves a durable account-key backup, updates all wallet and stored connection passwords, then atomically replaces the account key wrapper. Retained trade wallets are updated without restarting their trades. Native handles stay open; RPC wallets briefly close and reopen to flush and copy their locked files, preserving their daemon settings and listeners. Password changes require account initialization and use the existing wallet locks and native or RPC synchronization while updating wallets.
 
 If an unexpected error interrupts the change, Haveno blocks further password changes and password-dependent wallet operations. It does not roll back or retry the change. Keep both passwords, close Haveno, and use the recovery tool. A crash can also leave files using different passwords. Normal startup preserves caches that fail to open, so recovery can still use them.

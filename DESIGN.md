@@ -1,8 +1,10 @@
-# BitcoinZ P2P Exchange — Design Document (Draft)
+# BitcoinZ P2P Exchange — Design Document
 
-Dec 8, 2026 · @iheartshrooms
+Dec 8, 2026 · @iheartshrooms · checked against the decisions made since on Dec 24, 2026, before the 0.1.0 preview
 
-> This file is a copy of the project's working design draft. Discuss changes in the BitcoinZ Telegram or Discord, or open an issue or pull request.
+> This file is the project's design document. It was written before the work started; the decisions made since are recorded step by step in [PORTING.md](PORTING.md), and this file is updated to match them. Discuss changes in the BitcoinZ Telegram or Discord, or open an issue or pull request.
+
+**Status (0.1.0 preview):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
 
 ## Summary
 
@@ -104,7 +106,7 @@ flowchart LR
     style wallet stroke-width:3px
 ```
 
-Each trader runs the full app and their own BTCZ node (or a trusted light-wallet server). Nothing in the picture is a central server run by the project.
+Each trader runs the full app and their own BTCZ node. The app runs the node for them by default (decided for ExchangeZ), with an option to prune old blocks to save disk space, so nobody has to set one up by hand. Nothing in the picture is a central server run by the project.
 
 ## Trade protocol
 
@@ -112,7 +114,7 @@ Each trade locks funds in a 2-of-3 multisig address on BTCZ's transparent (t-add
 
 1. **Offer.** A maker posts an offer to buy or sell BTCZ: amount, price, payment method and the security deposit required.
 2. **Take.** A taker accepts. The network assigns an arbitrator at random from the registered pool. Neither trader chooses.
-3. **Lock.** The seller deposits the BTCZ being sold plus a security deposit. The buyer deposits a security deposit. All of it goes into the multisig address, and the trade waits for confirmations.
+3. **Lock.** The seller deposits the BTCZ being sold plus a security deposit (the app calls it a **trade bond**). The buyer deposits a trade bond too. The arbitrator checks both deposits and broadcasts them together, all into the multisig address, and the trade waits for confirmations: the buyer is told to pay after 10 (about 25 minutes), and may pay after 5.
 4. **Pay.** The buyer sends payment directly to the seller, outside the app, and marks it as sent.
 5. **Release.** The seller confirms the payment arrived. Buyer and seller sign together: the buyer gets the BTCZ, and both get their deposits back.
 6. **Timeout or dispute.** If the trade isn't finished within the payment method's time window, either side can open a dispute. The arbitrator reviews the evidence and signs a payout with the honest party.
@@ -120,7 +122,7 @@ Each trade locks funds in a 2-of-3 multisig address on BTCZ's transparent (t-add
 ### BTCZ-specific changes
 
 - Escrow uses P2SH multisig on t-addresses, because shielded z-addresses don't support scripts. Users move funds out of shielded addresses to trade and back in afterwards.
-- Confirmation counts, fees and trade time windows need values tuned to BTCZ's block time.
+- Confirmation counts, fees and trade time windows are tuned to BTCZ's 2.5-minute blocks: 5 confirmations before the buyer may pay and 10 before the app says to; fees and trade bonds are worked out in US dollars (PORTING.md, steps 4d and 5).
 - Haveno's Monero multisig steps are replaced by standard Bitcoin-style multisig, which is simpler: create the address, fund it, and co-sign a spending transaction.
 
 ## Arbitration and abuse prevention
@@ -170,7 +172,9 @@ US law on non-custodial developers is unsettled. Federal protections for develop
 
 ## Roadmap
 
-The build moves through four steps, and each gate must pass before the next step starts. Dates will be set once developers have joined.
+The build moves through four steps, and each gate must pass before the next step starts.
+
+Changed since this was first written (decided for ExchangeZ): there is no public test network. **Practice mode** replaces it: a private BitcoinZ network with robot traders on the user's own computer, where anyone can try every part of a trade with pretend coins. Steps 1 and 2 were done on regtest networks with real BitcoinZ 2.3.1 nodes. **0.1.0 is a preview release** for practice mode and small live trades, published before the audit and legal review, which still come before version 1.0.
 
 ```mermaid
 flowchart LR
@@ -200,7 +204,7 @@ The project needs four kinds of help:
 | Testers | None needed beyond care | Run test trades on testnet, report bugs |
 | Security auditor | Professional wallet or protocol auditing | Review escrow and wallet code before mainnet (paid) |
 
-AI coding assistants will draft code, documentation and tests to speed up the work. Every change touching funds or keys is reviewed by a human developer before merging.
+AI coding assistants draft code, documentation and tests to speed up the work. So far most of ExchangeZ has been written this way and checked with tests, regtest trades and separate AI reviews; review by human developers, above all of the code that touches funds or keys, is still needed and is part of the audit before version 1.0.
 
 To get involved, reply in the BitcoinZ Telegram or Discord.
 
@@ -210,17 +214,17 @@ To get involved, reply in the BitcoinZ Telegram or Discord.
 - [ ] Will the Komodo/Gleec team add BTCZ to their atomic-swap wallet?
 - [ ] How are arbitrators admitted, bonded and removed, and who verifies the bonds?
 - [ ] Which payment methods are allowed at launch?
-- [ ] How many confirmations should escrow wait for, given BTCZ's block time?
+- [x] How many confirmations should escrow wait for, given BTCZ's block time? Answered: the buyer may pay after 5 confirmations and is told to after 10 (about 25 minutes); the payment deadline starts at 10. More may be needed if trades grow large.
 - [ ] Who will be the first independent network operator?
 - [ ] How is development funded: donations, community grants, or the community float fund by community vote?
 - [ ] Should every escrow include a time-locked refund, signed by both traders when the escrow is funded, so funds are never stuck if a trader disappears and the arbitrator's key is lost? BTCZ supports CHECKLOCKTIMEVERIFY. How long should the wait be?
-- [ ] How are deposits checked and broadcast so neither trader can fund late, short or out of order? Haveno has the arbitrator check both deposits and broadcast them together. What refund applies if a trader cancels their deposit after handing it over?
+- [ ] How are deposits checked and broadcast so neither trader can fund late, short or out of order? Partly answered: as in Haveno, the arbitrator checks both deposits (including that their coins are still unspent) and broadcasts them together. Still open: what refund applies if a trader cancels their deposit after handing it over.
 - [ ] How are escrow keys, especially arbitrators', protected and backed up, given that BTCZ node wallet encryption is experimental and off by default?
-- [ ] Is a full BTCZ node required for version 1, or is there a safe light-wallet option? The current wallet code needs a full node, and light-wallet servers can see which addresses a user watches.
+- [x] Is a full BTCZ node required for version 1, or is there a safe light-wallet option? Answered: a node is required, and the app installs and runs it for the user, pruned if they choose to save disk space. Light-wallet servers can see which addresses a user watches, so there is no light-wallet option.
 - [ ] How does a trade recover when a block with its deposits or payout is undone (reorg)? On regtest, deposits from an undone block had to be re-sent.
 - [ ] How large must an arbitrator's bond be compared with the trades they handle, and should each trade's size be capped by the bond?
 - [ ] What evidence rules do arbitrators follow, including partial payments, payments from someone else's account and missing payment references?
 - [ ] How are users told that escrow amounts are public on-chain and that trades on a small chain may be linkable?
 - [ ] What protects the offer network from spam and attacks while it has few nodes?
-- [x] Which coins come first in built-in swaps, and how long are the swap deadlines and refund times? Answered: BTC and LTC; the first lock (the other coin) refunds after 12 hours and the BTCZ lock after 6 hours. Walk-aways are covered by security deposits in a 2-of-3 escrow, in BTCZ or the other coin as each trader chooses (PORTING.md, step 6).
+- [x] Which coins come first in built-in swaps, and how long are the swap deadlines and refund times? Answered: BTC and LTC; the first lock (the other coin) refunds after 24 hours and the BTCZ lock after 6 hours (raised from 12 hours before 0.1.0, so a trader always has time to claim). Walk-aways are covered by security deposits in a 2-of-3 escrow, in BTCZ or the other coin as each trader chooses (PORTING.md, step 6).
 - [ ] Can the community float fund, which is fed by trade fees and spent by community vote, pay for ExchangeZ development without weakening the developers' legal position? Ask a crypto lawyer before mainnet.
