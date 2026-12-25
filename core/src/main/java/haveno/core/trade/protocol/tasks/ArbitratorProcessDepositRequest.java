@@ -299,6 +299,17 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
         List<TradePeer> depositors = new ArrayList<>();
         depositors.add(processModel.getMaker());
         if (!trade.hasBuyerAsTakerWithoutDeposit()) depositors.add(processModel.getTaker());
+
+        // the deposits go out one after the other, so both are checked first: a deposit whose coins were spent in the
+        // meantime would fail after the other went out, leaving that one alone in escrow
+        for (int i = 0; i < depositors.size(); i++) {
+            String coin = SwapTradeService.isSwap(trade) ? SwapTradeService.getDepositCoin(depositors.get(i)) : BtczOfferService.BTCZ;
+            try {
+                processModel.getBtczTradeService().checkDepositInputsUnspent(coin, depositors.get(i).getDepositTxHex());
+            } catch (Exception e) {
+                throw new RuntimeException("Not broadcasting the deposits of trade " + trade.getId() + ": the " + (i == 0 ? "maker" : "taker") + "'s deposit can no longer go through: " + e.getMessage(), e);
+            }
+        }
         processModel.setDepositTxsRelayUncertain(true);
         for (int i = 0; i < depositors.size(); i++) {
             try {

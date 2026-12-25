@@ -843,7 +843,11 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                         if (dispute.getDisputeResultProperty().get() == null || genuineReopen) {
                             trade.getBuyer().setUnsignedPayoutTxHex(null);
                             trade.getSeller().setUnsignedPayoutTxHex(null);
-                            if (genuineReopen) trade.setPayoutTxHex(null);
+                            if (genuineReopen) {
+                                trade.setPayoutTxHex(null);
+                                // ExchangeZ: an unpublished payout's id goes with it, so the trader keeps watching for the real payout
+                                if (!trade.isPayoutPublished()) trade.setPayoutTxId(null);
+                            }
                         }
 
                         // send dispute opened message to other peer if arbitrator

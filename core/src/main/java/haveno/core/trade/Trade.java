@@ -992,6 +992,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             peer.setPaymentReceivedMessage(null);
         }
         setPayoutTxHex(null);
+        if (!isPayoutPublished()) setPayoutTxId(null); // ExchangeZ: an unpublished payout's id goes with it
     }
 
     public void initializeAfterMailboxMessages() {
@@ -5296,8 +5297,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             signedHex = signed.getHex();
         } else {
             tradeService.checkPayout(txHex, getBtczDepositTxids(), escrowAddress, outputs, BtczFees.DEFAULT_FEE);
+            // the checks above cover inputs and outputs; a payout that is taken as the trade's payout must also be validly signed
+            if (!tradeService.isFullySigned(txHex)) throw new IllegalArgumentException("The payout's signatures are not valid");
         }
         String txid = tradeService.getTxid(signedHex);
+
+        // broadcast before it is recorded as the trade's payout, so one the network refuses is never taken for it
+        if (publish) tradeService.broadcast(signedHex);
         payoutTxHex = signedHex;
         payoutTxId = txid;
         BigInteger sellerFeeShare = BtczFees.DEFAULT_FEE.divide(BigInteger.TWO);
@@ -5306,7 +5312,6 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         getBuyer().setPayoutAmount(outputs.get(getContract().getBuyerPayoutAddressString()));
         getSeller().setPayoutAmount(outputs.get(getContract().getSellerPayoutAddressString()));
         if (publish) {
-            tradeService.broadcast(signedHex);
             log.info("Published BitcoinZ payout {} for {} {}", txid, getClass().getSimpleName(), getShortId());
             setPayoutStatePublished();
         }
