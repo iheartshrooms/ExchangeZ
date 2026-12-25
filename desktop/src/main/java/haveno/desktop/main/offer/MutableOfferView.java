@@ -66,6 +66,7 @@ import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.FormBuilder;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
@@ -86,6 +87,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -122,7 +124,7 @@ import static haveno.desktop.util.FormBuilder.addTopLabelComboBox;
 import static haveno.desktop.util.FormBuilder.addTopLabelTextField;
 import static haveno.desktop.util.FormBuilder.getEditableValueBox;
 import static haveno.desktop.util.FormBuilder.getEditableValueBoxWithInfo;
-import static haveno.desktop.util.FormBuilder.getIconButton;
+import static haveno.desktop.util.FormBuilder.getIcon;
 import static haveno.desktop.util.FormBuilder.getIconForLabel;
 import static haveno.desktop.util.FormBuilder.getSmallIconForLabel;
 import static haveno.desktop.util.FormBuilder.getTradeInputBox;
@@ -143,6 +145,9 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     private BusyAnimation waitingForFundsSpinner;
     private AutoTooltipButton nextButton, cancelButton1, cancelButton2, placeOfferButton, fundFromSavingsWalletButton;
     private Button priceTypeToggleButton;
+    private ToggleButton marginBelowButton, marginAboveButton;
+    private boolean updatingMargin;
+    private InvalidationListener marginFieldListener, marginModelListener;
     private InputTextField fixedPriceTextField, marketBasedPriceTextField, triggerPriceInputTextField;
     protected InputTextField amountTextField, minAmountTextField, volumeTextField, securityDepositInputTextField;
     private TextField currencyTextField;
@@ -685,7 +690,13 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().bindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().bindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().bindBidirectional(model.triggerPrice);
-        marketBasedPriceTextField.textProperty().bindBidirectional(model.marketPriceMargin);
+        marginFieldListener = obs -> sendMarginToModel();
+        marginModelListener = obs -> {
+            if (!updatingMargin) showMarginInField();
+        };
+        marketBasedPriceTextField.textProperty().addListener(marginFieldListener);
+        model.marketPriceMargin.addListener(marginModelListener);
+        showMarginInField();
         volumeTextField.textProperty().bindBidirectional(model.volume);
         volumeTextField.promptTextProperty().bind(model.volumePromptLabel);
         totalToPayTextField.textProperty().bind(model.totalToPay);
@@ -747,7 +758,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().unbindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().unbindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().unbindBidirectional(model.triggerPrice);
-        marketBasedPriceTextField.textProperty().unbindBidirectional(model.marketPriceMargin);
+        marketBasedPriceTextField.textProperty().removeListener(marginFieldListener);
+        model.marketPriceMargin.removeListener(marginModelListener);
         marketBasedPriceLabel.prefWidthProperty().unbind();
         volumeTextField.textProperty().unbindBidirectional(model.volume);
         volumeTextField.promptTextProperty().unbindBidirectional(model.volume);
@@ -835,7 +847,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         priceAsPercentageFocusedListener = (o, oldValue, newValue) -> {
             if (GUIUtil.skipFocusOutValidation(marketBasedPriceTextField, getCancelButton(), oldValue, newValue)) return;
             model.onFocusOutPriceAsPercentageTextField(oldValue, newValue);
-            marketBasedPriceTextField.setText(model.marketPriceMargin.get());
+            showMarginInField();
         };
         volumeFocusedListener = (o, oldValue, newValue) -> {
             if (GUIUtil.skipFocusOutValidation(volumeTextField, getCancelButton(), oldValue, newValue)) return;
@@ -1625,6 +1637,24 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         percentagePriceBox = priceAsPercentageInputBoxTuple.second;
 
+        // ExchangeZ: below or above the market price is a choice of its own, instead of a minus sign in the field
+        // (one can still be typed: it switches the choice); it replaces the "% below market price" heading
+        ToggleGroup marginDirectionGroup = new ToggleGroup();
+        marginBelowButton = createMarginDirectionButton(Res.get("createOffer.price.belowMarket"), marginDirectionGroup);
+        marginAboveButton = createMarginDirectionButton(Res.get("createOffer.price.aboveMarket"), marginDirectionGroup);
+        HBox marginDirectionBox = new HBox(4, marginBelowButton, marginAboveButton);
+        marginDirectionBox.setAlignment(Pos.CENTER_LEFT);
+        percentagePriceBox.getChildren().set(0, marginDirectionBox);
+        editOfferElements.add(marginDirectionBox);
+        marginDirectionGroup.selectedToggleProperty().addListener((observable, oldToggle, newToggle) -> {
+            if (newToggle == null || updatingMargin) return;
+            // apply at once, as if the percentage had been typed
+            model.onFocusOutPriceAsPercentageTextField(false, true);
+            sendMarginToModel();
+            model.onFocusOutPriceAsPercentageTextField(true, false);
+            showMarginInField();
+        });
+
         // =
         resultLabel = new AutoTooltipLabel("=");
         resultLabel.getStyleClass().add("opaque-icon-character");
@@ -1650,6 +1680,58 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         GridPane.setRowIndex(firstRowHBox, gridRow);
         GridPane.setMargin(firstRowHBox, new Insets(Layout.SEPARATED_FIRST_ROW_AND_GROUP_DISTANCE, 10, 0, 0));
         gridPane.getChildren().add(firstRowHBox);
+    }
+
+    private ToggleButton createMarginDirectionButton(String text, ToggleGroup group) {
+        ToggleButton button = new ToggleButton(text) {
+            @Override
+            public void fire() { // the selected choice stays selected, like a radio button
+                if (!isSelected()) super.fire();
+            }
+        };
+        button.getStyleClass().addAll("toggle-button-no-slider", "margin-direction-button");
+        button.setToggleGroup(group);
+        button.setFocusTraversable(false);
+        return button;
+    }
+
+    // a positive percentage means below the market price for an offer to buy, and above it for one to sell
+    private boolean isPositiveMarginSelected() {
+        boolean below = marginBelowButton.isSelected();
+        return model.getDataModel().isBuyOffer() == below;
+    }
+
+    // the field shows the percentage without its sign, which the below/above choice shows instead
+    private void showMarginInField() {
+        String margin = model.marketPriceMargin.get() == null ? "" : model.marketPriceMargin.get();
+        boolean negative = margin.startsWith("-");
+        updatingMargin = true;
+        marketBasedPriceTextField.setText(negative ? margin.substring(1) : margin);
+        boolean below = model.getDataModel().isBuyOffer() != negative;
+        (below ? marginBelowButton : marginAboveButton).setSelected(true);
+        updatingMargin = false;
+    }
+
+    private void sendMarginToModel() {
+        if (updatingMargin) return;
+        String text = marketBasedPriceTextField.getText() == null ? "" : marketBasedPriceTextField.getText().trim();
+        if (text.startsWith("-")) {
+            // a minus sign switches to the other side of the market price
+            text = text.substring(1);
+            updatingMargin = true;
+            (marginBelowButton.isSelected() ? marginAboveButton : marginBelowButton).setSelected(true);
+            String shown = text;
+            UserThread.execute(() -> {
+                updatingMargin = true;
+                marketBasedPriceTextField.setText(shown);
+                marketBasedPriceTextField.positionCaret(shown.length());
+                updatingMargin = false;
+            });
+            updatingMargin = false;
+        }
+        updatingMargin = true;
+        model.marketPriceMargin.set(text.isEmpty() || isPositiveMarginSelected() ? text : "-" + text);
+        updatingMargin = false;
     }
 
     private void updatePriceToggleButtons(boolean fixedPriceSelected) {
@@ -1683,6 +1765,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         }
 
         triggerPriceVBox.setVisible(!fixedPriceSelected);
+        // ExchangeZ: the button says what it switches to
+        priceTypeToggleButton.setText(Res.get(fixedPriceSelected ? "createOffer.priceType.useMarket" : "createOffer.priceType.useFixed"));
         model.onFixPriceToggleChange(fixedPriceSelected);
     }
 
@@ -1721,7 +1805,11 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         fakeXLabel.setVisible(false); // we just use it to get the same layout as the upper row
 
         // Fixed/Percentage toggle
-        priceTypeToggleButton = getIconButton(MaterialDesignIcon.SWAP_VERTICAL);
+        // ExchangeZ: a button that says what it does, instead of an arrow icon with a tooltip
+        priceTypeToggleButton = new AutoTooltipButton(Res.get("createOffer.priceType.useFixed"));
+        priceTypeToggleButton.setGraphic(getIcon(MaterialDesignIcon.SWAP_VERTICAL));
+        priceTypeToggleButton.getStyleClass().add("price-type-button");
+        priceTypeToggleButton.setMinWidth(Region.USE_PREF_SIZE);
         priceTypeToggleButton.setTooltip(new Tooltip(Res.get("createOffer.priceTypeToggle")));
         editOfferElements.add(priceTypeToggleButton);
         HBox.setMargin(priceTypeToggleButton, new Insets(25, 1.5, 0, 0));

@@ -3383,6 +3383,13 @@ textfield */
     -fx-background-color: derive(-bs-blue-transparent, -15%);
 }
 
+/* ExchangeZ: the below/above market choice over the percentage field, small enough to sit where its heading was */
+.toggle-button-no-slider.margin-direction-button {
+    -fx-pref-height: 22px;
+    -fx-padding: 1 10 1 10;
+    -fx-font-size: 0.85em;
+}
+
 #trade-fee-textfield {
     -fx-font-size: 1.077em;
     -fx-alignment: center-right;
