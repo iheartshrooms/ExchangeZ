@@ -44,7 +44,7 @@ First, both traders' coins go into the **trade escrow**. The screen counts **con
 
 ![Waiting for confirmations](images/trade-confirmations.png)
 
-Your **payment deadline** starts at 10 confirmations. The trade screen shows how much time you have left.
+Your **payment deadline** starts at 10 confirmations. It depends on the payment method, from 1 day to 8 days (see [How long a trade takes](payment-methods.md#how-long-a-trade-takes)). The trade screen shows how much time you have left.
 
 ## 4. Send the payment
 
