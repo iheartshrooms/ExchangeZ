@@ -87,10 +87,12 @@ public final class SwapSpend {
      * secret matching the lock, as in a refund.
      */
     public static byte[] findSecret(SwapScript lock, List<byte[]> inputItems) {
-        // a claim's items are: signature, secret, true, lock script
-        if (inputItems.size() != 4 || !Arrays.equals(inputItems.get(3), lock.getScript())) return null;
-        byte[] secret = inputItems.get(1);
-        return SwapSecret.matches(secret, lock.getSecretHash()) ? SwapSecret.copy(secret) : null;
+        // our own claims are: signature, secret, true, lock script; but a claim made by other software can
+        // order or add items differently and still be valid, so any item hashing to the lock's hash is the secret
+        for (byte[] item : inputItems) {
+            if (SwapSecret.matches(item, lock.getSecretHash())) return SwapSecret.copy(item);
+        }
+        return null;
     }
 
     // ------------------------------------ transaction building ------------------------------------

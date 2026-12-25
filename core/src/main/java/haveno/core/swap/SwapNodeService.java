@@ -838,7 +838,8 @@ public class SwapNodeService implements ReserveWallet {
     public long getSwapSpendFee() {
         double rate = FALLBACK_FEE_RATE;
         try {
-            JsonObject estimate = nodeClient.call("estimatesmartfee", 6).getAsJsonObject();
+            // a 2-block target: a swap's claims and refunds race a deadline, so they shouldn't wait for cheap blocks
+            JsonObject estimate = nodeClient.call("estimatesmartfee", 2).getAsJsonObject();
             if (estimate.has("feerate")) rate = estimate.get("feerate").getAsDouble();
         } catch (BtczRpcException e) {
             log.debug("No {} fee estimate: {}", coin.getDisplayName(), e.getMessage());

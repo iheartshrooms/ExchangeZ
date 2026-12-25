@@ -42,6 +42,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -428,6 +429,25 @@ public class BtczWalletService {
                     tx.has("time") ? tx.get("time").getAsLong() : 0));
         }
         return txs;
+    }
+
+    /**
+     * Returns the ids of this wallet's transactions (watched addresses included) in the blocks
+     * after the one holding the given transaction, and those still waiting in the mempool, with
+     * no limit on how many: everything that could have spent one of its outputs. Before the
+     * transaction confirms, the most recent 500.
+     */
+    public List<String> listTransactionIdsAfter(String txid) {
+        checkTxid(txid);
+        JsonObject tx = rpc.call("gettransaction", txid, true).getAsJsonObject();
+        Set<String> txids = new LinkedHashSet<>();
+        if (tx.has("blockhash") && !tx.get("blockhash").isJsonNull()) {
+            JsonObject since = rpc.call("listsinceblock", tx.get("blockhash").getAsString(), 1, true).getAsJsonObject();
+            for (JsonElement element : since.getAsJsonArray("transactions")) txids.add(element.getAsJsonObject().get("txid").getAsString());
+        } else {
+            for (BtczWalletTx walletTx : listTransactions(500, 0, true)) txids.add(walletTx.getTxid());
+        }
+        return new ArrayList<>(txids);
     }
 
     /**

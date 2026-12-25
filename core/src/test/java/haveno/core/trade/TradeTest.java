@@ -1791,9 +1791,9 @@ public class TradeTest {
         when(trade.getSeller()).thenReturn(seller);
         when(trade.getArbitrator()).thenReturn(arbitrator);
 
-        // the deadlines: 12 hours of Bitcoin (or Litecoin) blocks for the buyer, 6 hours of BitcoinZ blocks for the seller
-        assertEquals(72, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.BTC.getBlockSeconds()));
-        assertEquals(288, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.LTC.getBlockSeconds()));
+        // the deadlines: 24 hours of Bitcoin (or Litecoin) blocks for the buyer, 6 hours of BitcoinZ blocks for the seller
+        assertEquals(144, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.BTC.getBlockSeconds()));
+        assertEquals(576, SwapTradeService.toBlocks(SwapTradeService.BUYER_LOCK_TIME, SwapCoin.LTC.getBlockSeconds()));
         assertEquals(144, SwapTradeService.toBlocks(SwapTradeService.SELLER_LOCK_TIME, SwapTradeService.BTCZ_BLOCK_SECONDS));
 
         // the buyer's lock pays the seller with the secret and refunds the buyer; the seller's lock the other way round
@@ -1813,6 +1813,30 @@ public class TradeTest {
         String claim = SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0x76b809bbL);
         assertEquals(claim, SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0x76b809bbL));
         assertNotEquals(claim, SwapSpend.createClaim(SwapChain.BTCZ, sellerLock, lockTxid, 0, 40_000_000_000_000L, payTo, 10_000, buyerKey, secret, 0xe9ff75a6L));
+
+        // the seller reads the secret from the buyer's claim, also from a valid claim made by other software with other
+        // items or another true value than OP_1 (e.g. OP_2), so a buyer can't hide the secret from the seller's app
+        byte[] signature = new byte[71];
+        assertArrayEquals(secret, SwapSpend.findSecret(sellerLock, List.of(signature, secret, new byte[] {1}, sellerLock.getScript())));
+        assertArrayEquals(secret, SwapSpend.findSecret(sellerLock, List.of(signature, secret, new byte[] {2}, sellerLock.getScript())));
+        assertArrayEquals(secret, SwapSpend.findSecret(sellerLock, List.of(new byte[] {7}, signature, secret, new byte[] {1}, sellerLock.getScript())));
+        assertNull(SwapSpend.findSecret(sellerLock, List.of(signature, new byte[0], sellerLock.getScript()))); // a refund
+        assertNull(SwapSpend.findSecret(sellerLock, List.of(signature, SwapSecret.create(), new byte[] {1}, sellerLock.getScript())));
+        // every push opcode a node accepts in an input script is read
+        byte[] script = new byte[] {0x00, 0x4f, 0x51, 0x52, 0x60, 0x02, 0x0a, 0x0b, 0x4c, 0x01, 0x0c, 0x4d, 0x01, 0x00, 0x0d, 0x4e, 0x01, 0x00, 0x00, 0x00, 0x0e};
+        List<byte[]> pushes = SwapScript.parsePushes(script);
+        assertEquals(9, pushes.size());
+        assertArrayEquals(new byte[0], pushes.get(0));
+        assertArrayEquals(new byte[] {(byte) 0x81}, pushes.get(1));
+        assertArrayEquals(new byte[] {1}, pushes.get(2));
+        assertArrayEquals(new byte[] {2}, pushes.get(3));
+        assertArrayEquals(new byte[] {16}, pushes.get(4));
+        assertArrayEquals(new byte[] {0x0a, 0x0b}, pushes.get(5));
+        assertArrayEquals(new byte[] {0x0c}, pushes.get(6));
+        assertArrayEquals(new byte[] {0x0d}, pushes.get(7));
+        assertArrayEquals(new byte[] {0x0e}, pushes.get(8));
+        assertThrows(IllegalArgumentException.class, () -> SwapScript.parsePushes(new byte[] {(byte) 0xac})); // OP_CHECKSIG isn't a push
+        assertThrows(IllegalArgumentException.class, () -> SwapScript.parsePushes(new byte[] {0x4d, 0x05, 0x00, 0x01})); // runs past the end
 
         // a trader's lock is kept if it fits its role, and cannot change
         SwapTradeService service = new SwapTradeService(new SwapNodes(List.of()), mock(User.class));
@@ -1871,6 +1895,19 @@ public class TradeTest {
         TradePeer restoredRefunder = TradePeer.fromProto((protobuf.TradePeer) claimer.toProtoMessage(), new CoreProtoResolver());
         assertEquals(claimer.getSwapRefundTxId(), restoredRefunder.getSwapRefundTxId());
         assertEquals(claimer.getSwapRefundTxHex(), restoredRefunder.getSwapRefundTxHex());
+
+        // a lock counts as settled only once its trader's claim or refund has confirmed, not when it is sent, since a
+        // sent claim or refund can still lose the race to the other trader's spend
+        TradePeer locker = withLock(lock);
+        Trade lockerTrade = mock(Trade.class);
+        when(lockerTrade.getOffer()).thenReturn(offer);
+        when(lockerTrade.getSelf()).thenReturn(locker);
+        assertTrue(SwapTradeService.hasUnsettledLock(lockerTrade));
+        locker.setSwapClaimTxId("cc".repeat(32));
+        assertTrue(SwapTradeService.hasUnsettledLock(lockerTrade));
+        locker.setSwapSettled(true);
+        assertFalse(SwapTradeService.hasUnsettledLock(lockerTrade));
+        assertTrue(TradePeer.fromProto((protobuf.TradePeer) locker.toProtoMessage(), new CoreProtoResolver()).isSwapSettled());
     }
 
     @Test
@@ -2232,7 +2269,7 @@ public class TradeTest {
         assertEquals(CoreDisputesService.PayoutSuggestion.SELLER_GETS_ALL, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.SELLER_GETS_TRADE_AMOUNT));
         assertEquals(CoreDisputesService.PayoutSuggestion.CUSTOM, CoreDisputesService.toSwapPayoutSuggestion(CoreDisputesService.PayoutSuggestion.CUSTOM));
 
-        // a trader whose lock is out keeps watching the chains, and cannot complete the trade, until it claims or refunds
+        // a trader whose lock is out keeps watching the chains, and cannot complete the trade, until its claim or refund confirms
         Offer offer = mock(Offer.class);
         OfferPayload payload = mock(OfferPayload.class);
         when(trade.getOffer()).thenReturn(offer);
@@ -2245,9 +2282,8 @@ public class TradeTest {
         buyer.setSwapLock(buyer.getSwapLock().sent("cc".repeat(32), 0));
         assertTrue(SwapTradeService.hasUnsettledLock(trade));
         buyer.setSwapRefundTxId("dd".repeat(32));
-        assertFalse(SwapTradeService.hasUnsettledLock(trade));
-        buyer.setSwapRefundTxId(null);
-        buyer.setSwapClaimTxId("ee".repeat(32));
+        assertTrue(SwapTradeService.hasUnsettledLock(trade)); // sent, not yet confirmed
+        buyer.setSwapSettled(true);
         assertFalse(SwapTradeService.hasUnsettledLock(trade));
 
         // the arbitrator's payouts travel with its ruling

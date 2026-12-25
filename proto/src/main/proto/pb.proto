@@ -1938,6 +1938,7 @@ message TradePeer {
     string swap_claim_tx_hex = 57;
     string swap_refund_tx_id = 58; // ExchangeZ atomic swaps: this trader's refund of its own lock
     string swap_refund_tx_hex = 59;
+    bool swap_settled = 60; // ExchangeZ atomic swaps: this trader's claim or refund has confirmed
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////
