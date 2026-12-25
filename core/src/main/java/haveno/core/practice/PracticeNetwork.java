@@ -96,6 +96,7 @@ public class PracticeNetwork {
     static final BigDecimal ROBOT_COINS = new BigDecimal("1000000");
     static final BigDecimal ROBOT_MORE_COINS = new BigDecimal("500000");
     static final BigDecimal ROBOT_LOW_BALANCE = new BigDecimal("300000"); // enough for two more offers
+    static final BigDecimal ROBOT_LEAST_COINS = new BigDecimal("150000"); // enough for one more trade, worth sending
 
     static final int ROBOT_SECONDS = 10;
     static final int BLOCK_SECONDS = 15;
@@ -480,6 +481,12 @@ public class PracticeNetwork {
         List<String> addresses = new ArrayList<>();
         File funded = new File(robotApp.getDir(), "funded");
         BigDecimal amount = funded.exists() ? ROBOT_MORE_COINS : ROBOT_COINS;
+        // when the practice chain can't spare it all yet, what it can (it earns more with every block)
+        BigDecimal spare = networkRpc.call("getbalance").getAsBigDecimal().subtract(BigDecimal.ONE);
+        if (spare.compareTo(amount) < 0) {
+            if (spare.compareTo(ROBOT_LEAST_COINS) < 0) return;
+            amount = spare.setScale(0, RoundingMode.DOWN);
+        }
         for (int i = 0; i < pieces(amount); i++) addresses.add(robotRpc.call("getnewaddress").getAsString());
         sendCoins(addresses, amount);
         try {
