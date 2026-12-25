@@ -19,6 +19,7 @@ package haveno.desktop.app;
 
 import haveno.common.config.Config;
 import haveno.common.util.Utilities;
+import haveno.core.app.HavenoExecutable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +52,9 @@ public class AutoStart {
     private final File home;
 
     public AutoStart(Config config) {
-        this.launcher = config.practice ? null : findLauncher();
+        // the entry starts the launcher with no other options, so it's offered only in the app as it normally runs
+        boolean normalApp = config.baseCurrencyNetwork.isMainnet() && HavenoExecutable.DEFAULT_APP_NAME.equals(config.appName);
+        this.launcher = config.practice || !normalApp ? null : findLauncher();
         this.name = config.appName;
         this.home = new File(System.getProperty("user.home"));
     }

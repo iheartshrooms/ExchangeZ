@@ -487,11 +487,23 @@ task packageInstallers {
                     commandLine 'ln', '-s', 'bin/ExchangeZ', 'AppRun'
                 }
 
+                // the runtime at the front of the AppImage, pinned too: without --runtime-file, appimagetool would fetch
+                // AppImage's ever-changing "continuous" build unchecked
+                Map runtimeHashes = [
+                        'x86_64' : '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d',
+                        'aarch64': '00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444',
+                ]
+                String runtimeArch = osKey == 'linux-aarch64' ? 'aarch64' : 'x86_64'
+                File runtimeFile = new File("${jpackageTempDir}/appimage-runtime-${runtimeArch}")
+                ant.get(src: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${runtimeArch}", dest: runtimeFile)
+                String runtimeSHA256 = java.security.MessageDigest.getInstance('SHA-256').digest(runtimeFile.bytes).encodeHex().toString()
+                if (runtimeSHA256 != runtimeHashes[runtimeArch]) throw new GradleException("Checksum mismatch for the AppImage runtime: ${runtimeSHA256}")
+
                 project.exec {
                     // the CI machines can't mount the tool itself, so it unpacks and runs from there
                     environment 'APPIMAGE_EXTRACT_AND_RUN', '1'
                     environment 'ARCH', osKey == 'linux-aarch64' ? 'aarch64' : 'x86_64'
-                    commandLine "${AppImageToolBinary}", appDir, "${binariesFolderPath}/ExchangeZ-${appVersion}.AppImage"
+                    commandLine "${AppImageToolBinary}", '--runtime-file', runtimeFile, appDir, "${binariesFolderPath}/ExchangeZ-${appVersion}.AppImage"
                 }
             } else {
                 println "Your platform does not support AppImageTool ${AppImageToolVersion}"
