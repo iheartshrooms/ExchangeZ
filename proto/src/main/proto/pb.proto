@@ -2089,6 +2089,7 @@ message PreferencesPayload {
     int32 repeat_notification_sound_seconds = 81;
     bool auto_complete_trades = 82;
     map<string, string> swap_payout_address = 83; // ExchangeZ: the trader's own address per coin (BTCZ, BTC, LTC) for atomic swap payouts
+    map<string, string> trade_alert_settings = 84; // ExchangeZ: trade alert choices (on/off, desktop, each event) and the alert service code
 }
 
 message AutoConfirmSettings {

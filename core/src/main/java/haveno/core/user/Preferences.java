@@ -740,6 +740,20 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
         requestPersistence();
     }
 
+    /**
+     * ExchangeZ: a trade alert setting (see TradeAlertSettings), or null if never set.
+     */
+    @Nullable
+    public String getTradeAlertSetting(String key) {
+        return prefPayload.getTradeAlertSettingsMap().get(key);
+    }
+
+    public void setTradeAlertSetting(String key, @Nullable String value) {
+        if (value == null || value.isBlank()) prefPayload.getTradeAlertSettingsMap().remove(key);
+        else prefPayload.getTradeAlertSettingsMap().put(key, value.trim());
+        requestPersistence();
+    }
+
     public void setTagForPeer(String fullAddress, String tag) {
         prefPayload.getPeerTagMap().put(fullAddress, tag);
         requestPersistence();

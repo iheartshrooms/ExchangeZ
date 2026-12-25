@@ -27,6 +27,7 @@ import haveno.common.UserThread;
 import haveno.common.util.Utilities;
 import haveno.core.api.NotificationListener;
 import haveno.core.locale.Res;
+import haveno.core.notifications.tradealerts.TradeAlertSettings;
 import haveno.core.support.SupportType;
 import haveno.core.support.dispute.Dispute;
 import haveno.core.support.dispute.DisputeList;
@@ -765,6 +766,9 @@ public class NotificationCenter {
     // in-app cards go unseen while the window is minimized or in the background
     private void notifyDesktop(String headLine, String message) {
         if (DevEnv.isDevMode() || !Utilities.isLinux() || mainWindow == null || mainWindow.isFocused()) return;
+        // ExchangeZ: trade alerts on the computer take over these notices, so they don't come twice
+        TradeAlertSettings alerts = new TradeAlertSettings(preferences);
+        if (alerts.isEnabled() && alerts.isDesktop()) return;
         String appName = mainWindow instanceof Stage stage && stage.getTitle() != null ? stage.getTitle() : "Haveno";
         List<String> command = new ArrayList<>(List.of("notify-send", "--app-name=" + appName));
         if (!preferences.isUseSoundForNotifications()) command.add("--hint=int:suppress-sound:1");

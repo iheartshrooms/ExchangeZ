@@ -1,0 +1,12 @@
+# Keep settings, code and saved data private; setup.php is run once from the command line or with its password
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php)$">
+    Require all denied
+</FilesMatch>
+# Also any copy or variant of a settings or data file (config.php.txt, config.php.bak, codes.json...), and the
+# data folder's files even if its own .htaccess didn't get uploaded
+<FilesMatch "(^config|\.(json|lock|tmp|bak|txt|old|orig|swp|log)$|~$)">
+    Require all denied
+</FilesMatch>
+<IfModule mod_autoindex.c>
+    Options -Indexes
+</IfModule>
