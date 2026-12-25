@@ -30,6 +30,7 @@ import haveno.desktop.common.view.ViewLoader;
 import haveno.desktop.main.MainView;
 import haveno.desktop.main.presentation.SettingsPresentation;
 import haveno.desktop.main.settings.about.AboutView;
+import haveno.desktop.main.settings.alerts.AlertsView;
 import haveno.desktop.main.settings.network.NetworkSettingsView;
 import haveno.desktop.main.settings.preferences.PreferencesView;
 import javafx.beans.value.ChangeListener;
@@ -41,7 +42,7 @@ import javafx.scene.control.TabPane;
 @FxmlView
 public class SettingsView extends ActivatableView<TabPane, Void> {
     @FXML
-    Tab preferencesTab, networkTab, aboutTab;
+    Tab preferencesTab, networkTab, alertsTab, aboutTab;
     private final ViewLoader viewLoader;
     private final Navigation navigation;
     private Preferences preferences;
@@ -60,6 +61,7 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
         Accessibility.fixTabs(root);
         preferencesTab.setText(Res.get("settings.tab.preferences"));
         networkTab.setText(Res.get("settings.tab.network"));
+        alertsTab.setText(Res.get("settings.tab.alerts"));
         aboutTab.setText(Res.get("settings.tab.about"));
 
         navigationListener = (viewPath, data) -> {
@@ -79,6 +81,8 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
             navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
         else if (newValue == networkTab)
             navigation.navigateTo(MainView.class, SettingsView.class, NetworkSettingsView.class);
+        else if (newValue == alertsTab)
+            navigation.navigateTo(MainView.class, SettingsView.class, AlertsView.class);
         else if (newValue == aboutTab)
             navigation.navigateTo(MainView.class, SettingsView.class, AboutView.class);
     }
@@ -107,6 +111,7 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
 
         if (view instanceof PreferencesView) tab = preferencesTab;
         else if (view instanceof NetworkSettingsView) tab = networkTab;
+        else if (view instanceof AlertsView) tab = alertsTab;
         else if (view instanceof AboutView) tab = aboutTab;
         else throw new IllegalArgumentException("Navigation to " + viewClass + " is not supported");
 

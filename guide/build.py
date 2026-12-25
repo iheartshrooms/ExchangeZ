@@ -27,6 +27,7 @@ PAGES = [
     "buying",
     "selling",
     "swaps",
+    "alerts",
     "payment-methods",
     "fees",
     "safety",
@@ -34,6 +35,8 @@ PAGES = [
     "faq",
     "glossary",
     "arbitrators",
+    "privacy",
+    "terms",
 ]
 
 CSS = """

@@ -199,7 +199,8 @@ public class HttpClientImpl implements HttpClient {
                                        @Nullable String headerValue,
                                        long gen) throws IOException {
         long ts = System.currentTimeMillis();
-        log.debug("requestWithoutProxy: URL={}, param={}, httpMethod={}", baseUrl, param, httpMethod);
+        String loggedParam = toLoggedParam(param, httpMethod);
+        log.debug("requestWithoutProxy: URL={}, loggedParam={}, httpMethod={}", baseUrl, loggedParam, httpMethod);
         HttpURLConnection connection = null;
         try {
             String spec = httpMethod == HttpMethod.GET ? baseUrl + param : baseUrl;
@@ -231,9 +232,9 @@ public class HttpClientImpl implements HttpClient {
                 try (InputStream inputStream = connection.getInputStream()) {
                     response = convertInputStreamToString(inputStream);
                 }
-                log.debug("Response from {} with param {} took {} ms. Data size:{}, response: {}",
+                log.debug("Response from {} with loggedParam {} took {} ms. Data size:{}, response: {}",
                         baseUrl,
-                        param,
+                        loggedParam,
                         System.currentTimeMillis() - ts,
                         Utilities.readableFileSize(response.getBytes().length),
                         Utilities.toTruncatedString(response));
@@ -242,25 +243,25 @@ public class HttpClientImpl implements HttpClient {
                 try (InputStream errorStream = connection.getErrorStream()) {
                     if (errorStream != null) {
                         String error = convertInputStreamToString(errorStream);
-                        log.info("Received errorMsg '{}' with responseCode {} from {}. Response took: {} ms. param: {}",
+                        log.info("Received errorMsg '{}' with responseCode {} from {}. Response took: {} ms. loggedParam: {}",
                                 error,
                                 responseCode,
                                 baseUrl,
                                 System.currentTimeMillis() - ts,
-                                param);
+                                loggedParam);
                         throw new HttpException(error, responseCode);
                     } else {
-                        log.info("Response with responseCode {} from {}. Response took: {} ms. param: {}",
+                        log.info("Response with responseCode {} from {}. Response took: {} ms. loggedParam: {}",
                                 responseCode,
                                 baseUrl,
                                 System.currentTimeMillis() - ts,
-                                param);
+                                loggedParam);
                         throw new HttpException("Request failed", responseCode);
                     }
                 }
             }
         } catch (Throwable t) {
-            String message = "Error at requestWithoutProxy with url " + baseUrl + " and param " + param +
+            String message = "Error at requestWithoutProxy with url " + baseUrl + " and param " + loggedParam +
                     ". Throwable=" + t.getMessage();
             throw new IOException(message, t);
         } finally {
@@ -276,7 +277,8 @@ public class HttpClientImpl implements HttpClient {
                                       @Nullable String headerValue,
                                       long gen) throws IOException {
         long ts = System.currentTimeMillis();
-        log.debug("doRequestWithProxy: baseUrl={}, param={}, httpMethod={}", baseUrl, param, httpMethod);
+        String loggedParam = toLoggedParam(param, httpMethod);
+        log.debug("doRequestWithProxy: baseUrl={}, loggedParam={}, httpMethod={}", baseUrl, loggedParam, httpMethod);
         // This code is adapted from:
         //  http://stackoverflow.com/a/25203021/5616248
 
@@ -305,25 +307,25 @@ public class HttpClientImpl implements HttpClient {
                     response = convertInputStreamToString(httpResponse.getEntity().getContent());
                 }
                 if (statusCode == 200) {
-                    log.debug("Response from {} took {} ms. Data size:{}, response: {}, param: {}",
+                    log.debug("Response from {} took {} ms. Data size:{}, response: {}, loggedParam: {}",
                             baseUrl,
                             System.currentTimeMillis() - ts,
                             Utilities.readableFileSize(response.getBytes().length),
                             Utilities.toTruncatedString(response),
-                            param);
+                            loggedParam);
                     return response;
                 } else {
-                    log.info("Received errorMsg '{}' with statusCode {} from {}. Response took: {} ms. param: {}",
+                    log.info("Received errorMsg '{}' with statusCode {} from {}. Response took: {} ms. loggedParam: {}",
                             response,
                             statusCode,
                             baseUrl,
                             System.currentTimeMillis() - ts,
-                            param);
+                            loggedParam);
                     throw new HttpException(response, statusCode);
                 }
             }
         } catch (Throwable t) {
-            String message = "Error at doRequestWithProxy with url " + baseUrl + " and param " + param +
+            String message = "Error at doRequestWithProxy with url " + baseUrl + " and param " + loggedParam +
                     ". Throwable=" + t.getMessage();
             throw new IOException(message, t);
         } finally {
@@ -419,6 +421,11 @@ public class HttpClientImpl implements HttpClient {
                         .setResponseTimeout(Timeout.ofMilliseconds(readTimeoutMs))
                         .build())
                 .build());
+    }
+
+    // ExchangeZ: a POST body can hold something private (a trade alert code), so logs and errors give only its size
+    private static String toLoggedParam(String param, HttpMethod httpMethod) {
+        return httpMethod == HttpMethod.POST ? "(" + (param == null ? 0 : param.length()) + " characters)" : param;
     }
 
     private HttpUriRequest getHttpUriRequest(HttpMethod httpMethod, String baseUrl, String param)
