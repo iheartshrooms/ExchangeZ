@@ -51,6 +51,7 @@ import haveno.desktop.components.FundsTextField;
 import haveno.desktop.components.InfoInputTextField;
 import haveno.desktop.components.InputTextField;
 import haveno.desktop.components.TitledGroupBg;
+import haveno.desktop.components.paymentmethods.PaymentMethodForm;
 import haveno.desktop.main.MainView;
 import haveno.desktop.main.funds.FundsView;
 import haveno.desktop.main.funds.withdrawal.WithdrawalView;
@@ -154,6 +155,8 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
             tradeFeeDescriptionLabel, resultLabel, tradeFeeInXmrLabel, xLabel,
             fakeXLabel, extraInfoLabel;
     private InputTextField amountTextField, volumeTextField;
+    private TextField timeToPayTextField;
+    private VBox timeToPayBox;
     private TextField paymentMethodTextField, currencyTextField, priceTextField, priceAsPercentageTextField,
             amountRangeTextField;
     private FundsTextField totalToPayTextField;
@@ -322,6 +325,14 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     @Override
     public void initWithData(Offer offer) {
         model.initWithData(offer);
+        // a swap keeps its own deadlines, shown with its costs
+        boolean swap = PaymentMethod.ATOMIC_SWAP_ID.equals(offer.getPaymentMethod().getId());
+        timeToPayBox.setVisible(!swap);
+        timeToPayBox.setManaged(!swap);
+        timeToPayTextField.setText(PaymentMethodForm.getMaxTradePeriodText(offer.getPaymentMethod().getMaxTradePeriod()));
+        Text timeToPayText = new Text(timeToPayTextField.getText());
+        timeToPayText.setFont(timeToPayTextField.getFont());
+        timeToPayTextField.setMinWidth(Math.max(200, timeToPayText.getLayoutBounds().getWidth() + 40));
         priceAsPercentageInputBox.setVisible(offer.isUseMarketBasedPrice());
 
         if (OfferViewUtil.isShownAsSellOffer(model.getOffer())) {
@@ -904,6 +915,17 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
         hBox.setPadding(new Insets(10, 0, 10, 0));
 
         hBox.getChildren().add(tradeCurrencyTuple.second);
+
+        // ExchangeZ: how long the buyer will have to pay, and the seller to confirm, before taking the offer
+        timeToPayTextField = new JFXTextField();
+        timeToPayTextField.setMinWidth(200);
+        timeToPayTextField.setEditable(false);
+        timeToPayTextField.setMouseTransparent(true);
+        timeToPayTextField.setFocusTraversable(false);
+        timeToPayTextField.setTooltip(new Tooltip(Res.get("takeOffer.timeToPay.info")));
+        timeToPayBox = getTopLabelWithVBox(Res.get("takeOffer.timeToPay"), timeToPayTextField).second;
+        HBox.setMargin(timeToPayBox, new Insets(5, 0, 0, 0));
+        hBox.getChildren().add(timeToPayBox);
     }
 
     private void addAmountPriceGroup() {

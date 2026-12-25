@@ -66,6 +66,7 @@ import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.FormBuilder;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
+import javafx.beans.InvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
@@ -81,11 +82,13 @@ import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -97,6 +100,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 import lombok.Setter;
 import org.fxmisc.easybind.EasyBind;
@@ -122,7 +126,7 @@ import static haveno.desktop.util.FormBuilder.addTopLabelComboBox;
 import static haveno.desktop.util.FormBuilder.addTopLabelTextField;
 import static haveno.desktop.util.FormBuilder.getEditableValueBox;
 import static haveno.desktop.util.FormBuilder.getEditableValueBoxWithInfo;
-import static haveno.desktop.util.FormBuilder.getIconButton;
+import static haveno.desktop.util.FormBuilder.getIcon;
 import static haveno.desktop.util.FormBuilder.getIconForLabel;
 import static haveno.desktop.util.FormBuilder.getSmallIconForLabel;
 import static haveno.desktop.util.FormBuilder.getTradeInputBox;
@@ -143,6 +147,17 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     private BusyAnimation waitingForFundsSpinner;
     private AutoTooltipButton nextButton, cancelButton1, cancelButton2, placeOfferButton, fundFromSavingsWalletButton;
     private Button priceTypeToggleButton;
+    // ExchangeZ: the two linked price fields in one box, the one in use on top, with the switch between them
+    private VBox priceGroupBox, activePriceSlot, inactivePriceSlot;
+    private HBox priceSwitchRow;
+    private Label priceModeLabel;
+    // ExchangeZ: the trade bond and fee, shown as information under the amount and price, since neither can be changed
+    private HBox tradeCostsBox;
+    private Label tradeBondInfoLabel, tradeFeeInfoLabel;
+    private InvalidationListener tradeCostsListener;
+    private ToggleButton marginBelowButton, marginAboveButton;
+    private boolean updatingMargin;
+    private InvalidationListener marginFieldListener, marginModelListener;
     private InputTextField fixedPriceTextField, marketBasedPriceTextField, triggerPriceInputTextField;
     protected InputTextField amountTextField, minAmountTextField, volumeTextField, securityDepositInputTextField;
     private TextField currencyTextField;
@@ -551,7 +566,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         GridPane.setColumnSpan(secondRowHBox, 2); // keep same span as firstRowHBox so both rows shrink consistently
         priceTypeToggleButton.setVisible(false);
-        HBox.setMargin(priceTypeToggleButton, new Insets(16, -14, 0, 0));
+        priceSwitchRow.setVisible(false); // the offer is being reviewed: no switching
 
         resultLabel.getStyleClass().add("small");
         xLabel.getStyleClass().add("small");
@@ -685,7 +700,21 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().bindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().bindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().bindBidirectional(model.triggerPrice);
-        marketBasedPriceTextField.textProperty().bindBidirectional(model.marketPriceMargin);
+        tradeCostsListener = obs -> UserThread.execute(this::updateTradeCosts);
+        model.amount.addListener(tradeCostsListener);
+        model.volume.addListener(tradeCostsListener);
+        model.securityDeposit.addListener(tradeCostsListener);
+        model.tradeFeeInXmrWithFiat.addListener(tradeCostsListener);
+        model.minSecurityDepositMessage.addListener(tradeCostsListener);
+        if (swapFeesBox != null) swapFeesBox.visibleProperty().addListener(tradeCostsListener);
+        updateTradeCosts();
+        marginFieldListener = obs -> sendMarginToModel();
+        marginModelListener = obs -> {
+            if (!updatingMargin) showMarginInField();
+        };
+        marketBasedPriceTextField.textProperty().addListener(marginFieldListener);
+        model.marketPriceMargin.addListener(marginModelListener);
+        showMarginInField();
         volumeTextField.textProperty().bindBidirectional(model.volume);
         volumeTextField.promptTextProperty().bind(model.volumePromptLabel);
         totalToPayTextField.textProperty().bind(model.totalToPay);
@@ -747,7 +776,14 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().unbindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().unbindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().unbindBidirectional(model.triggerPrice);
-        marketBasedPriceTextField.textProperty().unbindBidirectional(model.marketPriceMargin);
+        model.amount.removeListener(tradeCostsListener);
+        model.volume.removeListener(tradeCostsListener);
+        model.securityDeposit.removeListener(tradeCostsListener);
+        model.tradeFeeInXmrWithFiat.removeListener(tradeCostsListener);
+        model.minSecurityDepositMessage.removeListener(tradeCostsListener);
+        if (swapFeesBox != null) swapFeesBox.visibleProperty().removeListener(tradeCostsListener);
+        marketBasedPriceTextField.textProperty().removeListener(marginFieldListener);
+        model.marketPriceMargin.removeListener(marginModelListener);
         marketBasedPriceLabel.prefWidthProperty().unbind();
         volumeTextField.textProperty().unbindBidirectional(model.volume);
         volumeTextField.promptTextProperty().unbindBidirectional(model.volume);
@@ -835,7 +871,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         priceAsPercentageFocusedListener = (o, oldValue, newValue) -> {
             if (GUIUtil.skipFocusOutValidation(marketBasedPriceTextField, getCancelButton(), oldValue, newValue)) return;
             model.onFocusOutPriceAsPercentageTextField(oldValue, newValue);
-            marketBasedPriceTextField.setText(model.marketPriceMargin.get());
+            showMarginInField();
         };
         volumeFocusedListener = (o, oldValue, newValue) -> {
             if (GUIUtil.skipFocusOutValidation(volumeTextField, getCancelButton(), oldValue, newValue)) return;
@@ -1049,6 +1085,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
                     !PaymentMethod.isFixedPriceOnly(model.getDataModel().paymentAccount.getPaymentMethod().getId());
             percentagePriceBox.setVisible(showPriceToggle);
             priceTypeToggleButton.setVisible(showPriceToggle);
+            priceSwitchRow.setVisible(showPriceToggle);
+            priceSwitchRow.setManaged(showPriceToggle);
+            inactivePriceSlot.setVisible(showPriceToggle);
+            inactivePriceSlot.setManaged(showPriceToggle);
             boolean fixedPriceSelected = !model.getDataModel().getUseMarketBasedPrice().get() || !showPriceToggle;
             updatePriceToggleButtons(fixedPriceSelected);
         }
@@ -1240,7 +1280,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         VBox tradeFeeFieldsBox = getTradeFeeFieldsBox();
         tradeFeeFieldsBox.setMinWidth(240);
-        securityDepositAndFeeBox.getChildren().addAll(getSecurityDepositBox(), tradeFeeFieldsBox);
+        VBox securityDepositBox = getSecurityDepositBox();
+        // ExchangeZ: on bitcoinz neither can be changed, so they're shown with the amount and price instead,
+        // the empty box stays to keep the room under the group title
+        if (!BtczOfferService.isBitcoinZ()) securityDepositAndFeeBox.getChildren().addAll(securityDepositBox, tradeFeeFieldsBox);
 
         // ExchangeZ atomic swaps: the bond's coin for this trade and every fee of the swap
         swapFeesBox = new SwapFeesBox(model.getDataModel().getSwapNodes(), account -> model.getDataModel().onSwapBondCoinChanged(account));
@@ -1625,6 +1668,24 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         percentagePriceBox = priceAsPercentageInputBoxTuple.second;
 
+        // ExchangeZ: below or above the market price is a choice of its own, instead of a minus sign in the field
+        // (one can still be typed: it switches the choice); it replaces the "% below market price" heading
+        ToggleGroup marginDirectionGroup = new ToggleGroup();
+        marginBelowButton = createMarginDirectionButton(Res.get("createOffer.price.belowMarket"), marginDirectionGroup);
+        marginAboveButton = createMarginDirectionButton(Res.get("createOffer.price.aboveMarket"), marginDirectionGroup);
+        HBox marginDirectionBox = new HBox(4, marginBelowButton, marginAboveButton);
+        marginDirectionBox.setAlignment(Pos.CENTER_LEFT);
+        percentagePriceBox.getChildren().set(0, marginDirectionBox);
+        editOfferElements.add(marginDirectionBox);
+        marginDirectionGroup.selectedToggleProperty().addListener((observable, oldToggle, newToggle) -> {
+            if (newToggle == null || updatingMargin) return;
+            // apply at once, as if the percentage had been typed
+            model.onFocusOutPriceAsPercentageTextField(false, true);
+            sendMarginToModel();
+            model.onFocusOutPriceAsPercentageTextField(true, false);
+            showMarginInField();
+        });
+
         // =
         resultLabel = new AutoTooltipLabel("=");
         resultLabel.getStyleClass().add("opaque-icon-character");
@@ -1652,6 +1713,125 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         gridPane.getChildren().add(firstRowHBox);
     }
 
+    private void addTradeCostsRow() {
+        tradeBondInfoLabel = new Label();
+        tradeBondInfoLabel.setWrapText(true);
+        tradeBondInfoLabel.getStyleClass().add("trade-costs-info");
+        tradeFeeInfoLabel = new Label();
+        tradeFeeInfoLabel.setWrapText(true);
+        tradeFeeInfoLabel.getStyleClass().add("trade-costs-info");
+        tradeCostsBox = new HBox(40, tradeBondInfoLabel, tradeFeeInfoLabel);
+        GridPane.setColumnSpan(tradeCostsBox, 2);
+        GridPane.setRowIndex(tradeCostsBox, ++gridRow);
+        GridPane.setMargin(tradeCostsBox, new Insets(0, 10, 4, 0));
+        gridPane.getChildren().add(tradeCostsBox);
+    }
+
+    private void updateTradeCosts() {
+        if (tradeCostsBox == null) return;
+        boolean known = model.getDataModel().getAmount().get() != null && model.getDataModel().getSecurityDeposit() != null
+                && model.getDataModel().getSecurityDeposit().signum() > 0;
+        tradeBondInfoLabel.setText(Res.get("createOffer.tradeCosts.bond", known ? model.getSecurityDepositWithFiat() : Res.get("createOffer.tradeCosts.bond.rule")));
+        String fee = model.tradeFeeInXmrWithFiat.get();
+        tradeFeeInfoLabel.setText(Res.get("createOffer.tradeCosts.fee", fee == null || fee.isEmpty() ? Res.get("createOffer.tradeCosts.fee.rule") : fee));
+        // a swap lists its bond and every fee in its own box
+        boolean show = swapFeesBox == null || !swapFeesBox.isVisible();
+        tradeCostsBox.setVisible(show);
+        tradeCostsBox.setManaged(show);
+    }
+
+    // how far below the top of the first row the amount fields and the × and = signs sit, beside the price box
+    private static final double PRICE_GROUP_FIELD_OFFSET = 28;
+    private static final double PRICE_GROUP_SIGN_OFFSET = 30;
+
+    private void buildPriceGroup() {
+        Label heading = new Label(Res.get("createOffer.priceGroup.title"));
+        heading.setGraphic(getIcon(MaterialDesignIcon.LINK_VARIANT));
+        heading.getStyleClass().add("price-group-heading");
+        activePriceSlot = new VBox();
+        inactivePriceSlot = new VBox();
+        Region lineLeft = new Region();
+        Region lineRight = new Region();
+        lineLeft.getStyleClass().add("price-group-line");
+        lineRight.getStyleClass().add("price-group-line");
+        HBox.setHgrow(lineLeft, Priority.ALWAYS);
+        HBox.setHgrow(lineRight, Priority.ALWAYS);
+        priceSwitchRow = new HBox(6, lineLeft, priceTypeToggleButton, lineRight);
+        priceSwitchRow.setAlignment(Pos.CENTER);
+        priceSwitchRow.setPadding(new Insets(8, 0, 0, 0));
+        priceModeLabel = new Label();
+        priceModeLabel.setWrapText(true);
+        priceModeLabel.getStyleClass().add("price-group-mode");
+        priceGroupBox = new VBox(0, heading, activePriceSlot, priceSwitchRow, inactivePriceSlot, priceModeLabel);
+        priceGroupBox.getStyleClass().add("price-group");
+        priceGroupBox.setMaxWidth(Region.USE_PREF_SIZE);
+        priceModeLabel.maxWidthProperty().bind(activePriceSlot.widthProperty());
+        // the price box takes the price field's place in the first row; the amounts and signs beside it line up
+        // with the price field in use, below the box's heading
+        firstRowHBox.getChildren().set(firstRowHBox.getChildren().indexOf(percentagePriceBox), priceGroupBox);
+        firstRowHBox.setAlignment(Pos.TOP_LEFT);
+        firstRowHBox.setFillHeight(false);
+        for (Node node : firstRowHBox.getChildren()) {
+            if (node == priceGroupBox) continue;
+            boolean sign = node == xLabel || node == resultLabel;
+            HBox.setMargin(node, new Insets(sign ? PRICE_GROUP_SIGN_OFFSET : PRICE_GROUP_FIELD_OFFSET, 0, 0, 0));
+        }
+        activePriceSlot.getChildren().setAll(percentagePriceBox);
+        inactivePriceSlot.getChildren().setAll(fixedPriceBox);
+    }
+
+    private ToggleButton createMarginDirectionButton(String text, ToggleGroup group) {
+        ToggleButton button = new ToggleButton(text) {
+            @Override
+            public void fire() { // the selected choice stays selected, like a radio button
+                if (!isSelected()) super.fire();
+            }
+        };
+        button.getStyleClass().addAll("toggle-button-no-slider", "margin-direction-button");
+        button.setToggleGroup(group);
+        button.setFocusTraversable(false);
+        return button;
+    }
+
+    // a positive percentage means below the market price for an offer to buy, and above it for one to sell
+    private boolean isPositiveMarginSelected() {
+        boolean below = marginBelowButton.isSelected();
+        return model.getDataModel().isBuyOffer() == below;
+    }
+
+    // the field shows the percentage without its sign, which the below/above choice shows instead
+    private void showMarginInField() {
+        String margin = model.marketPriceMargin.get() == null ? "" : model.marketPriceMargin.get();
+        boolean negative = margin.startsWith("-");
+        updatingMargin = true;
+        marketBasedPriceTextField.setText(negative ? margin.substring(1) : margin);
+        boolean below = model.getDataModel().isBuyOffer() != negative;
+        (below ? marginBelowButton : marginAboveButton).setSelected(true);
+        updatingMargin = false;
+    }
+
+    private void sendMarginToModel() {
+        if (updatingMargin) return;
+        String text = marketBasedPriceTextField.getText() == null ? "" : marketBasedPriceTextField.getText().trim();
+        if (text.startsWith("-")) {
+            // a minus sign switches to the other side of the market price
+            text = text.substring(1);
+            updatingMargin = true;
+            (marginBelowButton.isSelected() ? marginAboveButton : marginBelowButton).setSelected(true);
+            String shown = text;
+            UserThread.execute(() -> {
+                updatingMargin = true;
+                marketBasedPriceTextField.setText(shown);
+                marketBasedPriceTextField.positionCaret(shown.length());
+                updatingMargin = false;
+            });
+            updatingMargin = false;
+        }
+        updatingMargin = true;
+        model.marketPriceMargin.set(text.isEmpty() || isPositiveMarginSelected() ? text : "-" + text);
+        updatingMargin = false;
+    }
+
     private void updatePriceToggleButtons(boolean fixedPriceSelected) {
         int marketPriceAvailable = model.marketPriceAvailableProperty.get();
         fixedPriceSelected = fixedPriceSelected || (marketPriceAvailable == 0);
@@ -1661,28 +1841,18 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         percentagePriceBox.setDisable(fixedPriceSelected);
         fixedPriceBox.setDisable(!fixedPriceSelected);
 
+        // the field in use goes on top of the price box, the linked one below the switch
+        activePriceSlot.getChildren().setAll(fixedPriceSelected ? fixedPriceBox : percentagePriceBox);
+        inactivePriceSlot.getChildren().setAll(fixedPriceSelected ? percentagePriceBox : fixedPriceBox);
+        priceModeLabel.setText(Res.get(fixedPriceSelected ? "createOffer.priceGroup.fixed" : "createOffer.priceGroup.market"));
         if (fixedPriceSelected) {
-            firstRowHBox.getChildren().remove(percentagePriceBox);
-            secondRowHBox.getChildren().remove(fixedPriceBox);
-
-            if (!firstRowHBox.getChildren().contains(fixedPriceBox))
-                firstRowHBox.getChildren().add(2, fixedPriceBox);
-            if (!secondRowHBox.getChildren().contains(percentagePriceBox))
-                secondRowHBox.getChildren().add(2, percentagePriceBox);
-
             model.triggerPrice.set("");
             model.onTriggerPriceTextFieldChanged();
-        } else {
-            firstRowHBox.getChildren().remove(fixedPriceBox);
-            secondRowHBox.getChildren().remove(percentagePriceBox);
-
-            if (!firstRowHBox.getChildren().contains(percentagePriceBox))
-                firstRowHBox.getChildren().add(2, percentagePriceBox);
-            if (!secondRowHBox.getChildren().contains(fixedPriceBox))
-                secondRowHBox.getChildren().add(2, fixedPriceBox);
         }
 
         triggerPriceVBox.setVisible(!fixedPriceSelected);
+        // ExchangeZ: the button says what it switches to
+        priceTypeToggleButton.setText(Res.get(fixedPriceSelected ? "createOffer.priceType.useMarket" : "createOffer.priceType.useFixed"));
         model.onFixPriceToggleChange(fixedPriceSelected);
     }
 
@@ -1714,6 +1884,18 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         editOfferElements.add(minAmountBtcLabel);
 
         Tuple2<Label, VBox> amountInputBoxTuple = getTradeInputBox(minAmountValueCurrencyBox, Res.get("createOffer.amountPriceBox.minAmountDescription"));
+        // ExchangeZ: what the minimum amount means, behind an info icon
+        Label minAmountDescription = amountInputBoxTuple.first;
+        Text minAmountInfoIcon = getIcon(MaterialDesignIcon.INFORMATION_OUTLINE);
+        minAmountDescription.setGraphic(minAmountInfoIcon);
+        minAmountDescription.setContentDisplay(ContentDisplay.RIGHT);
+        Tooltip minAmountTooltip = new Tooltip(Res.get("createOffer.amountPriceBox.minAmountDescription.info"));
+        minAmountTooltip.setWrapText(true);
+        minAmountTooltip.setMaxWidth(360);
+        minAmountTooltip.setShowDelay(Duration.millis(150));
+        minAmountTooltip.setShowDuration(Duration.INDEFINITE);
+        // on the icon, since the label's own tooltip is only used to show text that doesn't fit
+        Tooltip.install(minAmountInfoIcon, minAmountTooltip);
 
         fakeXLabel = new Label();
         fakeXIcon = getIconForLabel(MaterialDesignIcon.CLOSE, "2em", fakeXLabel);
@@ -1721,10 +1903,13 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         fakeXLabel.setVisible(false); // we just use it to get the same layout as the upper row
 
         // Fixed/Percentage toggle
-        priceTypeToggleButton = getIconButton(MaterialDesignIcon.SWAP_VERTICAL);
+        // ExchangeZ: a button that says what it does, instead of an arrow icon with a tooltip
+        priceTypeToggleButton = new AutoTooltipButton(Res.get("createOffer.priceType.useFixed"));
+        priceTypeToggleButton.setGraphic(getIcon(MaterialDesignIcon.SWAP_VERTICAL));
+        priceTypeToggleButton.getStyleClass().add("price-type-button");
+        priceTypeToggleButton.setMinWidth(Region.USE_PREF_SIZE);
         priceTypeToggleButton.setTooltip(new Tooltip(Res.get("createOffer.priceTypeToggle")));
         editOfferElements.add(priceTypeToggleButton);
-        HBox.setMargin(priceTypeToggleButton, new Insets(25, 1.5, 0, 0));
         priceTypeToggleButton.setOnAction((actionEvent) ->
                 updatePriceToggleButtons(model.getDataModel().getUseMarketBasedPrice().getValue()));
 
@@ -1744,12 +1929,20 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         secondRowHBox = new HBox();
         secondRowHBox.setSpacing(5);
         secondRowHBox.setAlignment(Pos.CENTER_LEFT);
-        secondRowHBox.getChildren().addAll(amountInputBoxTuple.second, fakeXLabel, fixedPriceBox, priceTypeToggleButton, triggerPriceVBox);
+        priceTypeToggleButton.setTooltip(new Tooltip(Res.get("createOffer.priceTypeToggle")));
+        HBox.setMargin(priceTypeToggleButton, Insets.EMPTY);
+        buildPriceGroup();
+        // keeps the auto-pause price under the amount it is compared with, past the price box
+        Region priceGroupSpacer = new Region();
+        priceGroupSpacer.minWidthProperty().bind(priceGroupBox.widthProperty().add(resultLabel.widthProperty()).add(5));
+        secondRowHBox.getChildren().addAll(amountInputBoxTuple.second, fakeXLabel, priceGroupSpacer, triggerPriceVBox);
         GridPane.setColumnSpan(secondRowHBox, 2);
         GridPane.setRowIndex(secondRowHBox, ++gridRow);
         GridPane.setColumnIndex(secondRowHBox, 0);
         GridPane.setMargin(secondRowHBox, new Insets(0, 10, 10, 0));
         gridPane.getChildren().add(secondRowHBox);
+
+        if (BtczOfferService.isBitcoinZ()) addTradeCostsRow();
     }
 
     private VBox getTradeFeeFieldsBox() {

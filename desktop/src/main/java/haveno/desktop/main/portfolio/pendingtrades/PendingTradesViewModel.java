@@ -32,6 +32,7 @@ import haveno.core.offer.OfferUtil;
 import haveno.core.trade.ClosedTradableManager;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
+import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.trade.TradeUtil;
 import haveno.core.user.User;
 import haveno.core.util.FormattingUtils;
@@ -254,6 +255,28 @@ public class PendingTradesViewModel extends ActivatableWithDataModel<PendingTrad
 
     String getMarketLabel(PendingTradesListItem item) {
         return item == null ? "" : tradeUtil.getMarketDescription(item.getTrade());
+    }
+
+    /**
+     * ExchangeZ: what the open trades list shows in "Time left" for a trade: the time left to pay and confirm,
+     * empty once that time doesn't matter (a swap, which keeps its own deadlines, a dispute, a confirmed payment).
+     */
+    public String getTimeLeftText(Trade trade) {
+        if (trade.getOffer() == null || !trade.isInitialized()) return "";
+        if (PaymentMethod.ATOMIC_SWAP_ID.equals(trade.getOffer().getPaymentMethod().getId())) return "";
+        if (trade.getDisputeState().isRequested() || trade.isPaymentReceived()) return "";
+        if (!trade.isDepositsFinalized()) return Res.get("portfolio.pending.tradeView.notStarted");
+        long remaining = tradeUtil.getRemainingTradeDuration(trade);
+        if (remaining <= 0) return Res.get("portfolio.pending.tradeView.expired");
+        long minutes = remaining / 60_000;
+        return Res.get("portfolio.pending.tradeView.timeRemaining", minutes / 1440, minutes / 60 % 24, minutes % 60);
+    }
+
+    /**
+     * ExchangeZ: whether a trade's time to pay and confirm is more than half used (or over).
+     */
+    public boolean isTimeLeftShort(Trade trade) {
+        return trade.isDepositsFinalized() && !trade.isPaymentReceived() && tradeUtil.getRemainingTradeDurationAsPercentage(trade) >= 0.5;
     }
 
     public long getRemainingTradeDuration() {

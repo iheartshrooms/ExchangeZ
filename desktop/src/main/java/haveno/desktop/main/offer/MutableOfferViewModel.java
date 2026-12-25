@@ -1102,6 +1102,11 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
         );
     }
 
+    // ExchangeZ: the bond and what it is worth, without the percentage (on bitcoinz it's usually the $1 minimum)
+    public String getSecurityDepositWithFiat() {
+        return OfferViewModelUtil.getTradeFeeWithFiatEquivalent(offerUtil, dataModel.getSecurityDeposit(), xmrFormatter);
+    }
+
     public String getSecurityDepositWithCode() {
         return HavenoUtils.formatXmr(dataModel.getSecurityDeposit(), true);
     }

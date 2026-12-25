@@ -255,7 +255,7 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
     - **Translations** (for now): the other languages still have Haveno-era wording, and about 440 newer texts are English in every language. Until translators in the community refresh them, the app starts in English for new users, marks the other languages "(partly translated)" in Settings, and warns when one is chosen. CONTRIBUTING.md asks for help.
     - **Version number** (done): ExchangeZ is numbered on its own from 0.1.0 (step 12a).
 22. **Security and legal review** (before launch; the README already lists it): an independent review of the escrow, swap and reserve code, and a check of what the guide, the fee document and the float fund page promise.
-23. **Launch infrastructure** (before mainnet; not needed for practice mode):
+23. **Launch infrastructure** (before mainnet; not needed for practice mode; decided for ExchangeZ on 25 December 2026: next, as version 0.2, since 0.1.0 shipped without it and its live network has no seed nodes. 0.1.1 says so in the app instead of Haveno's "no filter object" warning, with a button to open practice mode):
     - **Seed nodes:** at least two, running all the time, so new apps can find the network. These need small servers (the IONOS web hosting can't run them).
     - **ExchangeZ's own keys** for the network's privileged messages: alerts and update notices (step 19), filters, arbitrator registration and account signing. The lists for BitcoinZ mainnet are empty today ("keys are chosen by whoever runs the BitcoinZ network"). Who holds each key is decided and written down.
     - **The first arbitrators:** registered with their keys, each with a BTCZ (and BTC/LTC) payout address.
@@ -268,7 +268,8 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
 - 18 (Haveno updates) first.
 - Then 12 with practice mode and 19 (installer, practice, updates).
 - Then 13 (trade alerts) and 24 (Linux and macOS installers), then the 0.1.0 practice preview.
-- Then 14–17 (features), then 7 (BTCZ ⇄ XMR), then 21–23 before launch.
+- Then 0.1.1 (the app says the live network isn't running yet), then 23 as 0.2 (the live network).
+- Then 14–17 (features), then 7 (BTCZ ⇄ XMR), then 22 (audit and legal review) before 1.0.
 - After the 1.0 release: 25 (phone app).
 - Step 20 (float fund page) can be done at any point.
 

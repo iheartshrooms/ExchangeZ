@@ -109,6 +109,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -186,6 +187,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -1690,6 +1692,96 @@ public class GUIUtil {
     public static void applyTableStyle(TableView<?> tableView, boolean applyRoundedArc) {
         if (applyRoundedArc) applyRoundedTable(tableView);
         applyEdgeColumnStyleClasses(tableView);
+        applyColumnAutoFit(tableView);
+    }
+
+    // ExchangeZ: a column grows to fit its heading and what its rows show, up to this width
+    private static final double AUTO_FIT_MAX_COLUMN_WIDTH = 320;
+    // cells stretching their content to the column (e.g. full-width buttons) ask for about this much, so they don't count
+    private static final double AUTO_FIT_FILL_WIDTH = 1000;
+    // the heading's side padding and room for the sort arrow
+    private static final double AUTO_FIT_HEADER_EXTRA = 42;
+
+    // ExchangeZ: shares a table's width out in proportion to what each column needs (its heading and the rows on
+    // screen when they first appear) instead of equally, and keeps those proportions when the window is resized; a
+    // trader who drags a column divider keeps their widths
+    private static <T> void applyColumnAutoFit(TableView<T> tableView) {
+        if (tableView.getColumnResizePolicy() == TableView.CONSTRAINED_RESIZE_POLICY) {
+            tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        }
+        AtomicBoolean fittedToRows = new AtomicBoolean(false);
+        Runnable fit = () -> {
+            if (fittedToRows.get() || tableView.getSkin() == null || tableView.getWidth() <= 0) return;
+            List<TableCell<?, ?>> cells = new ArrayList<>();
+            for (Node node : tableView.lookupAll(".table-cell")) {
+                if (node instanceof TableCell<?, ?> cell && !cell.isEmpty() && cell.isVisible()) cells.add(cell);
+            }
+            List<TableColumn<T, ?>> columns = new ArrayList<>(tableView.getVisibleLeafColumns());
+            double[] needed = new double[columns.size()];
+            for (int i = 0; i < columns.size(); i++) {
+                TableColumn<T, ?> column = columns.get(i);
+                double width = getColumnHeaderWidth(column);
+                for (TableCell<?, ?> cell : cells) {
+                    if (cell.getTableColumn() != column) continue;
+                    double cellWidth = cell.prefWidth(-1);
+                    if (cellWidth < AUTO_FIT_FILL_WIDTH) width = Math.max(width, Math.min(cellWidth, AUTO_FIT_MAX_COLUMN_WIDTH));
+                }
+                needed[i] = Math.min(column.getMaxWidth(), Math.max(column.getMinWidth(), width));
+                column.setPrefWidth(needed[i]);
+            }
+            shareTableWidth(tableView, columns, needed);
+            if (!cells.isEmpty()) fittedToRows.set(true);
+        };
+        InvalidationListener later = obs -> UserThread.runAfter(fit, 300, TimeUnit.MILLISECONDS);
+        tableView.skinProperty().addListener(later);
+        tableView.widthProperty().addListener((observable, oldWidth, newWidth) -> {
+            if (oldWidth.doubleValue() <= 0 && newWidth.doubleValue() > 0) later.invalidated(null);
+        });
+        tableView.itemsProperty().addListener((observable, oldItems, newItems) -> {
+            if (newItems != null) newItems.addListener(later);
+            later.invalidated(null);
+        });
+        if (tableView.getItems() != null) tableView.getItems().addListener(later);
+        later.invalidated(null);
+    }
+
+    // gives each column its share of the table's width: everything they need when it fits, in proportion beyond
+    // that; when it doesn't fit, each gets its minimum plus a share of the rest in proportion to what it lacks
+    private static <T> void shareTableWidth(TableView<T> tableView, List<TableColumn<T, ?>> columns, double[] needed) {
+        Node verticalBar = tableView.lookup(".scroll-bar:vertical");
+        double available = tableView.getWidth() - tableView.snappedLeftInset() - tableView.snappedRightInset()
+                - (verticalBar != null && verticalBar.isVisible() ? verticalBar.getLayoutBounds().getWidth() : 0) - 1;
+        double neededSum = 0;
+        double minSum = 0;
+        for (int i = 0; i < columns.size(); i++) {
+            neededSum += needed[i];
+            minSum += columns.get(i).getMinWidth();
+        }
+        if (neededSum <= 0 || available <= minSum) return;
+        TableView.ResizeFeatures<T> features = new TableView.ResizeFeatures<>(tableView, null, 0.0);
+        for (int i = 0; i < columns.size(); i++) {
+            TableColumn<T, ?> column = columns.get(i);
+            double width;
+            if (neededSum <= available) {
+                width = needed[i] * available / neededSum;
+            } else {
+                double lacking = neededSum - minSum;
+                width = column.getMinWidth() + (lacking <= 0 ? 0 : (needed[i] - column.getMinWidth()) * (available - minSum) / lacking);
+            }
+            features.setColumnWidth(column, Math.min(column.getMaxWidth(), width));
+        }
+    }
+
+    private static double getColumnHeaderWidth(TableColumn<?, ?> column) {
+        Node graphic = column.getGraphic();
+        double width;
+        if (graphic != null) {
+            width = graphic.prefWidth(-1);
+        } else {
+            Text text = new Text(column.getText() == null ? "" : column.getText());
+            width = text.getLayoutBounds().getWidth();
+        }
+        return width + AUTO_FIT_HEADER_EXTRA;
     }
 
     // rounds the table without clipping it, so css can draw a shadow around it: css rounds the header and a clip

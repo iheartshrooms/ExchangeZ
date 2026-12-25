@@ -2386,6 +2386,17 @@ textfield */
     -fx-background-color: -bs-color-table-header-background;
 }
 
+/* ExchangeZ: a thin line between column headings shows where to drag to change a column's width */
+.table-view .column-header-background .column-header {
+    -fx-border-color: transparent -bs-color-column-divider transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-border-insets: 8 0 8 0;
+}
+
+.table-view .column-header-background .column-header.last-column {
+    -fx-border-width: 0;
+}
+
 /* horizontal scrollbars are never needed and are flickering at scaling so lets turn them off */
 .table-view > .scroll-bar:horizontal {
     -fx-opacity: 0;
@@ -3370,6 +3381,50 @@ textfield */
 
 .toggle-button-no-slider:selected:hover, .toggle-button-no-slider:selected:focus-visible {
     -fx-background-color: derive(-bs-blue-transparent, -15%);
+}
+
+/* ExchangeZ: the trade bond and fee under the amount and price on the create offer screen */
+.trade-costs-info {
+    -fx-text-fill: -bs-rd-font-dark-gray;
+    -fx-font-size: 0.923em;
+}
+
+/* ExchangeZ: the linked price fields' box on the create offer screen */
+.price-group {
+    -fx-border-color: -bs-color-primary;
+    -fx-border-width: 1;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
+    -fx-padding: 8 12 10 12;
+}
+
+.price-group-heading {
+    -fx-text-fill: -bs-color-primary;
+    -fx-font-size: 0.85em;
+}
+
+.price-group-heading .glyph-icon {
+    -fx-fill: -bs-color-primary;
+}
+
+.price-group-line {
+    -fx-border-color: -bs-color-hairline;
+    -fx-border-width: 1 0 0 0;
+    -fx-max-height: 1;
+    -fx-pref-height: 1;
+}
+
+.price-group-mode {
+    -fx-text-fill: -bs-rd-font-dark-gray;
+    -fx-font-size: 0.85em;
+    -fx-padding: 8 0 0 0;
+}
+
+/* ExchangeZ: the below/above market choice over the percentage field, small enough to sit where its heading was */
+.toggle-button-no-slider.margin-direction-button {
+    -fx-pref-height: 22px;
+    -fx-padding: 1 10 1 10;
+    -fx-font-size: 0.85em;
 }
 
 #trade-fee-textfield {

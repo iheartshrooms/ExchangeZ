@@ -11,14 +11,14 @@ Click **Sell BTCZ**, pick **Money (fiat)** or **Crypto**, then click **Create of
 ![Creating an offer](images/create-offer.png)
 
 - **Amount:** the most BTCZ you want to sell in this offer.
-- **Minimum amount:** the smallest trade you accept. A buyer can take any amount between the two. Leave it equal to the amount if you only want to sell all at once.
-- **Price:** either a **fixed price**, or a **% above or below the market price**, which follows the market until someone takes the offer.
+- **Minimum amount:** the smallest trade you accept. A buyer can take any amount between the two, and the rest stays on offer. Leave it equal to the amount if you only want to sell all at once. Hover over the ⓘ next to it for a reminder.
+- **Price:** the two price fields sit in one box because they're linked: change one and the other updates. The field on top is the one you set. Pick **Below market** or **Above market** and type a %, and your price follows the market until someone takes the offer. Or click **Use a fixed price instead** to type a price that stays the same.
 - For money (fiat) offers, ExchangeZ rounds the money amount to the cent and adjusts the BTCZ amounts to match, so they may change very slightly after you type them. Cash at an ATM and HalCash are the exception: they round to 10 units, because ATMs pay out notes.
 - **Auto-pause price (optional):** with a market-based price, your offer pauses by itself if the market price moves past this.
 
 Under the options you can also make a **private offer (needs a passphrase)**: only people you give the passphrase to can take it.
 
-Click **Next step**. ExchangeZ shows your trade fee and trade bond. As the person who posts the offer, you pay the lower fee (0.1%, or nothing for atomic swaps).
+Under the amount and price, ExchangeZ shows your **trade bond** (you get it back when the trade completes) and your **trade fee**. Neither can be changed: [Fees and the trade bond](fees.md) lists how they are worked out. As the person who posts the offer, you pay the lower fee (0.1%, or nothing for atomic swaps).
 
 ## 2. Post it
 

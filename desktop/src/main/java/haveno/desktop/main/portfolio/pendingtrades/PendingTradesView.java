@@ -22,6 +22,7 @@ import com.google.inject.name.Named;
 import com.jfoenix.controls.JFXBadge;
 import com.jfoenix.controls.JFXButton;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
+import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
@@ -68,9 +69,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javafx.beans.InvalidationListener;
+import javafx.beans.WeakInvalidationListener;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
+import javafx.beans.property.LongProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleLongProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -132,6 +137,8 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
     private final boolean useDevPrivilegeKeys;
     private final boolean useDevModeHeader;
     private final Preferences preferences;
+    private final LongProperty timeLeftClock = new SimpleLongProperty();
+    private Timer timeLeftTicker;
     @FXML
     FilterBox filterBox;
     @FXML
@@ -141,6 +148,8 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
             marketColumn, roleColumn, paymentMethodColumn, tradeIdColumn, dateColumn, chatColumn, moveTradeToFailedColumn;
     @FXML
     TableColumn<PendingTradesListItem, PendingTradesListItem.TradeStatus> statusColumn;
+    @FXML
+    TableColumn<PendingTradesListItem, PendingTradesListItem> timeLeftColumn;
     @FXML
     ScrollPane scrollView;
     @FXML
@@ -215,6 +224,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
         marketColumn.setGraphic(new AutoTooltipLabel(Res.get("shared.market")));
         roleColumn.setGraphic(new AutoTooltipLabel(Res.get("portfolio.pending.role")));
         statusColumn.setGraphic(new AutoTooltipLabel(Res.get("shared.state")));
+        timeLeftColumn.setGraphic(new AutoTooltipLabel(Res.get("portfolio.pending.timeLeft")));
         dateColumn.setGraphic(new AutoTooltipLabel(Res.get("shared.dateTime")));
         tradeIdColumn.setGraphic(new AutoTooltipLabel(Res.get("shared.tradeId")));
         paymentMethodColumn.setGraphic(new AutoTooltipLabel(Res.get("shared.paymentMethod")));
@@ -231,6 +241,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
         setMarketColumnCellFactory();
         setRoleColumnCellFactory();
         setStatusColumnCellFactory();
+        setTimeLeftColumnCellFactory();
         setAvatarColumnCellFactory();
         setChatColumnCellFactory();
         setRemoveTradeColumnCellFactory();
@@ -347,6 +358,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
     @Override
     protected void activate() {
         active = true;
+        timeLeftTicker = UserThread.runPeriodically(() -> timeLeftClock.set(timeLeftClock.get() + 1), 30);
         ObservableList<PendingTradesListItem> list = model.dataModel.list;
         // clear a filtered-out selection before the table can select a neighboring trade
         list.addListener(tradesListChangeListener);
@@ -458,6 +470,8 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
     @Override
     protected void deactivate() {
         active = false;
+        if (timeLeftTicker != null) timeLeftTicker.stop();
+        timeLeftTicker = null;
         tradeSelectionRequest++;
         tradeToSelect = null;
         notificationCenter.setViewedTradeId(null);
@@ -1104,6 +1118,42 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                         };
                     }
                 });
+    }
+
+    // ExchangeZ: the time left to pay and confirm, so a trader with several trades sees which needs them first;
+    // cells update every 30 seconds while the list is shown
+    private void setTimeLeftColumnCellFactory() {
+        timeLeftColumn.setCellValueFactory(item -> new ReadOnlyObjectWrapper<>(item.getValue()));
+        timeLeftColumn.setComparator(Comparator.comparingLong(item -> {
+            Trade trade = item.getTrade();
+            return model.getTimeLeftText(trade).isEmpty() || !trade.isDepositsFinalized() || trade.getMaxTradePeriodDate() == null
+                    ? Long.MAX_VALUE : trade.getMaxTradePeriodDate().getTime();
+        }));
+        timeLeftColumn.setCellFactory(column -> new TableCell<>() {
+            private final InvalidationListener tick = obs -> show(getItem());
+
+            {
+                timeLeftClock.addListener(new WeakInvalidationListener(tick));
+            }
+
+            @Override
+            public void updateItem(PendingTradesListItem item, boolean empty) {
+                super.updateItem(item, empty);
+                show(empty ? null : item);
+            }
+
+            private void show(PendingTradesListItem item) {
+                if (item == null || isEmpty()) {
+                    setGraphic(null);
+                    setAccessibleText(null);
+                    return;
+                }
+                Label label = new AutoTooltipLabel(model.getTimeLeftText(item.getTrade()));
+                if (model.isTimeLeftShort(item.getTrade())) label.getStyleClass().add("trade-status-overdue");
+                setAccessibleText(label.getText());
+                setGraphic(label);
+            }
+        });
     }
 
     private void setStatusColumnCellFactory() {

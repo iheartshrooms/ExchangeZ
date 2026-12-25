@@ -49,10 +49,9 @@ public class SupportInfoWindow extends HeroInfoWindow<SupportInfoWindow> {
                         Res.get("supportInfoWindow.arbitration.title"),
                         Res.get("supportInfoWindow.arbitration.body")),
                 createSeparator(),
-                createFeatureRow(MaterialDesignIcon.ACCOUNT_MULTIPLE,
+                withCommunityLinks(createFeatureRow(MaterialDesignIcon.ACCOUNT_MULTIPLE,
                         ACCENT_ORANGE,
                         Res.get("supportInfoWindow.community.title"),
-                        Res.get("supportInfoWindow.community.body"),
-                        Res.get("supportInfoWindow.community.link"), MATRIX_URL));
+                        Res.get("supportInfoWindow.community.body"))));
     }
 }

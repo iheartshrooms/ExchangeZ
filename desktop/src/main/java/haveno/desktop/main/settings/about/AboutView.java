@@ -72,10 +72,10 @@ private final FilterManager filterManager;
         GridPane.setHalignment(label, HPos.LEFT);
         hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.contribute"), AppInfo.REPOSITORY);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
-        // ExchangeZ: the BitcoinZ community chats
-        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.telegram"), AppInfo.TELEGRAM);
-        GridPane.setColumnSpan(hyperlinkWithIcon, 2);
+        // ExchangeZ: the BitcoinZ community chats, Discord first
         hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.discord"), AppInfo.DISCORD);
+        GridPane.setColumnSpan(hyperlinkWithIcon, 2);
+        hyperlinkWithIcon = addHyperlinkWithIcon(root, ++gridRow, Res.get("setting.about.telegram"), AppInfo.TELEGRAM);
         GridPane.setColumnSpan(hyperlinkWithIcon, 2);
 
         boolean isXmr = Res.getBaseCurrencyCode().equals("XMR");

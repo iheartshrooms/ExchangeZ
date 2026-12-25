@@ -32,7 +32,7 @@ import static spark.Spark.port;
 
 public class RelayMain {
     private static final Logger log = LoggerFactory.getLogger(RelayMain.class);
-    private static final String VERSION = "0.1.0";
+    private static final String VERSION = "0.1.1";
     private static RelayService relayService;
 
     static {

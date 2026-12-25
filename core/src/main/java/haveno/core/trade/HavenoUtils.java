@@ -353,6 +353,15 @@ public class HavenoUtils {
         return formatXmr(atomicUnits.longValueExact(), appendCode, decimalPlaces);
     }
 
+    /**
+     * ExchangeZ: an amount rounded down to whole coins, for limits worked out from US dollar amounts, which
+     * otherwise show many decimals.
+     */
+    public static long roundDownToWholeCoins(long atomicUnits) {
+        long coin = getBaseCoin().toAtomicUnits(1).longValueExact();
+        return atomicUnits - atomicUnits % coin;
+    }
+
     public static String formatXmr(long atomicUnits) {
         return formatXmr(atomicUnits, false, 0);
     }
