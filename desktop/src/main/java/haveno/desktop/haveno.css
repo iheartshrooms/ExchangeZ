@@ -3383,6 +3383,12 @@ textfield */
     -fx-background-color: derive(-bs-blue-transparent, -15%);
 }
 
+/* ExchangeZ: the trade bond and fee under the amount and price on the create offer screen */
+.trade-costs-info {
+    -fx-text-fill: -bs-rd-font-dark-gray;
+    -fx-font-size: 0.923em;
+}
+
 /* ExchangeZ: the linked price fields' box on the create offer screen */
 .price-group {
     -fx-border-color: -bs-color-primary;

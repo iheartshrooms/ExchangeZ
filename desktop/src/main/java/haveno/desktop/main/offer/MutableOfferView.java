@@ -82,6 +82,7 @@ import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
@@ -99,6 +100,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 import lombok.Setter;
 import org.fxmisc.easybind.EasyBind;
@@ -149,6 +151,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     private VBox priceGroupBox, activePriceSlot, inactivePriceSlot;
     private HBox priceSwitchRow;
     private Label priceModeLabel;
+    // ExchangeZ: the trade bond and fee, shown as information under the amount and price, since neither can be changed
+    private HBox tradeCostsBox;
+    private Label tradeBondInfoLabel, tradeFeeInfoLabel;
+    private InvalidationListener tradeCostsListener;
     private ToggleButton marginBelowButton, marginAboveButton;
     private boolean updatingMargin;
     private InvalidationListener marginFieldListener, marginModelListener;
@@ -694,6 +700,14 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().bindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().bindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().bindBidirectional(model.triggerPrice);
+        tradeCostsListener = obs -> UserThread.execute(this::updateTradeCosts);
+        model.amount.addListener(tradeCostsListener);
+        model.volume.addListener(tradeCostsListener);
+        model.securityDeposit.addListener(tradeCostsListener);
+        model.tradeFeeInXmrWithFiat.addListener(tradeCostsListener);
+        model.minSecurityDepositMessage.addListener(tradeCostsListener);
+        if (swapFeesBox != null) swapFeesBox.visibleProperty().addListener(tradeCostsListener);
+        updateTradeCosts();
         marginFieldListener = obs -> sendMarginToModel();
         marginModelListener = obs -> {
             if (!updatingMargin) showMarginInField();
@@ -762,6 +776,12 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         minAmountTextField.textProperty().unbindBidirectional(model.minAmount);
         fixedPriceTextField.textProperty().unbindBidirectional(model.price);
         triggerPriceInputTextField.textProperty().unbindBidirectional(model.triggerPrice);
+        model.amount.removeListener(tradeCostsListener);
+        model.volume.removeListener(tradeCostsListener);
+        model.securityDeposit.removeListener(tradeCostsListener);
+        model.tradeFeeInXmrWithFiat.removeListener(tradeCostsListener);
+        model.minSecurityDepositMessage.removeListener(tradeCostsListener);
+        if (swapFeesBox != null) swapFeesBox.visibleProperty().removeListener(tradeCostsListener);
         marketBasedPriceTextField.textProperty().removeListener(marginFieldListener);
         model.marketPriceMargin.removeListener(marginModelListener);
         marketBasedPriceLabel.prefWidthProperty().unbind();
@@ -1260,7 +1280,10 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
         VBox tradeFeeFieldsBox = getTradeFeeFieldsBox();
         tradeFeeFieldsBox.setMinWidth(240);
-        securityDepositAndFeeBox.getChildren().addAll(getSecurityDepositBox(), tradeFeeFieldsBox);
+        VBox securityDepositBox = getSecurityDepositBox();
+        // ExchangeZ: on bitcoinz neither can be changed, so they're shown with the amount and price instead,
+        // the empty box stays to keep the room under the group title
+        if (!BtczOfferService.isBitcoinZ()) securityDepositAndFeeBox.getChildren().addAll(securityDepositBox, tradeFeeFieldsBox);
 
         // ExchangeZ atomic swaps: the bond's coin for this trade and every fee of the swap
         swapFeesBox = new SwapFeesBox(model.getDataModel().getSwapNodes(), account -> model.getDataModel().onSwapBondCoinChanged(account));
@@ -1690,6 +1713,33 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         gridPane.getChildren().add(firstRowHBox);
     }
 
+    private void addTradeCostsRow() {
+        tradeBondInfoLabel = new Label();
+        tradeBondInfoLabel.setWrapText(true);
+        tradeBondInfoLabel.getStyleClass().add("trade-costs-info");
+        tradeFeeInfoLabel = new Label();
+        tradeFeeInfoLabel.setWrapText(true);
+        tradeFeeInfoLabel.getStyleClass().add("trade-costs-info");
+        tradeCostsBox = new HBox(40, tradeBondInfoLabel, tradeFeeInfoLabel);
+        GridPane.setColumnSpan(tradeCostsBox, 2);
+        GridPane.setRowIndex(tradeCostsBox, ++gridRow);
+        GridPane.setMargin(tradeCostsBox, new Insets(0, 10, 4, 0));
+        gridPane.getChildren().add(tradeCostsBox);
+    }
+
+    private void updateTradeCosts() {
+        if (tradeCostsBox == null) return;
+        boolean known = model.getDataModel().getAmount().get() != null && model.getDataModel().getSecurityDeposit() != null
+                && model.getDataModel().getSecurityDeposit().signum() > 0;
+        tradeBondInfoLabel.setText(Res.get("createOffer.tradeCosts.bond", known ? model.getSecurityDepositWithFiat() : Res.get("createOffer.tradeCosts.bond.rule")));
+        String fee = model.tradeFeeInXmrWithFiat.get();
+        tradeFeeInfoLabel.setText(Res.get("createOffer.tradeCosts.fee", fee == null || fee.isEmpty() ? Res.get("createOffer.tradeCosts.fee.rule") : fee));
+        // a swap lists its bond and every fee in its own box
+        boolean show = swapFeesBox == null || !swapFeesBox.isVisible();
+        tradeCostsBox.setVisible(show);
+        tradeCostsBox.setManaged(show);
+    }
+
     // how far below the top of the first row the amount fields and the × and = signs sit, beside the price box
     private static final double PRICE_GROUP_FIELD_OFFSET = 28;
     private static final double PRICE_GROUP_SIGN_OFFSET = 30;
@@ -1834,6 +1884,18 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         editOfferElements.add(minAmountBtcLabel);
 
         Tuple2<Label, VBox> amountInputBoxTuple = getTradeInputBox(minAmountValueCurrencyBox, Res.get("createOffer.amountPriceBox.minAmountDescription"));
+        // ExchangeZ: what the minimum amount means, behind an info icon
+        Label minAmountDescription = amountInputBoxTuple.first;
+        Text minAmountInfoIcon = getIcon(MaterialDesignIcon.INFORMATION_OUTLINE);
+        minAmountDescription.setGraphic(minAmountInfoIcon);
+        minAmountDescription.setContentDisplay(ContentDisplay.RIGHT);
+        Tooltip minAmountTooltip = new Tooltip(Res.get("createOffer.amountPriceBox.minAmountDescription.info"));
+        minAmountTooltip.setWrapText(true);
+        minAmountTooltip.setMaxWidth(360);
+        minAmountTooltip.setShowDelay(Duration.millis(150));
+        minAmountTooltip.setShowDuration(Duration.INDEFINITE);
+        // on the icon, since the label's own tooltip is only used to show text that doesn't fit
+        Tooltip.install(minAmountInfoIcon, minAmountTooltip);
 
         fakeXLabel = new Label();
         fakeXIcon = getIconForLabel(MaterialDesignIcon.CLOSE, "2em", fakeXLabel);
@@ -1879,6 +1941,8 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         GridPane.setColumnIndex(secondRowHBox, 0);
         GridPane.setMargin(secondRowHBox, new Insets(0, 10, 10, 0));
         gridPane.getChildren().add(secondRowHBox);
+
+        if (BtczOfferService.isBitcoinZ()) addTradeCostsRow();
     }
 
     private VBox getTradeFeeFieldsBox() {
