@@ -55,6 +55,36 @@ Every trade is at least **$1**. The most a single trade can be depends on how ea
 
 Limits are in US dollars, converted to BTCZ at the market price. They may go up as the market grows.
 
+## How long a trade takes
+
+A trade has three waits:
+
+1. **The escrow:** the BTCZ must be safely in escrow before the buyer pays. That takes 10 BitcoinZ confirmations, about **25 minutes**, for every payment method.
+2. **The payment:** the buyer sends the money and the seller waits for it to arrive. This depends on the payment method, and is most of the time a trade takes.
+3. **The payout:** once the seller confirms the payment arrived, the coins are paid out within a few minutes.
+
+Each payment method gives the buyer a **payment deadline**, counted from the moment the escrow is ready. Halfway through, the trade screen warns both traders, and sends a [trade alert](alerts.md) if you set them up. If the deadline passes without the trade being finished, either trader can open a dispute (see [Disputes](disputes.md)).
+
+| Payment method | Payment deadline | How fast the money usually arrives |
+| --- | --- | --- |
+| Atomic swap (BTC, LTC) | not used: swaps follow their own [times and deadlines](swaps.md#how-long-it-takes) | about 1 hour in all |
+| Other crypto | 1 day | minutes to an hour, depending on the coin |
+| Cash App, PayPal, Venmo, Revolut | 1 day | minutes |
+| Amazon eGift card | 1 day | minutes |
+| SEPA Instant | 1 day | seconds to minutes |
+| Zelle | 4 days | minutes, sometimes up to a few days for a first payment |
+| National bank transfer | 4 days | the same day to a few working days |
+| Western Union, MoneyGram | 4 days | minutes to hours, once the seller collects it |
+| Cash at ATM, cash deposit | 4 days | hours to a day |
+| Face to face | 4 days | when you meet |
+| SEPA bank transfer | 6 days | one or two working days |
+| SWIFT (international transfer) | 7 days | a few working days |
+| Pay by mail, US postal money order | 8 days | several days |
+
+So with both traders at their computers, a trade by a fast payment app takes about **half an hour to an hour**; a bank transfer can take **a few days**. Weekends and bank holidays add to bank transfers.
+
+In [practice mode](practice.md) everything runs much faster, so you can try a whole trade in minutes.
+
 ## Trusted accounts
 
 Some payments, like bank transfers and payment apps, can be **reversed by the sender's bank** after the trade is over. This is called a chargeback, and it's how scammers try to get BTCZ for free.

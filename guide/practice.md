@@ -18,10 +18,25 @@ The first time, it gets BitcoinZ ready the same way the real app does (see [Gett
 
 - **1,000,000 practice BTCZ** in your wallet, a few seconds after it starts. **Get more practice coins** in the banner adds 250,000 more, until the practice network has given out all of its coins (about 3.5 million in all). Then **Start practice over** gives you a fresh start.
 - **1 practice BTC and 50 practice LTC** for [atomic swaps](swaps.md) (see below). **Get more practice coins** adds a quarter of that too.
-- **A new block every 15 seconds**, so confirmations take minutes instead of hours.
+- **A new block every 15 seconds**, so confirmations take minutes instead of hours (see [Practice mode is faster](#practice-mode-is-faster) below).
 - **Fixed practice prices**, shown as "Fixed practice price" under the price at the top.
 
 Practice addresses start with **tm**. They only exist in practice mode: you can't send practice coins to a real wallet, or real coins to practice mode.
+
+### Practice mode is faster
+
+Everything in practice mode is sped up, so a whole trade takes minutes. The steps and buttons are the same as in a real trade; only the waiting is shorter.
+
+| | Practice mode | Real trade |
+| --- | --- | --- |
+| A new BitcoinZ block | every 15 seconds | about every 2.5 minutes |
+| Waiting for the escrow (10 confirmations) | about 2½ minutes | about 25 minutes |
+| Payment deadline | 1 minute for each day (Zelle's 4 days: 4 minutes) | the real days (see [How long a trade takes](payment-methods.md#how-long-a-trade-takes)) |
+| The money itself | pretend: the robot "pays" in about 20 seconds | a real payment, from minutes to days |
+| Your trade partner | a robot that answers in about 20 seconds | a person, who may take minutes or hours |
+| An arbitrator's decision | about a minute | often hours, sometimes a day or more |
+| Swap deadlines | in blocks, so they pass in minutes | the real hours (6 and 24) |
+
 
 ## Starting over
 
