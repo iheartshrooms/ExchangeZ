@@ -58,7 +58,14 @@ anyone, including whoever builds the app.
    - The Windows and Linux x86_64 files are always there. The macOS and Linux ARM (`aarch64`) ones are
      added only if GitHub managed to build them; GitHub often has no free Mac. If one is missing and
      you want it in this release, delete the draft and run step 2 again.
-4. **Sign each installer.** In Kleopatra, choose **File → Sign/Encrypt…**, pick the installer, then:
+4. **Check the downloads are the ones GitHub built.** On GitHub, open **Actions**, then the run that
+   made the draft, then the **draft-release** job, and expand **Show each installer's SHA-256**. On
+   your computer, open a command prompt in the download folder and run, for each installer,
+   `certutil -hashfile exchangez-v0.2.0-windows-x86_64-installer.exe SHA256`. The long code must
+   match the one GitHub shows for that file. If any doesn't, don't sign anything: tell the
+   developers. (The release page can be changed by anyone with write access to the repository; the
+   build's record can't.)
+5. **Sign each installer.** In Kleopatra, choose **File → Sign/Encrypt…**, pick the installer, then:
    - tick **Sign as:** with the `ExchangeZ releases` key;
    - untick **Encrypt**;
    - tick **Text output (ASCII armor)** under **Output files** (on some versions: "Create signed
@@ -74,13 +81,13 @@ anyone, including whoever builds the app.
    them too.
 
    From a command prompt, this does the same: `gpg --armor --detach-sign exchangez-v0.2.0-windows-x86_64-installer.exe`
-5. **Check the signature.** In Kleopatra, choose **File → Decrypt/Verify…** and pick the `.asc` file.
+6. **Check the signature.** In Kleopatra, choose **File → Decrypt/Verify…** and pick the `.asc` file.
    It should say the signature is valid and made by `ExchangeZ releases`.
-6. **Add the signatures to the draft.** In the draft release, drag each `.asc` file into
+7. **Add the signatures to the draft.** In the draft release, drag each `.asc` file into
    **Attach binaries**, next to its installer.
-7. **Write the release notes** in plain words: what's new, what's fixed, and anything traders
+8. **Write the release notes** in plain words: what's new, what's fixed, and anything traders
    should do. Replace the placeholder text the workflow put there.
-8. **Publish.** Click **Publish release**. Within a day, every ExchangeZ app that checks for updates
+9. **Publish.** Click **Publish release**. Within a day, every ExchangeZ app that checks for updates
    offers the new version, downloads it through Tor, checks the signature, and asks the trader
    before installing.
 

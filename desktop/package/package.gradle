@@ -373,6 +373,7 @@ task packageInstallers {
             )
 
             executeCmd(jPackageFilePath + commonOpts + windowsOpts + " --verbose > desktop/build/output.txt --type exe")
+            requireInstaller(binariesFolderPath, '.exe')
         } else if (Os.isFamily(Os.FAMILY_MAC)) {
             // See https://docs.oracle.com/en/java/javase/14/jpackage/override-jpackage-resources.html
             // for details of "--resource-dir"
@@ -388,6 +389,10 @@ task packageInstallers {
             File infoPlist = new File(macResources, 'Info.plist')
             infoPlist.text = infoPlist.text.replace('APP_VERSION', appVersion)
 
+            // Apple's tools refuse a version starting with 0, so a 0.x.y version is packaged as 1.x.y; what people see in
+            // Finder and the About box is still the real version, from Info.plist and the app itself
+            String macPackageVersion = appVersion.startsWith('0.') ? '1' + appVersion.substring(1) : appVersion
+            String macCommonOpts = commonOpts.replace(" --app-version ${appVersion}", " --app-version ${macPackageVersion}")
             String macOpts = new String(
                     " --resource-dir \"${macResources}\"" +
                             " --icon \"${macResources}/ExchangeZ.icns\"" +
@@ -396,7 +401,8 @@ task packageInstallers {
                             bitcoinzContent
             )
 
-            executeCmd(jPackageFilePath + commonOpts + macOpts + " --type dmg")
+            executeCmd(jPackageFilePath + macCommonOpts + macOpts + " --type dmg")
+            requireInstaller(binariesFolderPath, '.dmg')
         } else {
             String linuxOpts = new String(
                     " --icon ${packageDir}/linux/icon.png" +
@@ -421,6 +427,7 @@ task packageInstallers {
             executeCmd(jPackageFilePath + commonOpts + linuxOpts +
                     " --linux-deb-maintainer noreply@iheartshrooms.com" +
                     " --type deb")
+            requireInstaller(binariesFolderPath, '.deb')
 
             // Clean jpackage temp folder, needs to be empty for the next packaging step (AppImage)
             jpackageTempDir.deleteDir()
@@ -499,6 +506,7 @@ task packageInstallers {
                     " --linux-package-deps /usr/bin/notify-send" +
                     " --linux-rpm-license-type AGPLv3" + // https://fedoraproject.org/wiki/Licensing:Main?rd=Licensing#Good_Licenses
                     " --type rpm")
+            requireInstaller(binariesFolderPath, '.rpm')
 
             // ExchangeZ: no Flatpak for now; Haveno's Flatpak recipe (package/linux/exchange.haveno.Haveno.yml) builds
             // Haveno from its own sources and would need its own work to bundle the BitcoinZ node
@@ -527,6 +535,13 @@ task packageInstallers {
         binariesFolderPath.traverse {
             println it.path
         }
+    }
+}
+
+// ExchangeZ: jpackage skips an installer it can't make with only a message, so each one is checked for
+def requireInstaller(File folder, String extension) {
+    if (!folder.listFiles().any { it.name.endsWith(extension) }) {
+        throw new GradleException("No ${extension} installer was made; see jpackage's message above")
     }
 }
 
