@@ -382,15 +382,17 @@ public class TraditionalAccountsView extends PaymentAccountsView<GridPane, Tradi
                 if (BtczOfferService.isBitcoinZ()) {
                     // bitcoinz buyers get a share of the limit until their account has been trusted for two months
                     limitsInfoKey = "payment.limits.info.btcz";
-                    initialLimit = HavenoUtils.formatXmr(new BigDecimal(maxTradeLimit).multiply(BtczTradeRules.NEW_ACCOUNT_LIMIT_PCT)
-                            .setScale(0, RoundingMode.FLOOR).toBigIntegerExact(), true);
+                    initialLimit = HavenoUtils.formatXmr(HavenoUtils.roundDownToWholeCoins(new BigDecimal(maxTradeLimit)
+                            .multiply(BtczTradeRules.NEW_ACCOUNT_LIMIT_PCT).setScale(0, RoundingMode.FLOOR).longValueExact()), true);
                 }
             }
 
+            // ExchangeZ: bitcoinz limits come from us dollar amounts, so they're shown in whole coins
+            boolean whole = BtczOfferService.isBitcoinZ();
             new Popup().information(Res.get(limitsInfoKey,
                     initialLimit,
-                    HavenoUtils.formatXmr(maxTradeLimitSecondMonth, true),
-                    HavenoUtils.formatXmr(maxTradeLimit, true)))
+                    HavenoUtils.formatXmr(whole ? HavenoUtils.roundDownToWholeCoins(maxTradeLimitSecondMonth.longValueExact()) : maxTradeLimitSecondMonth.longValueExact(), true),
+                    HavenoUtils.formatXmr(whole ? HavenoUtils.roundDownToWholeCoins(maxTradeLimit.longValueExact()) : maxTradeLimit.longValueExact(), true)))
                     .width(700)
                     .closeButtonText(Res.get("shared.cancel"))
                     .actionButtonText(Res.get("shared.iUnderstand"))

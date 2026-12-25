@@ -18,6 +18,7 @@
 package haveno.desktop.components.paymentmethods;
 
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
+import haveno.common.config.Config;
 import haveno.common.util.Tuple3;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitness;
@@ -155,11 +156,21 @@ public abstract class PaymentMethodForm {
     public static InfoTextField addOpenTradeDuration(GridPane gridPane,
                                                      int gridRow,
                                                      Offer offer) {
-        long hours = offer.getPaymentMethod().getMaxTradePeriod() / 3600_000;
         final Tuple3<Label, InfoTextField, VBox> labelInfoTextFieldVBoxTuple3 =
                 addTopLabelInfoTextField(gridPane, gridRow, Res.get("payment.maxPeriod"),
-                        getTimeText(hours), -Layout.FLOATING_LABEL_DISTANCE);
+                        getMaxTradePeriodText(offer.getPaymentMethod().getMaxTradePeriod()), -Layout.FLOATING_LABEL_DISTANCE);
         return labelInfoTextFieldVBoxTuple3.second;
+    }
+
+    /**
+     * A payment method's time to pay and confirm, in words. In practice mode a day lasts a minute (PaymentMethod),
+     * so there it's given in minutes rather than as "0 hours".
+     */
+    public static String getMaxTradePeriodText(long maxTradePeriodMillis) {
+        if (Config.baseCurrencyNetwork().isLocal() && maxTradePeriodMillis < TimeUnit.HOURS.toMillis(1)) {
+            return Res.get("payment.maxPeriod.practice", Math.max(1, maxTradePeriodMillis / 60_000));
+        }
+        return getTimeText(maxTradePeriodMillis / 3600_000);
     }
 
     private static String getTimeText(long hours) {
@@ -176,7 +187,6 @@ public abstract class PaymentMethodForm {
 
     protected String getLimitationsText() {
         final PaymentAccount paymentAccount = getPaymentAccount();
-        long hours = paymentAccount.getMaxTradePeriod() / 3600_000;
         final TradeCurrency tradeCurrency;
         if (paymentAccount.getSingleTradeCurrency() != null)
             tradeCurrency = paymentAccount.getSingleTradeCurrency();
@@ -193,16 +203,16 @@ public abstract class PaymentMethodForm {
 
         final String limitationsText = paymentAccount instanceof AssetAccount ?
                 Res.get("payment.maxPeriodAndLimitCrypto",
-                        getTimeText(hours),
-                        HavenoUtils.formatXmr(accountAgeWitnessService.getMyTradeLimit(
-                            paymentAccount, tradeCurrency.getCode(), OfferDirection.BUY, false), true))
+                        getMaxTradePeriodText(paymentAccount.getMaxTradePeriod()),
+                        HavenoUtils.formatXmr(HavenoUtils.roundDownToWholeCoins(accountAgeWitnessService.getMyTradeLimit(
+                            paymentAccount, tradeCurrency.getCode(), OfferDirection.BUY, false)), true))
                 :
                 Res.get("payment.maxPeriodAndLimit",
-                        getTimeText(hours),
-                        HavenoUtils.formatXmr(accountAgeWitnessService.getMyTradeLimit(
-                                paymentAccount, tradeCurrency.getCode(), OfferDirection.BUY, false), true),
-                        HavenoUtils.formatXmr(accountAgeWitnessService.getMyTradeLimit(
-                                paymentAccount, tradeCurrency.getCode(), OfferDirection.SELL, false), true),
+                        getMaxTradePeriodText(paymentAccount.getMaxTradePeriod()),
+                        HavenoUtils.formatXmr(HavenoUtils.roundDownToWholeCoins(accountAgeWitnessService.getMyTradeLimit(
+                                paymentAccount, tradeCurrency.getCode(), OfferDirection.BUY, false)), true),
+                        HavenoUtils.formatXmr(HavenoUtils.roundDownToWholeCoins(accountAgeWitnessService.getMyTradeLimit(
+                                paymentAccount, tradeCurrency.getCode(), OfferDirection.SELL, false)), true),
                         DisplayUtils.formatAccountAge(accountAge));
         return limitationsText;
     }

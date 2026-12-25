@@ -1711,31 +1711,65 @@ public class GUIUtil {
         }
         AtomicBoolean fittedToRows = new AtomicBoolean(false);
         Runnable fit = () -> {
-            if (fittedToRows.get() || tableView.getSkin() == null) return;
+            if (fittedToRows.get() || tableView.getSkin() == null || tableView.getWidth() <= 0) return;
             List<TableCell<?, ?>> cells = new ArrayList<>();
             for (Node node : tableView.lookupAll(".table-cell")) {
                 if (node instanceof TableCell<?, ?> cell && !cell.isEmpty() && cell.isVisible()) cells.add(cell);
             }
-            for (TableColumn<T, ?> column : tableView.getVisibleLeafColumns()) {
-                double needed = getColumnHeaderWidth(column);
+            List<TableColumn<T, ?>> columns = new ArrayList<>(tableView.getVisibleLeafColumns());
+            double[] needed = new double[columns.size()];
+            for (int i = 0; i < columns.size(); i++) {
+                TableColumn<T, ?> column = columns.get(i);
+                double width = getColumnHeaderWidth(column);
                 for (TableCell<?, ?> cell : cells) {
                     if (cell.getTableColumn() != column) continue;
                     double cellWidth = cell.prefWidth(-1);
-                    if (cellWidth < AUTO_FIT_FILL_WIDTH) needed = Math.max(needed, Math.min(cellWidth, AUTO_FIT_MAX_COLUMN_WIDTH));
+                    if (cellWidth < AUTO_FIT_FILL_WIDTH) width = Math.max(width, Math.min(cellWidth, AUTO_FIT_MAX_COLUMN_WIDTH));
                 }
-                column.setPrefWidth(Math.max(column.getMinWidth(), needed));
+                needed[i] = Math.min(column.getMaxWidth(), Math.max(column.getMinWidth(), width));
+                column.setPrefWidth(needed[i]);
             }
+            shareTableWidth(tableView, columns, needed);
             if (!cells.isEmpty()) fittedToRows.set(true);
-            tableView.requestLayout();
         };
         InvalidationListener later = obs -> UserThread.runAfter(fit, 300, TimeUnit.MILLISECONDS);
         tableView.skinProperty().addListener(later);
+        tableView.widthProperty().addListener((observable, oldWidth, newWidth) -> {
+            if (oldWidth.doubleValue() <= 0 && newWidth.doubleValue() > 0) later.invalidated(null);
+        });
         tableView.itemsProperty().addListener((observable, oldItems, newItems) -> {
             if (newItems != null) newItems.addListener(later);
             later.invalidated(null);
         });
         if (tableView.getItems() != null) tableView.getItems().addListener(later);
         later.invalidated(null);
+    }
+
+    // gives each column its share of the table's width: everything they need when it fits, in proportion beyond
+    // that; when it doesn't fit, each gets its minimum plus a share of the rest in proportion to what it lacks
+    private static <T> void shareTableWidth(TableView<T> tableView, List<TableColumn<T, ?>> columns, double[] needed) {
+        Node verticalBar = tableView.lookup(".scroll-bar:vertical");
+        double available = tableView.getWidth() - tableView.snappedLeftInset() - tableView.snappedRightInset()
+                - (verticalBar != null && verticalBar.isVisible() ? verticalBar.getLayoutBounds().getWidth() : 0) - 1;
+        double neededSum = 0;
+        double minSum = 0;
+        for (int i = 0; i < columns.size(); i++) {
+            neededSum += needed[i];
+            minSum += columns.get(i).getMinWidth();
+        }
+        if (neededSum <= 0 || available <= minSum) return;
+        TableView.ResizeFeatures<T> features = new TableView.ResizeFeatures<>(tableView, null, 0.0);
+        for (int i = 0; i < columns.size(); i++) {
+            TableColumn<T, ?> column = columns.get(i);
+            double width;
+            if (neededSum <= available) {
+                width = needed[i] * available / neededSum;
+            } else {
+                double lacking = neededSum - minSum;
+                width = column.getMinWidth() + (lacking <= 0 ? 0 : (needed[i] - column.getMinWidth()) * (available - minSum) / lacking);
+            }
+            features.setColumnWidth(column, Math.min(column.getMaxWidth(), width));
+        }
     }
 
     private static double getColumnHeaderWidth(TableColumn<?, ?> column) {
