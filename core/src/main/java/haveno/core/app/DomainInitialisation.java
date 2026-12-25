@@ -32,6 +32,7 @@ import haveno.core.notifications.alerts.MyOfferTakenEvents;
 import haveno.core.notifications.alerts.TradeEvents;
 import haveno.core.notifications.alerts.market.MarketAlerts;
 import haveno.core.notifications.alerts.price.PriceAlert;
+import haveno.core.notifications.tradealerts.TradeAlertService;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.offer.TriggerPriceService;
 import haveno.core.payment.AmazonGiftCardAccount;
@@ -88,6 +89,7 @@ public class DomainInitialisation {
     private final MyOfferTakenEvents myOfferTakenEvents;
     private final TradeEvents tradeEvents;
     private final DisputeMsgEvents disputeMsgEvents;
+    private final TradeAlertService tradeAlertService;
     private final PriceAlert priceAlert;
     private final MarketAlerts marketAlerts;
     private final User user;
@@ -120,6 +122,7 @@ public class DomainInitialisation {
                                 MyOfferTakenEvents myOfferTakenEvents,
                                 TradeEvents tradeEvents,
                                 DisputeMsgEvents disputeMsgEvents,
+                                TradeAlertService tradeAlertService,
                                 PriceAlert priceAlert,
                                 MarketAlerts marketAlerts,
                                 User user,
@@ -150,6 +153,7 @@ public class DomainInitialisation {
         this.myOfferTakenEvents = myOfferTakenEvents;
         this.tradeEvents = tradeEvents;
         this.disputeMsgEvents = disputeMsgEvents;
+        this.tradeAlertService = tradeAlertService;
         this.priceAlert = priceAlert;
         this.marketAlerts = marketAlerts;
         this.user = user;
@@ -205,6 +209,7 @@ public class DomainInitialisation {
 
         mobileNotificationService.onAllServicesInitialized();
         myOfferTakenEvents.onAllServicesInitialized();
+        tradeAlertService.onAllServicesInitialized(); // ExchangeZ: trade alerts
         tradeEvents.onAllServicesInitialized();
         disputeMsgEvents.onAllServicesInitialized();
         priceAlert.onAllServicesInitialized();

@@ -104,6 +104,21 @@ public class TrayIcons {
                 Res.get("tray.stillRunning", appName), TrayIcon.MessageType.INFO));
     }
 
+    /**
+     * ExchangeZ: a notification from the tray icon (trade alerts), if the icon is in the tray. A
+     * notification asked for while the icon is still being added comes once it is there.
+     */
+    public void notify(String title, String message) {
+        EventQueue.invokeLater(() -> { // after show()'s own invokeLater, so the icon is there if it could be added
+            TrayIcon trayIcon;
+            synchronized (this) {
+                trayIcon = icon;
+            }
+            if (trayIcon != null) trayIcon.displayMessage(title, message, TrayIcon.MessageType.INFO);
+            else log.info("No tray icon for the alert: {}", title);
+        });
+    }
+
     public synchronized boolean isShown() {
         return icon != null;
     }
