@@ -7,7 +7,7 @@ Alerts can come two ways:
 - **On this computer:** a notification with your system's sound. On Windows, ExchangeZ's taskbar button also flashes.
 - **On your phone:** a Telegram or Discord message from the ExchangeZ alert bot.
 
-Alerts only come while ExchangeZ is running. To get them with the window closed, switch on **Keep running in the tray** under **Settings → Preferences** (see [Getting started](getting-started.md)). While you're looking at the ExchangeZ window, no alerts are sent: you can already see what happened.
+Alerts only come while ExchangeZ is running. In practice mode, alerts come on this computer only, never on Telegram or Discord, so a practice trade never looks like a real one on your phone. To get them with the window closed, switch on **Keep running in the tray** under **Settings → Preferences** (see [Getting started](getting-started.md)). While you're looking at the ExchangeZ window, no alerts are sent: you can already see what happened.
 
 ## Switch them on
 
@@ -20,7 +20,7 @@ Alerts only come while ExchangeZ is running. To get them with the window closed,
 
 ## Get alerts on Telegram or Discord
 
-You need an **alert code** from the ExchangeZ alert bot. The code is how the bot knows where to send your alerts, without knowing who you are.
+You need an **alert code** from the ExchangeZ alert bot. The code tells the alert service which Telegram or Discord account to message. It never learns your trades, amounts, payment details or IP address.
 
 **On Telegram:** open a chat with the ExchangeZ alert bot and send `/start`. It answers with your code.
 

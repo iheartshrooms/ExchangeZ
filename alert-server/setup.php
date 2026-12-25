@@ -10,7 +10,14 @@ $cli = PHP_SAPI === 'cli';
 if (!$cli) {
     header('Content-Type: text/plain; charset=utf-8');
 }
-$config = load_config();
+try {
+    $config = load_config();
+} catch (Throwable $e) {
+    // a plain answer, so a visitor never sees the server's folders in a PHP error
+    http_response_code(500);
+    echo "Not set up: copy config.example.php to config.php and fill it in.\n";
+    exit;
+}
 if (!$cli && ($config['setup_password'] === '' || !hash_equals($config['setup_password'], (string) ($_GET['password'] ?? '')))) {
     http_response_code(403);
     echo "Forbidden: set setup_password in config.php and add ?password=... to the address.\n";

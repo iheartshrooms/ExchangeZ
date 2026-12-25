@@ -23,7 +23,8 @@ $valid = false;
 if (preg_match('/^[0-9a-f]{128}$/', $signature) && preg_match('/^[0-9a-f]{64}$/', $config['discord_public_key'])) {
     $valid = sodium_crypto_sign_verify_detached(hex2bin($signature), $timestamp . $body, hex2bin($config['discord_public_key']));
 }
-if (!$valid) {
+// a signed request older than 5 minutes is refused too, so one copied on its way can't be sent again later
+if (!$valid || !ctype_digit($timestamp) || abs(time() - (int) $timestamp) > 300) {
     http_response_code(401);
     exit;
 }

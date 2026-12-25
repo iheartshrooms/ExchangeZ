@@ -30,6 +30,7 @@ import haveno.core.user.Preferences;
 import haveno.network.Socks5ProxyProvider;
 import haveno.network.http.HttpClientImpl;
 import haveno.network.http.HttpException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -255,7 +256,20 @@ public class TradeAlertService {
 
     private CompletableFuture<String> send(String code, TradeAlertEvent event) {
         CompletableFuture<String> result = new CompletableFuture<>();
+        boolean localService = isLocalService(config.tradeAlertServiceUrl);
+        if (config.practice && !localService) {
+            // practice trades are pretend: no message that looks like a real trade's, and practice runs without Tor
+            result.complete("practice");
+            return result;
+        }
         sender.execute(() -> {
+            // never without Tor (unless the service is on this computer, for testing): the service must not see the
+            // trader's address together with their code
+            if (!localService && socks5ProxyProvider.getSocks5Proxy() == null) {
+                log.info("Not sending the {} alert: Tor is not ready", event);
+                result.complete("unreachable");
+                return;
+            }
             HttpClientImpl client = new HttpClientImpl(socks5ProxyProvider);
             client.setBaseUrl(config.tradeAlertServiceUrl + "alert.php");
             JsonObject body = new JsonObject();
@@ -278,6 +292,16 @@ public class TradeAlertService {
             }
         });
         return result;
+    }
+
+    // an alert service on this computer, as used for testing
+    static boolean isLocalService(String url) {
+        try {
+            String host = URI.create(url).getHost();
+            return "localhost".equals(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     // the client wraps the service's answer in other exceptions

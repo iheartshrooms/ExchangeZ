@@ -9,7 +9,8 @@ return [
 
     // Telegram: the token @BotFather gives when you make the alert bot (/newbot).
     'telegram_bot_token' => '',
-    // Any long random text. Telegram sends it with each message, so only Telegram can call telegram.php.
+    // Any long random text, made of letters, digits, _ and - only (Telegram allows nothing else), 30 or more
+    // characters. Telegram sends it with each message, so only Telegram can call telegram.php.
     'telegram_webhook_secret' => '',
 
     // Discord: from the alert bot's application at https://discord.com/developers/applications

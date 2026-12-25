@@ -34,24 +34,46 @@ function respond_json(int $status, array $body): void
 
 // ---------------------------------------------------------------- the code store
 
-// Runs $change on the saved codes while holding a lock, saves what it leaves, and returns its result.
-// The store maps each code to its chat; it is a small file in the data folder, which the web can't open.
-function with_store(callable $change)
+// Runs $change on the saved codes while holding a lock, saves what it leaves if it changed anything, and
+// returns its result. The store maps each code to its chat; it is a small file in the data folder, which the
+// web can't open. With $readOnly, only a shared lock is taken and nothing is saved.
+function with_store(callable $change, bool $readOnly = false)
 {
     $file = __DIR__ . '/data/codes.json';
     $lock = fopen(__DIR__ . '/data/codes.lock', 'c');
-    if ($lock === false || !flock($lock, LOCK_EX)) {
+    if ($lock === false || !flock($lock, $readOnly ? LOCK_SH : LOCK_EX)) {
         throw new RuntimeException('cannot lock the data folder; check that the website can write to it');
     }
     try {
-        $store = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        if (!is_array($store)) {
+        if (is_file($file)) {
+            $text = file_get_contents($file);
+            $store = $text === false ? null : json_decode($text, true);
+            // never start again from nothing over a file that is there but can't be read: that would lose every code
+            if (!is_array($store) || !isset($store['codes'], $store['chats'])) {
+                throw new RuntimeException('the code store data/codes.json cannot be read');
+            }
+        } else {
             $store = ['codes' => [], 'chats' => []];
         }
+        $before = json_encode($store);
         $result = $change($store);
-        $tmp = $file . '.tmp';
-        if (file_put_contents($tmp, json_encode($store)) === false || !rename($tmp, $file)) {
-            throw new RuntimeException('cannot write to the data folder');
+        if ($readOnly) {
+            return $result;
+        }
+        // alert times older than a day are kept for no code (the privacy page promises it)
+        $dayAgo = time() - 86400;
+        foreach ($store['codes'] as $code => $entry) {
+            $store['codes'][$code]['sent'] = array_values(array_filter($entry['sent'] ?? [], fn($t) => $t > $dayAgo));
+        }
+        $after = json_encode($store);
+        if ($after === false) {
+            throw new RuntimeException('cannot encode the code store');
+        }
+        if ($after !== $before) {
+            $tmp = $file . '.tmp';
+            if (file_put_contents($tmp, $after) !== strlen($after) || !rename($tmp, $file)) {
+                throw new RuntimeException('cannot write to the data folder');
+            }
         }
         return $result;
     } finally {
@@ -101,6 +123,11 @@ function delete_chat_code(string $chat): bool
 // Looks up a code and counts an alert against its limits: returns its chat, or 'unknown' or 'limit'.
 function use_code(string $code, array $config): string
 {
+    // an unknown code (most often a mistyped one, or someone guessing) is answered under a shared lock, without a write
+    $known = with_store(fn(array &$store) => isset($store['codes'][$code]), true);
+    if (!$known) {
+        return 'unknown';
+    }
     return with_store(function (array &$store) use ($code, $config) {
         if (!isset($store['codes'][$code])) {
             return 'unknown';
