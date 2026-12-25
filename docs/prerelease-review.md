@@ -52,7 +52,7 @@ This was a review by AI reviewers working on the code, not the independent secur
 | --- | --- | --- |
 | Escrow | The arbitrator signs the deposit first, before the traders | Changing the order touches the whole protocol; worth doing with the security review |
 | Escrow | No recovery path if a deposit never confirms | Rare (needs fees far too low); arbitrators can help by hand |
-| Escrow | A buyer can pay after 5 confirmations | Kept, decided by iheartshrooms: the app already makes 10 (about 25 minutes) the normal wait. Payment details stay hidden and the payment deadline only starts at 10. Paying at 5 takes a deliberate "show payment details early" click |
+| Escrow | A buyer can pay after 5 confirmations | Kept for now: the app already makes 10 (about 25 minutes) the normal wait. Payment details stay hidden and the payment deadline only starts at 10. Paying at 5 takes a deliberate "show payment details early" click |
 | Swaps | A swap claim's fee can't be raised once sent | Needs replace-by-fee or child-pays-for-parent; fees are set with headroom for now |
 | Swaps | No minimum swap size | Very small swaps can cost more in fees than they're worth; the app shows the fees |
 | Prices | BTCZ priced in BTC is about 0.0000000003, below the app's 8 decimal places | Swaps use their own price; BTCZ-for-BTC payment offers need a fix before they're useful |
