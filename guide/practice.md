@@ -4,7 +4,9 @@ Practice mode lets you try ExchangeZ with pretend coins, on your own computer. N
 
 ## Starting it
 
-Open **ExchangeZ Practice** from the Start menu or the desktop shortcut that the Windows installer adds next to ExchangeZ.
+- **Windows:** open **ExchangeZ Practice** from the Start menu or the desktop shortcut that the installer adds next to ExchangeZ.
+- **Linux (`.deb` or `.rpm`):** open **ExchangeZ Practice** from your applications menu.
+- **Mac, Linux AppImage, or any system:** in ExchangeZ, go to **Settings → Preferences** and click **Open ExchangeZ Practice**. It opens in its own window, beside your real ExchangeZ.
 
 Practice mode has its own wallet and data, separate from your real ExchangeZ. A yellow banner at the top of every screen tells you that you are in practice mode.
 

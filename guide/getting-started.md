@@ -2,20 +2,41 @@
 
 This page takes you from installing ExchangeZ to being ready for your first trade.
 
-Want to look around first, with pretend coins? The Windows installer also adds **ExchangeZ Practice**. See [Practice mode](practice.md).
+Want to look around first, with pretend coins? ExchangeZ comes with **ExchangeZ Practice**. See [Practice mode](practice.md).
 
 ## What you need
 
 - **A computer** running Windows, macOS or Linux, which stays on while you trade.
-- **A BitcoinZ node.** ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (`bitcoinzd`) and uses it to check every trade on the blockchain. The Windows version comes with one and runs it for you, so there is nothing to set up. If you already run a node, you can use that instead.
+- **A BitcoinZ node.** ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (`bitcoinzd`) and uses it to check every trade on the blockchain. ExchangeZ comes with one and runs it for you, so there is nothing to set up. If you already run a node, you can use that instead.
 - **Disk space** for the BitcoinZ blockchain, unless you turn on **Save disk space** (see step 3).
 - **For atomic swaps only:** a Bitcoin or Litecoin node for the coin you swap. See [Atomic swaps](swaps.md).
 
 ## 1. Install ExchangeZ
 
-Download ExchangeZ from the [Releases page](https://github.com/iheartshrooms/ExchangeZ/releases) on GitHub, then run the installer.
+Download ExchangeZ from the [Releases page](https://github.com/iheartshrooms/ExchangeZ/releases) on GitHub. Only download it from that page: copies from anywhere else could be changed to steal your coins.
 
-Only download ExchangeZ from that page. Copies from anywhere else could be changed to steal your coins.
+Pick the file for your computer:
+
+| Computer | File |
+| --- | --- |
+| Windows | `exchangez-v…-windows-x86_64-installer.exe` |
+| Mac with Apple Silicon (M1 or newer) | `exchangez-v…-macos-aarch64-installer.dmg` |
+| Mac with an Intel processor | `exchangez-v…-macos-x86_64-installer.dmg` |
+| Linux: Ubuntu, Debian, Mint | `exchangez-v…-linux-x86_64-installer.deb` |
+| Linux: Fedora, openSUSE | `exchangez-v…-linux-x86_64-installer.rpm` |
+| Linux: any other, or without installing | `exchangez-v…-linux-x86_64.AppImage` |
+
+Not sure which Mac you have? Click the Apple menu → **About This Mac**: it says **Chip: Apple M…** or **Processor: … Intel**. For a Linux computer with an ARM processor, such as a Raspberry Pi, choose the `aarch64` files when a release has them.
+
+**Windows:** run the installer. Windows may warn that the publisher is unknown; click **More info**, then **Run anyway**.
+
+**Mac:** open the `.dmg` and drag **ExchangeZ** into **Applications**. ExchangeZ isn't yet signed by Apple, so the first time you open it, macOS says it can't check the app. Click **Done** (or **OK**), then open **System Settings → Privacy & Security**, scroll down to the message about ExchangeZ and click **Open Anyway**. You only do this once.
+
+**Linux, `.deb`:** in a terminal, in the folder you downloaded it to: `sudo apt install ./exchangez-v…-linux-x86_64-installer.deb` (with the file's full name). ExchangeZ and ExchangeZ Practice then appear in your applications menu.
+
+**Linux, `.rpm`:** `sudo dnf install ./exchangez-v…-linux-x86_64-installer.rpm`
+
+**Linux, AppImage:** make the file runnable (right-click it → **Properties → Permissions → Allow executing file as program**, or `chmod +x` in a terminal) and double-click it. It runs without installing.
 
 ## 2. Choose a password
 
@@ -89,6 +110,6 @@ Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. 
 - **Later** asks again the next day.
 - To stop the daily check, switch off **Check for ExchangeZ updates** under **Settings → Preferences**. New versions are always listed on the [releases page](https://github.com/iheartshrooms/ExchangeZ/releases).
 
-The app installs updates by itself on Windows for now. On other systems, **Download** opens the releases page.
+The app installs updates by itself on Windows for now. On a Mac or Linux, **Download** opens the releases page: download the new version there and install it the same way as the first time. Your wallet, trades and settings stay as they are.
 
 ![A new version is available](images/update-available.png)

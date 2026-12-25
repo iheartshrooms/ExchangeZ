@@ -3,30 +3,31 @@
 <plist version="1.0">
     <dict>
         <!-- See: https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html -->
+        <!-- ExchangeZ: APP_VERSION is filled in when the installer is built (package.gradle) -->
 
         <key>CFBundleVersion</key>
-        <string>0.1.0</string>
+        <string>APP_VERSION</string>
 
         <key>CFBundleShortVersionString</key>
-        <string>0.1.0</string>
+        <string>APP_VERSION</string>
 
         <key>CFBundleExecutable</key>
-        <string>Haveno</string>
+        <string>ExchangeZ</string>
 
         <key>CFBundleName</key>
-        <string>Haveno</string>
+        <string>ExchangeZ</string>
 
         <key>CFBundleIdentifier</key>
-        <string>io.haveno.CAT</string>
+        <string>io.github.iheartshrooms.exchangez</string>
 
         <key>CFBundleIconFile</key>
-        <string>Haveno.icns</string>
+        <string>ExchangeZ.icns</string>
 
         <key>LSApplicationCategoryType</key>
         <string>public.app-category.finance</string>
 
         <key>NSHumanReadableCopyright</key>
-        <string>Copyright © 2026 - The Haveno developers</string>
+        <string>© 2026 ExchangeZ contributors</string>
 
          <!-- Only supported in older OSX versions.
               See: https://github.com/bitcoin/bitcoin/issues/11896#issuecomment-352148399-->
@@ -44,7 +45,7 @@
         <true/>
 
         <key>LSMinimumSystemVersion</key>
-        <string>10.7.4</string>
+        <string>11.0</string>
 
         <key>CFBundleDevelopmentRegion</key>
         <string>English</string>

@@ -195,21 +195,31 @@ task retrieveAndExtractJavaBinaries {
     }
 }
 
-// ExchangeZ: the BitcoinZ node bundled with the Windows installer, from BitcoinZ's own release, checked against a pinned hash
+// ExchangeZ: the BitcoinZ node bundled with the installers, from BitcoinZ's own release, checked against pinned hashes
 task retrieveBitcoinZBinaries {
     description = 'Retrieve the BitcoinZ node binaries bundled with the installer'
     dependsOn('retrieveAndExtractJavaBinaries')
 
     doLast {
-        if (!Os.isFamily(Os.FAMILY_WINDOWS)) return // the macOS and Linux packages get theirs in their own steps
         String version = '2.3.1'
-        String archiveURL = "https://github.com/btcz/bitcoinz/releases/download/${version}/bitcoinz-${version}-win64.zip"
-        String archiveSHA256 = '64a055afe834b03267ec9bfb46e8238d23a1e713970f081fcaeb79f653b7a9d0'
+        // each system's archive in the release, with its SHA-256 as published beside it
+        Map archives = [
+                'windows'      : ["bitcoinz-${version}-win64.zip", '64a055afe834b03267ec9bfb46e8238d23a1e713970f081fcaeb79f653b7a9d0'],
+                'linux'        : ["bitcoinz-${version}-linux-x86_64.tar.gz", '0a0ef825d77af6a81dd52d967343a362c828002577743c4457d127215f3d23bd'],
+                'linux-aarch64': ["bitcoinz-${version}-linux-aarch64.tar.gz", '4cd57bc4bcf9d8ea7655e3ce3cd3566e3aebda92bc1cc2d8face48b5205c900d'],
+                'mac'          : ["bitcoinz-${version}-macos-x86_64.tar.gz", 'bcd1c9e6d68acb9e594a7a725fa462fcf6ee7c87b9cc9afa0d963448d842e987'],
+                'mac-aarch64'  : ["bitcoinz-${version}-macos-arm64.tar.gz", '85a156894a3698a13a41dc14fd319c45c11a2151b85ad1269d397a4b83a1f6d1'],
+        ]
+        String osKey = getJavaBinariesDownloadURLs.property('osKey')
+        if (!archives.containsKey(osKey)) throw new GradleException("BitcoinZ ${version} has no node for ${osKey}")
+        String archiveName = archives[osKey][0]
+        String archiveSHA256 = archives[osKey][1]
+        String archiveURL = "https://github.com/btcz/bitcoinz/releases/download/${version}/${archiveName}"
 
         File tempRootDir = getJavaBinariesDownloadURLs.property("tempRootDir") as File
         File downloadDir = new File(tempRootDir, "bitcoinz-download")
         downloadDir.mkdirs()
-        File archiveFile = new File(downloadDir, archiveURL.tokenize('/').last())
+        File archiveFile = new File(downloadDir, archiveName)
         println "Downloading ${archiveURL}"
         ant.get(src: archiveURL, dest: archiveFile)
 
@@ -217,15 +227,31 @@ task retrieveBitcoinZBinaries {
         String actualSHA256 = java.security.MessageDigest.getInstance('SHA-256').digest(archiveFile.bytes).encodeHex().toString()
         if (actualSHA256 != archiveSHA256) throw new GradleException("Checksum mismatch for ${archiveFile.name}: ${actualSHA256}, expected ${archiveSHA256}")
         println 'Checksum verified'
-        ant.unzip(src: archiveFile, dest: downloadDir)
+        File extractDir = new File(downloadDir, "extracted")
+        delete(extractDir)
+        if (archiveName.endsWith('.zip')) {
+            ant.unzip(src: archiveFile, dest: extractDir)
+        } else {
+            // tar keeps the programs' executable permission, which gradle's own copy of a tar would not reliably do
+            extractDir.mkdirs()
+            project.exec { commandLine 'tar', '-xzf', archiveFile, '-C', extractDir }
+        }
 
         // only the node, its command line tool and BitcoinZ's license go into the installer, in a folder of their own
+        boolean isWindows = osKey.startsWith('windows')
+        List programs = isWindows ? ['bitcoinzd.exe', 'bitcoinz-cli.exe'] : ['bitcoinzd', 'bitcoinz-cli']
         File contentDir = new File(tempRootDir, "bitcoinz")
+        delete(contentDir)
         contentDir.mkdirs()
-        copy {
-            from new File(downloadDir, "bitcoinz-${version}-win64")
-            include 'bitcoinzd.exe', 'bitcoinz-cli.exe'
-            into contentDir
+        programs.each { String program ->
+            File found = fileTree(extractDir).matching { include "**/${program}" }.files.find { it.name == program }
+            if (found == null) throw new GradleException("${archiveName} has no ${program}")
+            if (isWindows) {
+                copy { from found; into contentDir }
+            } else {
+                project.exec { commandLine 'cp', '-p', found, new File(contentDir, program) }
+                project.exec { commandLine 'chmod', '755', new File(contentDir, program) }
+            }
         }
         copy {
             from "${project(':desktop').projectDir}/package/bitcoinz"
@@ -288,7 +314,7 @@ task packageInstallers {
         // Remove the -SNAPSHOT suffix from the version string (originally defined in build.gradle)
         // Having it in would have resulted in an invalid version property for several platforms (mac, linux/rpm)
         String appVersion = version.replaceAll("-SNAPSHOT", "")
-        println "Packaging ${Os.isFamily(Os.FAMILY_WINDOWS) ? 'ExchangeZ' : 'Haveno'} version ${appVersion}"
+        println "Packaging ExchangeZ version ${appVersion}"
 
         // zip jar lib for Raspberry Pi only on macOS as there are path issues on Windows and it is only needed once
         // for the release
@@ -299,10 +325,12 @@ task packageInstallers {
         }
 
         //String appDescription = 'A decentralized monero exchange network.'
-        // ExchangeZ: the Windows installer is ExchangeZ's; the macOS and Linux packages are renamed in their own steps
-        boolean isWindows = Os.isFamily(Os.FAMILY_WINDOWS)
-        String appCopyright = isWindows ? '© 2026 ExchangeZ contributors' : '© 2026 Haveno'
-        String appNameAndVendor = isWindows ? 'ExchangeZ' : 'Haveno'
+        // ExchangeZ: the installers are ExchangeZ's on every system
+        String appCopyright = '© 2026 ExchangeZ contributors'
+        String appNameAndVendor = 'ExchangeZ'
+        String packageDir = "${project(':desktop').projectDir}/package"
+        // the BitcoinZ node the app runs for the user, unchanged from BitcoinZ's release
+        String bitcoinzContent = " --app-content \"${retrieveBitcoinZBinaries.property('bitcoinzContentDir')}\""
 
         String commonOpts = new String(
                 // Generic options
@@ -320,6 +348,9 @@ task packageInstallers {
                         // Options for creating the application launcher
                         " --main-jar ${mainJarName}" +
                         " --main-class haveno.desktop.app.HavenoAppMain" +
+                        // jpackage's usual runtime options, except that the runtime keeps its java program,
+                        // which practice mode needs to start its seed node, robots and arbitrator
+                        " --jlink-options --strip-debug --jlink-options --no-man-pages --jlink-options --no-header-files" +
                         rootProject.ext.havenoDesktopJpackageOpts
                 // ExchangeZ: no network argument, so the installed app starts on BitcoinZ mainnet (Config's default)
                 // Note: -Djdk.module.illegalAccess=deny breaks Guice reflection (UI won't load)
@@ -327,8 +358,8 @@ task packageInstallers {
 
         if (Os.isFamily(Os.FAMILY_WINDOWS)) {
             String windowsOpts = new String(
-                    " --icon \"${project(':desktop').projectDir}/package/windows/ExchangeZ.ico\"" +
-                            " --resource-dir \"${project(':desktop').projectDir}/package/windows\"" +
+                    " --icon \"${packageDir}/windows/ExchangeZ.ico\"" +
+                            " --resource-dir \"${packageDir}/windows\"" +
                             " --win-dir-chooser" +
                             " --win-per-user-install" +
                             " --win-menu" +
@@ -336,56 +367,79 @@ task packageInstallers {
                             " --win-shortcut" +
                             // fixed, so each new ExchangeZ installer replaces the version installed before it
                             " --win-upgrade-uuid 09a7e2e6-2f58-4743-b0ec-6188efe6442e" +
-                            // the BitcoinZ node the app runs for the user, unchanged from BitcoinZ's release
-                            " --app-content \"${retrieveBitcoinZBinaries.property('bitcoinzContentDir')}\"" +
+                            bitcoinzContent +
                             // practice mode's own shortcut, with pretend coins on a private network
-                            " --add-launcher \"ExchangeZ Practice\"=\"${project(':desktop').projectDir}/package/windows/ExchangeZ-Practice.properties\""
+                            " --add-launcher \"ExchangeZ Practice\"=\"${packageDir}/windows/ExchangeZ-Practice.properties\""
             )
 
             executeCmd(jPackageFilePath + commonOpts + windowsOpts + " --verbose > desktop/build/output.txt --type exe")
+            requireInstaller(binariesFolderPath, '.exe')
         } else if (Os.isFamily(Os.FAMILY_MAC)) {
             // See https://docs.oracle.com/en/java/javase/14/jpackage/override-jpackage-resources.html
             // for details of "--resource-dir"
+            // the resources are copied so Info.plist can get this version; practice mode is opened from inside the app
+            // (Settings), since a second launcher in an app bundle has no icon of its own to click
+            File macResources = new File(tempRootDir, "macosx-resources")
+            delete(macResources)
+            copy {
+                from "${packageDir}/macosx"
+                include 'Info.plist', 'ExchangeZ.icns', 'ExchangeZ-volume.icns'
+                into macResources
+            }
+            File infoPlist = new File(macResources, 'Info.plist')
+            infoPlist.text = infoPlist.text.replace('APP_VERSION', appVersion)
 
+            // Apple's tools refuse a version starting with 0, so a 0.x.y version is packaged as 1.x.y; what people see in
+            // Finder and the About box is still the real version, from Info.plist and the app itself
+            String macPackageVersion = appVersion.startsWith('0.') ? '1' + appVersion.substring(1) : appVersion
+            String macCommonOpts = commonOpts.replace(" --app-version ${appVersion}", " --app-version ${macPackageVersion}")
             String macOpts = new String(
-                    " --resource-dir \"${project(':desktop').projectDir}/package/macosx\""
+                    " --resource-dir \"${macResources}\"" +
+                            " --icon \"${macResources}/ExchangeZ.icns\"" +
+                            " --mac-package-identifier io.github.iheartshrooms.exchangez" +
+                            " --mac-package-name ExchangeZ" +
+                            bitcoinzContent
             )
 
-            executeCmd(jPackageFilePath + commonOpts + macOpts + " --type dmg")
+            executeCmd(jPackageFilePath + macCommonOpts + macOpts + " --type dmg")
+            requireInstaller(binariesFolderPath, '.dmg')
         } else {
             String linuxOpts = new String(
-                    " --icon ${project(':desktop').projectDir}/package/linux/icon.png" +
+                    " --icon ${packageDir}/linux/icon.png" +
                             // This defines the first part of the resulting packages (the application name)
                             // deb requires lowercase letters, therefore the application name is written in lowercase
-                            " --linux-package-name haveno" +
+                            " --linux-package-name exchangez" +
 
                             // This represents the linux package version (revision)
                             // By convention, this is part of the deb/rpm package names, in addition to the software version
                             " --linux-app-release 1" +
 
                             " --linux-menu-group Network" +
-                            " --linux-shortcut"
+                            " --linux-shortcut" +
+                            // the menu entries (ExchangeZ.desktop) and the deb's package details
+                            " --resource-dir \"${packageDir}/linux/jpackage.deb\"" +
+                            bitcoinzContent +
+                            // practice mode's own menu entry, with pretend coins on a private network
+                            " --add-launcher \"ExchangeZ Practice\"=\"${packageDir}/linux/ExchangeZ-Practice.properties\""
             )
 
             // Package deb
             executeCmd(jPackageFilePath + commonOpts + linuxOpts +
-                    " --resource-dir \"${project(':desktop').projectDir}/package/linux/jpackage.deb\"" +
-                    " --linux-deb-maintainer noreply@haveno.exchange" +
+                    " --linux-deb-maintainer noreply@iheartshrooms.com" +
                     " --type deb")
+            requireInstaller(binariesFolderPath, '.deb')
 
             // Clean jpackage temp folder, needs to be empty for the next packaging step (AppImage)
             jpackageTempDir.deleteDir()
             jpackageTempDir.mkdirs()
 
+            // the AppImage: one file that runs on most Linux systems without installing; practice mode is opened from
+            // inside the app (Settings), since an AppImage starts only one program
             executeCmd(jPackageFilePath + commonOpts +
+                    " --icon ${packageDir}/linux/icon.png" +
+                    bitcoinzContent +
                     " --dest \"${jpackageTempDir}\"" +
                     " --type app-image")
-
-            // Path to the app-image directory: THIS IS NOT THE ACTUAL .AppImage FILE.
-            // See JPackage documentation on --type app-image for more.
-            String appImagePath = new String(
-                    "\"${binariesFolderPath}/${appNameAndVendor}\""
-            )
 
             // Download AppImageTool
             String AppImageToolVersion = "1.9.1"
@@ -398,11 +452,9 @@ task packageInstallers {
 
             String osKey = getJavaBinariesDownloadURLs.property('osKey')
 
-            File appDir = new File("${jpackageTempDir}/Haveno")
-            File templateAppDir = new File("${project(':desktop').projectDir}/package/linux/Haveno.AppDir")
-            File jpackDir = appDir
-
-            appDir.mkdirs()
+            // jpackage made the app in jpackageTempDir/ExchangeZ; the AppImage's own files are added beside it
+            File appDir = new File("${jpackageTempDir}/ExchangeZ")
+            File templateAppDir = new File("${packageDir}/linux/ExchangeZ.AppDir")
 
             File AppImageToolBinary = new File("${jpackageTempDir}/appimagetool.AppImage")
 
@@ -415,10 +467,9 @@ task packageInstallers {
 
                 // Verify the downloaded appimagetool
                 println 'Verifying checksum for downloaded appimagetool ...'
-                ant.appImageToolHash = AppImageToolBinaries[osKey + '-sha256']
-                ant.checksum(file: AppImageToolBinary, algorithm: 'SHA-256', property: '${appImageToolHash}', verifyProperty: 'appImageToolHashMatches')
-                if (ant.properties['appImageToolHashMatches'] != 'true') {
-                    ant.fail('Checksum mismatch: Downloaded appimagetool binary has a different checksum than expected')
+                String toolSHA256 = java.security.MessageDigest.getInstance('SHA-256').digest(AppImageToolBinary.bytes).encodeHex().toString()
+                if (toolSHA256 != AppImageToolBinaries[osKey + '-sha256']) {
+                    throw new GradleException('Checksum mismatch: Downloaded appimagetool binary has a different checksum than expected')
                 }
                 println 'Checksum verified'
 
@@ -429,21 +480,34 @@ task packageInstallers {
                 copy {
                     from templateAppDir
                     into appDir
-                    boolean includeEmptyDirs = true
                 }
 
                 project.exec {
                     workingDir appDir
-                    commandLine 'ln', '-s', 'bin/Haveno', 'AppRun'
+                    commandLine 'ln', '-s', 'bin/ExchangeZ', 'AppRun'
                 }
 
+                // the runtime at the front of the AppImage, pinned too: without --runtime-file, appimagetool would fetch
+                // AppImage's ever-changing "continuous" build unchecked
+                Map runtimeHashes = [
+                        'x86_64' : '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d',
+                        'aarch64': '00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444',
+                ]
+                String runtimeArch = osKey == 'linux-aarch64' ? 'aarch64' : 'x86_64'
+                File runtimeFile = new File("${jpackageTempDir}/appimage-runtime-${runtimeArch}")
+                ant.get(src: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${runtimeArch}", dest: runtimeFile)
+                String runtimeSHA256 = java.security.MessageDigest.getInstance('SHA-256').digest(runtimeFile.bytes).encodeHex().toString()
+                if (runtimeSHA256 != runtimeHashes[runtimeArch]) throw new GradleException("Checksum mismatch for the AppImage runtime: ${runtimeSHA256}")
+
                 project.exec {
-                    commandLine "${AppImageToolBinary}", appDir, "${binariesFolderPath}/haveno_${appVersion}.AppImage"
+                    // the CI machines can't mount the tool itself, so it unpacks and runs from there
+                    environment 'APPIMAGE_EXTRACT_AND_RUN', '1'
+                    environment 'ARCH', osKey == 'linux-aarch64' ? 'aarch64' : 'x86_64'
+                    commandLine "${AppImageToolBinary}", '--runtime-file', runtimeFile, appDir, "${binariesFolderPath}/ExchangeZ-${appVersion}.AppImage"
                 }
             } else {
                 println "Your platform does not support AppImageTool ${AppImageToolVersion}"
             }
-
 
             // Clean jpackage temp folder, needs to be empty for the next packaging step (rpm)
             jpackageTempDir.deleteDir()
@@ -454,55 +518,10 @@ task packageInstallers {
                     " --linux-package-deps /usr/bin/notify-send" +
                     " --linux-rpm-license-type AGPLv3" + // https://fedoraproject.org/wiki/Licensing:Main?rd=Licensing#Good_Licenses
                     " --type rpm")
+            requireInstaller(binariesFolderPath, '.rpm')
 
-
-
-            // Define Flatpak-related properties
-            String flatpakManifestFile = 'package/linux/exchange.haveno.Haveno.yml'
-            String linuxDir = 'package/linux'
-            String flatpakOutputDir = 'package/linux/build'
-            String flatpakExportDir = "${binariesFolderPath}/fpexport"
-            String flatpakBundleFile = "${binariesFolderPath}/haveno.flatpak"
-
-            // Read the default app name from the HavenoExecutable.java file
-            def filer = file('../core/src/main/java/haveno/core/app/HavenoExecutable.java')
-            def content = filer.text
-            def matcher = Pattern.compile(/public static final String DEFAULT_APP_NAME = "(.*?)";/).matcher(content)
-            def defaultAppName = "Haveno"
-            if (matcher.find()) {
-                defaultAppName = matcher.group(1)
-            } else {
-                throw new GradleException("DEFAULT_APP_NAME not found in HavenoExecutable.java")
-            }
-
-            // Copy the manifest to a new tmp one in the same place
-            // and add a --filesystem=.local/share/${name} to the flatpak manifest
-            def manifest = file(flatpakManifestFile)
-            def newManifest = file('exchange.haveno.Haveno.yaml')
-            newManifest.write(manifest.text.replace("- --share=network", "- --share=network\n  - --filesystem=~/.local/share/${defaultAppName}:create"))
-            flatpakManifestFile = 'exchange.haveno.Haveno.yaml'
-
-            // Command to build the Flatpak
-            exec {
-                commandLine 'flatpak-builder', '--force-clean', flatpakOutputDir, flatpakManifestFile, '--user', '--install-deps-from=flathub'
-            }
-
-            // Command to export the Flatpak
-            exec {
-                commandLine 'flatpak', 'build-export', flatpakExportDir, flatpakOutputDir
-            }
-
-            // Command to create the Flatpak bundle
-            exec {
-                commandLine 'flatpak', 'build-bundle', flatpakExportDir, flatpakBundleFile, 'exchange.haveno.Haveno', '--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo'
-            }
-
-            // delete the flatpak build directory
-            delete(flatpakOutputDir)
-            delete(flatpakExportDir)
-            delete(flatpakManifestFile)
-
-            println "Flatpak package created at ${flatpakBundleFile}"
+            // ExchangeZ: no Flatpak for now; Haveno's Flatpak recipe (package/linux/exchange.haveno.Haveno.yml) builds
+            // Haveno from its own sources and would need its own work to bundle the BitcoinZ node
         }
 
         // Env variable can be set by calling "export HAVENO_SHARED_FOLDER='Some value'"
@@ -528,6 +547,13 @@ task packageInstallers {
         binariesFolderPath.traverse {
             println it.path
         }
+    }
+}
+
+// ExchangeZ: jpackage skips an installer it can't make with only a message, so each one is checked for
+def requireInstaller(File folder, String extension) {
+    if (!folder.listFiles().any { it.name.endsWith(extension) }) {
+        throw new GradleException("No ${extension} installer was made; see jpackage's message above")
     }
 }
 

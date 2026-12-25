@@ -258,7 +258,8 @@ public class PracticeNetwork {
                 executor.scheduleWithFixedDelay(this::runRobot, 0, ROBOT_SECONDS, TimeUnit.SECONDS);
             } catch (Exception e) {
                 log.warn("Practice mode could not start: {}", e.toString());
-                problem.set(e.getMessage() != null ? e.getMessage() : e.toString());
+                String reason = e.getMessage() != null ? e.getMessage() : e.toString();
+                UserThread.execute(() -> problem.set(reason)); // the banner shows it, so it changes on the user thread
             }
         });
     }

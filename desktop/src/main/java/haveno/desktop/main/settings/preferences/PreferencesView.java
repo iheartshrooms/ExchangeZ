@@ -19,6 +19,7 @@ package haveno.desktop.main.settings.preferences;
 
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
@@ -58,6 +59,7 @@ import haveno.core.util.validation.IntegerValidator;
 import haveno.core.util.validation.RegexValidator;
 import haveno.core.util.validation.RegexValidatorFactory;
 import haveno.desktop.app.AutoStart;
+import haveno.desktop.app.PracticeLauncher;
 import haveno.desktop.app.HavenoApp;
 import haveno.desktop.app.TrayIcons;
 import haveno.desktop.common.view.ActivatableViewAndModel;
@@ -65,6 +67,7 @@ import haveno.desktop.common.view.FxmlView;
 import haveno.desktop.components.AutoTooltipButton;
 import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.components.AutocompleteComboBox;
+import haveno.desktop.components.InfoAutoTooltipLabel;
 import haveno.desktop.components.InputTextField;
 import haveno.desktop.components.PasswordTextField;
 import haveno.desktop.components.TitledGroupBg;
@@ -105,6 +108,7 @@ import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -142,7 +146,9 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     // ExchangeZ: starting at login and keeping running in the tray, for trade alerts
     private final Config config;
     private final AutoStart autoStart;
+    private final PracticeLauncher practiceLauncher;
     private ToggleButton startAtLogin, keepInTray, checkForUpdates;
+    private Button openPractice;
     private InputTextField ignoreTradersListInputTextField,
             autoConfRequiredConfirmationsTf, autoConfServiceAddressTf, autoConfTradeLimitTf, clearDataAfterDaysInputTextField,
             rpcUserTextField, blockNotifyPortTextField;
@@ -207,6 +213,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.displayStandbyModeFeature = Utilities.isLinux() || Utilities.isOSX() || Utilities.isWindows();
         this.config = config;
         this.autoStart = new AutoStart(config);
+        this.practiceLauncher = new PracticeLauncher(config);
     }
 
     @Override
@@ -286,7 +293,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         GridPane.setValignment(optionsGridPane, VPos.TOP);
         root.add(optionsGridPane, 0, 0);
 
-        int titledGroupBgRowSpan = (displayStandbyModeFeature ? 11 : 10) + (BtczOfferService.isBitcoinZ() ? 3 : 0);
+        int titledGroupBgRowSpan = (displayStandbyModeFeature ? 11 : 10) + (BtczOfferService.isBitcoinZ() ? 4 : 0);
         TitledGroupBg titledGroupBg = addTitledGroupBg(optionsGridPane, gridRow, titledGroupBgRowSpan, Res.get("setting.preferences.general"));
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -353,6 +360,15 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                     Res.get(TrayIcons.isSupported() ? "setting.preferences.keepInTray.info" : "setting.preferences.keepInTray.unavailable"));
             checkForUpdates = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.checkForUpdates"),
                     Res.get("setting.preferences.checkForUpdates.info"));
+            // practice mode's way in for the macOS app and the AppImage, which have no shortcut of their own for it
+            openPractice = new AutoTooltipButton(Res.get("setting.preferences.openPractice"));
+            InfoAutoTooltipLabel openPracticeInfo = new InfoAutoTooltipLabel("", FontAwesomeIcon.INFO_CIRCLE, ContentDisplay.RIGHT,
+                    Res.get(practiceLauncher.isSupported() ? "setting.preferences.openPractice.info" : "setting.preferences.openPractice.unavailable"), 420);
+            HBox openPracticeBox = new HBox(8, openPractice, openPracticeInfo);
+            openPracticeBox.setAlignment(Pos.CENTER_LEFT);
+            GridPane.setRowIndex(openPracticeBox, ++gridRow);
+            GridPane.setMargin(openPracticeBox, new Insets(8, 0, 0, 0));
+            optionsGridPane.getChildren().add(openPracticeBox);
         }
 
         autoCompleteTrades = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow,
@@ -1064,6 +1080,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                 setting.putAsBoolean(CookieKey.CHECK_FOR_UPDATES, checkForUpdates.isSelected());
                 StartupSettings.write(config.appDataDir, setting);
             });
+            openPractice.setDisable(!practiceLauncher.isSupported());
+            openPractice.setOnAction(e -> {
+                if (practiceLauncher.open()) new Popup().information(Res.get("setting.preferences.openPractice.opening")).show();
+                else new Popup().warning(Res.get("setting.preferences.openPractice.failed")).show();
+            });
         }
 
         autoCompleteTrades.setSelected(preferences.isAutoCompleteTrades());
@@ -1148,6 +1169,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             startAtLogin.setOnAction(null);
             keepInTray.setOnAction(null);
             checkForUpdates.setOnAction(null);
+            openPractice.setOnAction(null);
         }
         autoCompleteTrades.setOnAction(null);
         useSoundForNotifications.setOnAction(null);

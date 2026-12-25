@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=ExchangeZ Practice
+GenericName=BitcoinZ Exchange practice
+Comment=Learn ExchangeZ with pretend coins and robot traders
+Exec="/opt/exchangez/bin/ExchangeZ Practice"
+Icon=/opt/exchangez/lib/ExchangeZ_Practice.png
+Terminal=false
+Type=Application
+Categories=Office;Finance;Network;
+StartupWMClass=haveno.desktop.app.HavenoApp
