@@ -268,11 +268,14 @@ Order of work. Each stage keeps the app compiling, with the Monero code still in
     - **Optional:** a Windows code-signing certificate, so Windows SmartScreen doesn't warn about the installer (it costs a yearly fee).
 24. **Linux and macOS installers** (decided for ExchangeZ on 24 December 2026: before the first preview release, 0.1.0, so people on those systems can test it too): build, install and try both the way the Windows installer was (practice mode, the bundled BitcoinZ node, starting at login, the tray, trade alerts). To check: a BitcoinZ 2.3.1 node for each system and processor to bundle; whether macOS warns about or blocks an app that isn't signed and notarized by Apple (signing needs a paid Apple Developer account), and what to tell testers if so; updates inside the app (step 19) only install on Windows, so Linux and macOS open the release page instead; GitHub often has no free Mac computer for the CI checks, so a Mac build may need a few tries.
 
+25. **Phone app** (decided for ExchangeZ on 24 December 2026: after the 1.0 release): a phone app that works as a remote control for the trader's own ExchangeZ, which keeps running on their computer (the BitcoinZ node, wallet and trades stay there). The phone connects to it privately over Tor, through the ExchangeZ daemon's API (Haveno's gRPC API, already built by the CI as the daemon jar), to see trades, chat, mark payments sent or received and get trade alerts. A full app that runs only on the phone is not planned: a phone can't reasonably run a BitcoinZ node, and phones pause apps in the background. To work out then: pairing the phone with the computer safely (the daemon's password and its .onion address), which phone systems first, and what the Apple and Google app stores allow for peer-to-peer exchange apps (otherwise a direct download on Android). Haveno's community tried the same idea (Kewbit's Haveno App, Android alpha builds, connecting to a Haveno daemon over Tor; the funding proposal ended unfinished), which is worth reading first.
+
 **Order of the remaining steps** (as planned on 20 December 2026):
 - 18 (Haveno updates) first.
 - Then 12 with practice mode and 19 (installer, practice, updates).
 - Then 13 (trade alerts) and 24 (Linux and macOS installers), then the 0.1.0 practice preview.
 - Then 14–17 (features), then 7 (BTCZ ⇄ XMR), then 21–23 before launch.
+- After the 1.0 release: 25 (phone app).
 - Step 20 (float fund page) can be done at any point.
 
 ## Fees, amounts and prices
