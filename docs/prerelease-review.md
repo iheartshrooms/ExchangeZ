@@ -43,6 +43,7 @@ This was a review by AI reviewers working on the code, not the independent secur
 | Practice | Practice mode's node used the test network's port, so it couldn't run beside a test-network app | `prerelease-fixes` |
 | Practice | Robots ran out of coins and stopped taking offers | `prerelease-fixes` |
 | Practice | "Start at login" was offered in practice mode and test networks | `linux-mac-installers` |
+| Wording | The first-start security tip pointed to a "Wallet seed" section that ExchangeZ doesn't have; it now points to Account password and Backup | `prerelease-fixes` |
 | Float fund | On mainnet, a setting could change the float fund's address, which would only make offers fail | `prerelease-fixes` |
 
 ## Left for later, on purpose
@@ -57,7 +58,14 @@ This was a review by AI reviewers working on the code, not the independent secur
 | Prices | BTCZ priced in BTC is about 0.0000000003, below the app's 8 decimal places | Swaps use their own price; BTCZ-for-BTC payment offers need a fix before they're useful |
 | Practice | Stand-in swap nodes in practice mode have no password | They listen only on this computer and hold pretend coins |
 | Practice | "Start practice over" can leave practice nodes running until the app closes | They stop when the app closes |
+| Alerts | While one of the app's own popups has the focus, the app counts the trader as away, so an alert can arrive for news the popup is already showing | Counting popups as "here" risks missing alerts on systems where a new popup takes the focus by itself; an extra alert is the safer mistake |
 | Nodes | A whole trade on a pruned BitcoinZ node is untested | Needs mainnet or testnet, where blocks are actually deleted |
+
+## Seen working in practice mode
+
+With all the open pull requests merged together (trade alerts, Linux and Mac installers, swap safety, escrow safety and these fixes), on BitcoinZ 2.3.1 nodes: three Zelle trades with the robots, one finished normally (payment confirmed, payout confirmed) and two settled by the robot arbitrator after the time ran out. Every trade alert was sent at least once to a stand-in Telegram, including the two not seen before: "the buyer marked the payment as sent" and "half of the time is used". Practice mode used its own folder and port 41979, and "Start at login" was greyed out in practice mode.
+
+Not run yet: an atomic swap in practice mode with the swap fixes, and a trade on the real network.
 
 ## Checked, nothing found
 

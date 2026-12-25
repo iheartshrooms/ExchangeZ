@@ -485,7 +485,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                         .show());
         havenoSetup.setDisplaySecurityRecommendationHandler(key ->
                 new Popup().headLine(Res.get("popup.securityRecommendation.headline"))
-                        .information(Res.get("popup.securityRecommendation.msg"))
+                        .information(Res.get(BtczOfferService.isBitcoinZ() ? "popup.securityRecommendation.msg.btcz" : "popup.securityRecommendation.msg"))
                         .dontShowAgainId(key)
                         .show());
         havenoSetup.setDisplaySignedByArbitratorHandler(key -> accountPresentation.showOneTimeAccountSigningPopup(
