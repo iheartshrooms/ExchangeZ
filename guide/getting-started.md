@@ -118,6 +118,7 @@ Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. 
 - **Download** fetches the installer through Tor, then checks its signature against the ExchangeZ release key built into the app. If the check passes, choose **Close and install**: ExchangeZ closes and the installer starts. Your wallet, trades and settings stay as they are.
 - If the signature can't be checked, the download is deleted and nothing is installed.
 - **Later** asks again the next day.
+- To look straight away instead of waiting for the daily check, click **Check for updates now** under **Settings → Preferences**. It also works in practice mode, and it says so if you already have the latest version.
 - To stop the daily check, switch off **Check for ExchangeZ updates** under **Settings → Preferences**. New versions are always listed on the [releases page](https://github.com/iheartshrooms/ExchangeZ/releases).
 
 The app installs updates by itself on Windows for now. On a Mac or Linux, **Download** opens the releases page: download the new version there and install it the same way as the first time. Your wallet, trades and settings stay as they are.

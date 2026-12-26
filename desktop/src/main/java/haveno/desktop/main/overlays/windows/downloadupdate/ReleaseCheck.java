@@ -39,15 +39,17 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * ExchangeZ: looks for a newer ExchangeZ release on GitHub, through Tor, a minute after the app
- * starts and then once a day, unless the trader switched it off (Settings → Preferences). It reads
- * the latest published release of the project's GitHub repository, which leaves out drafts, so a
+ * starts and then once a day, unless the trader switched it off (Settings → Preferences), or when
+ * the trader asks (Check now). It reads the published releases of the project's GitHub repository,
+ * pre-releases included (every ExchangeZ release before 1.0 is one), and leaves out drafts, so a
  * release is offered only once its installers are signed and it is published.
  */
 @Slf4j
 @Singleton
 public class ReleaseCheck {
 
-    static final String LATEST_RELEASE_PATH = "repos/" + AppInfo.REPOSITORY.replaceFirst("^https://github.com/", "") + "/releases/latest";
+    // the newest releases, pre-releases included; GitHub's releases/latest leaves pre-releases out
+    static final String RELEASES_PATH = "repos/" + AppInfo.REPOSITORY.replaceFirst("^https://github.com/", "") + "/releases?per_page=20";
     private static final long FIRST_CHECK_SECONDS = 60;
     private static final long CHECK_EVERY_HOURS = 24;
     // GitHub limits lookups per address, and many Tor users share an exit, so a failed lookup is tried again hourly, a few times
@@ -115,13 +117,37 @@ public class ReleaseCheck {
     }
 
     /**
-     * The latest published release, through Tor when the app uses it.
+     * Looks once, now, whatever the setting, as the trader asked: {@code onNewerRelease} gets a
+     * newer release, {@code onUpToDate} is told there's none and {@code onFailed} gets the reason a
+     * lookup failed, each on the JavaFX thread.
+     */
+    public void checkNow(Consumer<Release> onNewerRelease, Runnable onUpToDate, Consumer<String> onFailed) {
+        Thread thread = new Thread(() -> {
+            try {
+                Optional<Release> newer = fetchLatest().filter(release -> Version.isNewVersion(release.getVersion(), Version.VERSION));
+                log.info(newer.isPresent() ? "ExchangeZ {} is out (this is {})" : "No newer ExchangeZ release than {}",
+                        newer.map(Release::getVersion).orElse(Version.VERSION), Version.VERSION);
+                UserThread.execute(() -> {
+                    if (newer.isPresent()) onNewerRelease.accept(newer.get());
+                    else onUpToDate.run();
+                });
+            } catch (Exception e) {
+                log.info("Could not look for an ExchangeZ update: {}", e.getMessage());
+                UserThread.execute(() -> onFailed.accept(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            }
+        }, "ReleaseCheckNow");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /**
+     * The newest published release, pre-releases included, through Tor when the app uses it.
      */
     public Optional<Release> fetchLatest() throws Exception {
         HttpClientImpl client = createHttpClient();
         client.setBaseUrl("https://api.github.com/");
         try {
-            return parse(client.get(LATEST_RELEASE_PATH, "Accept", "application/vnd.github+json"));
+            return parseNewest(client.get(RELEASES_PATH, "Accept", "application/vnd.github+json"));
         } finally {
             client.shutDown();
         }
@@ -134,8 +160,26 @@ public class ReleaseCheck {
         return new HttpClientImpl(socks5ProxyProvider);
     }
 
+    // the release with the highest version in GitHub's list of releases, leaving out drafts
+    static Optional<Release> parseNewest(String json) {
+        Optional<Release> newest = Optional.empty();
+        for (JsonElement element : JsonParser.parseString(json).getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonElement draft = element.getAsJsonObject().get("draft");
+            if (draft != null && !draft.isJsonNull() && draft.getAsBoolean()) continue;
+            Optional<Release> release = parse(element.getAsJsonObject());
+            if (release.isPresent() && (newest.isEmpty() || Version.isNewVersion(release.get().getVersion(), newest.get().getVersion()))) {
+                newest = release;
+            }
+        }
+        return newest;
+    }
+
     static Optional<Release> parse(String json) {
-        JsonObject release = JsonParser.parseString(json).getAsJsonObject();
+        return parse(JsonParser.parseString(json).getAsJsonObject());
+    }
+
+    private static Optional<Release> parse(JsonObject release) {
         String tag = text(release.get("tag_name"));
         if (tag == null || !tag.matches("v?\\d+\\.\\d+\\.\\d+")) return Optional.empty();
         String version = tag.replaceFirst("^v", "");
