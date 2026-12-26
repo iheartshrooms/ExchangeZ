@@ -21,7 +21,6 @@ SERVICE=exchangez-seednode
 SERVICE_USER=exchangez
 INSTALL_DIR=/opt/exchangez-seednode
 DATA_DIR=/var/lib/exchangez-seednode
-HEAP=${EXCHANGEZ_SEEDNODE_HEAP:-1g}
 ONION_FILE="$DATA_DIR/btcz_mainnet/tor/hiddenservice/hostname"
 
 say() { printf '\n[ExchangeZ] %s\n' "$*"; }
@@ -43,6 +42,9 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -q -y openjdk-21-jre-headless curl ca-certificates gnupg ufw \
     || fail "Couldn't install Java 21. Use Ubuntu 24.04 (or 22.04), or Debian 13."
+
+# the seed node's memory: 512 MB on small servers, 1 GB from 3 GB of memory up (override with EXCHANGEZ_SEEDNODE_HEAP)
+if [ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -ge 3000000 ]; then HEAP=${EXCHANGEZ_SEEDNODE_HEAP:-1g}; else HEAP=${EXCHANGEZ_SEEDNODE_HEAP:-512m}; fi
 
 id "$SERVICE_USER" > /dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
 mkdir -p "$INSTALL_DIR" "$DATA_DIR"
@@ -140,7 +142,8 @@ Wants=network-online.target
 [Service]
 User=$SERVICE_USER
 Group=$SERVICE_USER
-Environment=JAVA_OPTS=-Xmx$HEAP
+# the start script asks for a 4 GB heap (as the desktop app does); these come later, so they win
+Environment="JAVA_OPTS=-Xms128m -Xmx$HEAP"
 ExecStart=$INSTALL_DIR/current/bin/haveno-seednode \\
   --baseCurrencyNetwork=BTCZ_MAINNET \\
   --useLocalhostForP2P=false \\
