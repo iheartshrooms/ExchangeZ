@@ -10,7 +10,7 @@ A seed node is reached through Tor, so its server's address stays private and no
 
 ## 1. Rent a server
 
-- **System:** Ubuntu 24.04 (Ubuntu 22.04 or Debian 13 work too). Arm servers work as well as Intel or AMD ones.
+- **System:** Ubuntu 24.04 (Ubuntu 22.04 or Debian 13 work too). Arm servers should work too (the seed node comes with Tor for Arm Linux), but Intel or AMD ones are the tested choice.
 - **Size:** 2 GB of memory, 1 CPU and 20 GB of disk are plenty. A 1 GB server works too: the script
   adds swap space so it can build, which then just takes longer.
 - **Where:** any company that rents small Linux servers (often called a VPS). Use a different company
