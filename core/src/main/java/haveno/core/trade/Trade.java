@@ -228,6 +228,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     }
     public static final int NUM_BLOCKS_PAYOUT_FINALIZED = Config.baseCurrencyNetwork().isLocal() ? 60 : 720; // ~1 day before payout is considered finalized, after which the multisig wallet is retained but no longer opened or synced
     public static final int NUM_BLOCKS_PAYOUT_DELETED = Config.baseCurrencyNetwork().isLocal() ? 420 : 5040; // ~7 days before the retained multisig wallet is deleted (must be finalized first)
+    private static final List<String> REFUSED_IMPORT_ERRORS = Arrays.asList("Bad multisig info file magic", "Unexpected ciphertext size", "Failed to authenticate ciphertext", "Bad data size", // other errors of the wallet for a multisig hex which it refuses
+            "Failed to load output data", "is not in the main subgroup", "Signer is not a member of this multisig wallet", "Mismatched signers in imported multisig info");
     private static final BigInteger MAX_PAYOUT_TX_CHANGE = BigInteger.valueOf(100000); // max atomic units left in multisig after payout
     public static final long DEFER_PUBLISH_MS = 25000; // 25 seconds
     public static final long POLL_WALLET_NORMALLY_DEFAULT_PERIOD_MS = 120000; // 2 minutes
@@ -772,7 +774,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // set arbitrator pub key ring once known
         serviceProvider.getArbitratorManager().getDisputeAgentByNodeAddress(getArbitratorNodeAddress()).ifPresent(arbitrator -> {
-            getArbitrator().setPubKeyRing(arbitrator.getPubKeyRing());
+            if (getArbitrator().getPubKeyRing() == null) getArbitrator().setPubKeyRing(arbitrator.getPubKeyRing());
         });
 
         // handle connection changes
@@ -1162,6 +1164,35 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
     }
 
+    // the wallet's outputs which a deposit of the trade sent, since the buyer as taker without a deposit has none to verify
+    private List<MoneroOutputWallet> getDepositOutputs() {
+        List<String> depositTxHashes = Arrays.asList(getSeller().getDepositTxHash(), hasBuyerAsTakerWithoutDeposit() ? null : getBuyer().getDepositTxHash());
+        List<MoneroOutputWallet> depositOutputs = new ArrayList<MoneroOutputWallet>();
+        for (MoneroOutputWallet output : getWallet().getOutputs()) {
+            if (output.getTx().getHash() != null && depositTxHashes.contains(output.getTx().getHash())) depositOutputs.add(output);
+        }
+        return depositOutputs;
+    }
+
+    // anyone who knows the multisig address can send to it, so funds beyond the deposits are not part of the trade
+    private BigInteger limitToDeposits(BigInteger walletAmount) {
+        BigInteger deposits = BigInteger.ZERO;
+        for (MoneroOutputWallet depositOutput : getDepositOutputs()) deposits = deposits.add(depositOutput.getAmount());
+        return deposits.signum() == 0 ? walletAmount : walletAmount.min(deposits);
+    }
+
+    // The wallet needs a multisig import while any of its outputs lacks one, including an output which no deposit sent.
+    // A payout spends the deposits, whose outputs have a known key image once imported.
+    private boolean isMultisigImportNeededForDeposits() {
+        synchronized (walletLock) {
+            if (!getWallet().isMultisigImportNeeded()) return false;
+            for (MoneroOutputWallet depositOutput : getDepositOutputs()) {
+                if (depositOutput.getKeyImage() == null) return true; // an output of a deposit still needs the import
+            }
+            return false;
+        }
+    }
+
     public void verifyDaemonConnection() {
         if (BtczOfferService.isBitcoinZ()) {
             processModel.getBtczTradeService().checkNode();
@@ -1230,6 +1261,11 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     // TODO: checking error strings isn't robust, but the library doesn't provide a way to check if multisig hex is invalid. throw IllegalArgumentException from library on invalid multisig hex?
     private boolean isInvalidImportError(String errMsg) {
         return errMsg.contains("Failed to parse hex") || errMsg.contains("Multisig info is for a different account");
+    }
+
+    private boolean isRefusedImportError(String errMsg) {
+        for (String refusedImportError : REFUSED_IMPORT_ERRORS) if (errMsg.contains(refusedImportError)) return true;
+        return false;
     }
 
     public void changeWalletPassword(String newPassword) {
@@ -1537,7 +1573,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     private MoneroTxWallet doCreatePayoutTx(boolean isCancel) {
 
         // check if multisig import needed
-        if (wallet.isMultisigImportNeeded()) throw new IllegalStateException("Cannot create payout tx because multisig import is needed for " + getClass().getSimpleName() + " " + getShortId());
+        if (isMultisigImportNeededForDeposits()) throw new IllegalStateException("Cannot create payout tx because multisig import is needed for " + getClass().getSimpleName() + " " + getShortId());
 
         // recover if missing wallet data
         recoverIfMissingWalletData();
@@ -1620,7 +1656,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             try {
 
                 // trade wallet must be synced
-                if (getWallet().isMultisigImportNeeded()) throw new RuntimeException("Arbitrator's wallet needs updated multisig hex to create payout tx which means a trader must have already broadcast the payout tx for trade " + getId());
+                if (isMultisigImportNeededForDeposits()) throw new RuntimeException("Arbitrator's wallet needs updated multisig hex to create payout tx which means a trader must have already broadcast the payout tx for trade " + getId());
 
                 // check amounts
                 if (disputeResult.getBuyerPayoutAmountBeforeCost().compareTo(BigInteger.ZERO) < 0) throw new RuntimeException("Buyer payout cannot be negative");
@@ -1685,7 +1721,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 for (int i = 0; i < TradeProtocol.MAX_ATTEMPTS; i++) {
                     MoneroRpcConnection sourceConnection = xmrConnectionService.getConnection();
                     try {
-                        if (wallet.isMultisigImportNeeded()) throw new IllegalStateException("Cannot create dispute payout tx because multisig import is needed for " + getClass().getSimpleName() + " " + getShortId());
+                        if (isMultisigImportNeededForDeposits()) throw new IllegalStateException("Cannot create dispute payout tx because multisig import is needed for " + getClass().getSimpleName() + " " + getShortId());
                         return createTx(txConfig);
                     } catch (IllegalArgumentException | IllegalStateException e) {
                         throw e;
@@ -2037,8 +2073,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         // verify sum of outputs = destination amounts + change amount
         if (!payoutTx.getOutputSum().equals(buyerAmount.add(sellerAmount).add(change))) throw new IllegalArgumentException("Sum of outputs != destination amounts + change amount");
 
-        // verify tx releases the whole balance to the traders, leaving at most dust in the multisig
-        BigInteger leftInMultisig = wallet.getUnlockedBalance().subtract(buyerAmount).subtract(sellerAmount).subtract(payoutTx.getFee());
+        // verify tx releases the deposits to the traders, leaving at most dust in the multisig
+        BigInteger leftInMultisig = limitToDeposits(wallet.getUnlockedBalance()).subtract(buyerAmount).subtract(sellerAmount).subtract(payoutTx.getFee());
         if (leftInMultisig.compareTo(MAX_PAYOUT_TX_CHANGE) > 0) throw new IllegalArgumentException("Payout tx does not release the multisig balance, " + leftInMultisig + " left exceeds dust limit " + MAX_PAYOUT_TX_CHANGE);
 
         // verify each trader's payout amount
@@ -2986,16 +3022,6 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             }
         }
         return null;
-    }
-
-    public void updateNodeAddress(TradePeer verifiedPeer, NodeAddress nodeAddress) {
-        for (TradePeer peer : getAllPeers()) {
-            if (verifiedPeer == peer) continue;
-            if (nodeAddress.equals(peer.getNodeAddress())) {
-                throw new IllegalArgumentException("Refusing to update node address to " + nodeAddress + " for " + getClass().getSimpleName() + " " + getShortId() + " because it is already used by another peer " + getPeerRole(peer));
-            }
-        }
-        verifiedPeer.setNodeAddress(nodeAddress);
     }
 
     public String getRole() {
@@ -4105,13 +4131,14 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                         doImportMultisigHex(logInfoLevel, multisigHexes, initialSyncTimeoutSec);
                     }
 
-                    // throw if multisig import still needed
-                    if (wallet.isMultisigImportNeeded()) throw new IllegalStateException(errorMessage);
+                    // throw only if the deposits still need it, since an output which no deposit sent also asks for an import
+                    if (isMultisigImportNeededForDeposits()) throw new IllegalStateException(errorMessage);
                 }
             } catch (MoneroError e) {
 
                 // import multisig hex individually if one is invalid
-                if (isInvalidImportError(e.getMessage())) {
+                MoneroError refusedError = isRefusedImportError(e.getMessage()) ? e : null;
+                if (refusedError != null || isInvalidImportError(e.getMessage())) {
                     log.warn("Peer has invalid multisig hex for {} {}, importing individually", getClass().getSimpleName(), getShortId());
                     boolean imported = false;
                     Exception lastError = null;
@@ -4122,13 +4149,16 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                             imported = true;
                         } catch (MoneroError e2) {
                             lastError = e2;
-                            if (isInvalidImportError(e2.getMessage())) {
+                            if (isInvalidImportError(e2.getMessage()) || isRefusedImportError(e2.getMessage())) {
                                 log.warn("{} has invalid multisig hex for {} {}, error={}, multisigHex={}", getPeerRole(peer), getClass().getSimpleName(), getShortId(), e2.getMessage(), peer.getUpdatedMultisigHex());
+                                if (refusedError == null && !isInvalidImportError(e2.getMessage())) refusedError = e2;
                             } else {
                                 throw e2;
                             }
                         }
                     }
+                    // throw the wallet's refusal as without importing individually, unless the other hexes complete the deposits' import
+                    if (refusedError != null && (!imported || isMultisigImportNeededForDeposits())) throw refusedError;
                     if (!imported) throw new IllegalArgumentException("Could not import any multisig hexes for " + getClass().getSimpleName() + " " + getShortId(), lastError);
                 } else {
                     throw e;
@@ -5510,6 +5540,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         trade.tradeStatisticsPublished = proto.getTradeStatisticsPublished();
         trade.takerSignAgeVerified = proto.getTakerSignAgeVerified();
         trade.payoutHeight = proto.getPayoutHeight() == 0 || !trade.isPayoutConfirmed() ? null : proto.getPayoutHeight(); // drop a height stored without a confirmed payout, e.g. after a reorg, so pool checks resume
+
+        // a peer's node address is the contract's, also where an earlier version moved it
+        if (trade.contract != null) {
+            if (!trade.isBuyer()) trade.getBuyer().setNodeAddress(trade.contract.getBuyerNodeAddress());
+            if (!trade.isSeller()) trade.getSeller().setNodeAddress(trade.contract.getSellerNodeAddress());
+            if (!trade.isArbitrator()) trade.getArbitrator().setNodeAddress(trade.contract.getArbitratorNodeAddress());
+        }
 
         trade.chatMessages.addAll(proto.getChatMessageList().stream()
                 .map(ChatMessage::fromPayloadProto)

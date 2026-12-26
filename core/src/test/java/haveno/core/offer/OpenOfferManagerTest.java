@@ -3,6 +3,7 @@ package haveno.core.offer;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.common.app.Capability;
 import haveno.common.app.Version;
 import haveno.common.crypto.Encryption;
 import haveno.common.crypto.KeyRing;
@@ -24,6 +25,7 @@ import haveno.core.filter.FilterManager;
 import haveno.core.offer.messages.SignOfferRequest;
 import haveno.core.offer.messages.SignOfferResponse;
 import haveno.core.offer.messages.OfferAvailabilityRequest;
+import haveno.core.offer.messages.OfferAvailabilityResponse;
 import haveno.core.offer.placeoffer.PlaceOfferProtocol;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.provider.price.MarketPrice;
@@ -76,6 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -1318,6 +1321,30 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testUnscheduledBalanceExcludesScheduledTxs() {
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        MoneroTxWallet scheduledTx = new MoneroTxWallet().setHash("scheduled").setIsConfirmed(true).setIsFailed(false);
+        MoneroTxWallet unscheduledTx = new MoneroTxWallet().setHash("unscheduled").setIsConfirmed(true).setIsFailed(false);
+        scheduledTx.setOutputs(List.of(new MoneroOutputWallet().setAmount(BigInteger.TEN).setAccountIndex(0).setIsSpent(false).setIsFrozen(false).setTx(scheduledTx)));
+        unscheduledTx.setOutputs(List.of(new MoneroOutputWallet().setAmount(BigInteger.valueOf(4)).setAccountIndex(0).setIsSpent(false).setIsFrozen(false).setTx(unscheduledTx)));
+        when(walletService.getTxs()).thenReturn(List.of(scheduledTx, unscheduledTx));
+        when(walletService.getTxs(false)).thenCallRealMethod();
+        OpenOfferManager originalManager = HavenoUtils.openOfferManager;
+        try {
+            OpenOfferManager manager = createOfferManager(mock(P2PService.class), mock(OfferBookService.class), mock(XmrConnectionService.class), walletService);
+            OpenOffer openOffer = new OpenOffer(make(btcUsdOffer), 0, true);
+            manager.getObservableList().setAll(openOffer);
+            assertEquals(BigInteger.valueOf(14), manager.getUnscheduledBalance());
+
+            // a tx which an offer is scheduled on is held in whole
+            openOffer.setScheduledTxHashes(List.of(scheduledTx.getHash()));
+            assertEquals(BigInteger.valueOf(4), manager.getUnscheduledBalance());
+        } finally {
+            HavenoUtils.openOfferManager = originalManager;
+        }
+    }
+
+    @Test
     public void testScheduledTxIsDroppedIfItFails() throws Exception {
         XmrWalletService walletService = mock(XmrWalletService.class);
         User user = mock(User.class);
@@ -1822,6 +1849,21 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testAvailabilityResponseNamesItsRequest() throws Exception {
+        try (SigningRequestContext context = new SigningRequestContext()) {
+            when(context.p2p.isBootstrapped()).thenReturn(true);
+            when(context.connectionService.isSyncedWithinTolerance()).thenReturn(true);
+            when(context.connectionService.isConnected()).thenReturn(true);
+            OfferAvailabilityRequest request = new OfferAvailabilityRequest("unknown", context.makerKeys, 0, false, null);
+            DecryptedMessageWithPubKey message = mock(DecryptedMessageWithPubKey.class);
+            when(message.getNetworkEnvelope()).thenReturn(request);
+            context.manager.onDirectMessage(message, context.maker);
+            verify(context.p2p).sendEncryptedDirectMessage(eq(context.maker), eq(context.makerKeys),
+                    argThat(envelope -> envelope instanceof OfferAvailabilityResponse && request.getUid().equals(((OfferAvailabilityResponse) envelope).getRequestUid())), any());
+        }
+    }
+
+    @Test
     public void testSigningQueueIsBoundedAndShutdownSkipsQueuedRequests() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         try (SigningRequestContext context = new SigningRequestContext()) {
@@ -2022,6 +2064,7 @@ public class OpenOfferManagerTest {
         private final NodeAddress arbitrator = new NodeAddress("arbitrator.onion", 9999);
         private final PubKeyRing makerKeys = keys();
         private final P2PService p2p = mock(P2PService.class);
+        private final XmrConnectionService connectionService = mock(XmrConnectionService.class);
         private final XmrWalletService walletService = mock(XmrWalletService.class);
         private final OfferBookService offerBook = mock(OfferBookService.class);
         private final OpenOfferManager originalManager = HavenoUtils.openOfferManager;
@@ -2037,7 +2080,6 @@ public class OpenOfferManagerTest {
             when(networkNode.getNodeAddress()).thenReturn(arbitrator);
             when(p2p.getNetworkNode()).thenReturn(networkNode);
             when(p2p.getPeerManager()).thenReturn(mock(PeerManager.class));
-            XmrConnectionService connectionService = mock(XmrConnectionService.class);
             when(connectionService.getKeyImagePoller()).thenReturn(mock(XmrKeyImagePoller.class));
             manager = new OpenOfferManager(coreContext, keyRing, user, p2p, connectionService, null, walletService,
                     null, offerBook, mock(ClosedTradableManager.class), null, null, null,
@@ -2368,6 +2410,63 @@ public class OpenOfferManagerTest {
             HavenoUtils.openOfferManager = originalManager;
             HavenoUtils.tradeManager = originalTradeManager;
         }
+    }
+
+    @Test
+    public void testRewrittenOfferAlwaysOwnsItsPreservedFunds() throws Exception {
+
+        // an offer with an outdated owner address, which is rewritten with its funding preserved
+        String keyImage = "reserved-key-image";
+        PubKeyRing keys = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
+        OfferPayload payload = OfferPayload.fromProto(make(btcUsdOffer.but(with(pubKeyRing, keys))).getOfferPayload().toProtoMessage().getOfferPayload().toBuilder()
+                .setOwnerNodeAddress(new NodeAddress("outdated.onion", 9999).toProtoMessage())
+                .setMakerFeePct(HavenoUtils.getMakerFeePct("USD", false))
+                .setTakerFeePct(HavenoUtils.getTakerFeePct("USD", false))
+                .setPenaltyFeePct(HavenoUtils.PENALTY_FEE_PCT)
+                .setBuyerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())
+                .setSellerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())
+                .setProtocolVersion(Version.TRADE_PROTOCOL_VERSION)
+                .putExtraData(OfferPayload.CAPABILITIES, Capability.MEDIATION.ordinal() + "," + Capability.REFUND_AGENT.ordinal())
+                .addReserveTxKeyImages(keyImage).build());
+        OpenOffer openOffer = new OpenOffer(new Offer(payload));
+        openOffer.setReserveTxHash("reserve-tx");
+
+        NodeAddress address = new NodeAddress("current.onion", 9999);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getAddress()).thenReturn(address);
+        XmrConnectionService xmrConnectionService = mock(XmrConnectionService.class);
+        when(xmrConnectionService.getKeyImagePoller()).thenReturn(mock(XmrKeyImagePoller.class));
+        ClosedTradableManager closedTradableManager = mock(ClosedTradableManager.class);
+        OpenOfferManager manager = new OpenOfferManager(coreContext, null, null, p2PService, xmrConnectionService, null, null, null, mock(OfferBookService.class),
+                closedTradableManager, null, null, null, null, null, filterManager, null, persistenceManager, signedOfferPersistenceManager, null);
+        manager.getObservableList().add(openOffer);
+
+        // at each change another thread reads the open offers, as the reconciliation of reserved outputs does
+        List<CompletableFuture<Boolean>> ownerFound = new ArrayList<>();
+        manager.getObservableList().addListener((ListChangeListener<OpenOffer>) change -> ownerFound.add(CompletableFuture.supplyAsync(() -> manager.getOpenOffers().stream()
+                .anyMatch(offer -> offer.getOffer().getOfferPayload().getReserveTxKeyImages().contains(keyImage)))));
+        doAnswer(invocation -> {
+            try {
+                if (!ownerFound.isEmpty()) ownerFound.get(0).get(1, TimeUnit.SECONDS); // a record made after the removal gives the read which follows it time to finish
+            } catch (TimeoutException e) {
+                // the read waits for the list lock
+            }
+            return null;
+        }).when(closedTradableManager).add(any());
+
+        var rewrite = OpenOfferManager.class.getDeclaredMethod("maybeUpdatePersistedOffers");
+        rewrite.setAccessible(true);
+        rewrite.invoke(manager);
+
+        assertEquals(2, ownerFound.size());
+        for (CompletableFuture<Boolean> found : ownerFound) assertTrue(found.get(10, TimeUnit.SECONDS));
+        assertEquals(1, manager.getOpenOffers().size());
+        OpenOffer rewritten = manager.getOpenOffers().get(0);
+        assertEquals(address, rewritten.getOffer().getOfferPayload().getOwnerNodeAddress());
+        assertEquals(List.of(keyImage), rewritten.getOffer().getOfferPayload().getReserveTxKeyImages());
+        assertEquals("reserve-tx", rewritten.getReserveTxHash());
+        assertTrue(openOffer.isCanceled());
+        verify(closedTradableManager).add(openOffer);
     }
 
     private OpenOfferManager createOfferManager(P2PService p2PService,
