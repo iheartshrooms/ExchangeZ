@@ -344,7 +344,8 @@ jobs:
         with:
           path: artifacts
       - name: List the release files
-        run: ls -R artifacts
+        # no artifacts at all when every build was cancelled, e.g. the Apple Silicon Mac alone
+        run: mkdir -p artifacts && ls -R artifacts
       - name: Show each installer's SHA-256
         # the release key holder compares these with the downloaded files before signing (docs/releasing.md)
         run: find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -exec sha256sum {} +
