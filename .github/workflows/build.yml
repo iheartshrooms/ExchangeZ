@@ -17,6 +17,10 @@ on:
         description: 'Make a draft release of this version, with its installers, for signing (see docs/releasing.md)'
         type: boolean
         default: false
+      add_apple_silicon:
+        description: 'Only build the Apple Silicon Mac installer and add it to this version''s release, when it was missing'
+        type: boolean
+        default: false
   push:
   pull_request:
     paths-ignore:
@@ -29,21 +33,11 @@ jobs:
     # Installers always build (to validate packaging) but are attached only on
     # tags, manual dispatch with the option enabled, or an [attach-installers] commit.
     env:
-      ATTACH_INSTALLERS: ${{ github.event_name == 'workflow_dispatch' && (inputs.attach_installers || inputs.draft_release) || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[attach-installers]') }}
+      ATTACH_INSTALLERS: ${{ github.event_name == 'workflow_dispatch' && (inputs.attach_installers || inputs.draft_release || inputs.add_apple_silicon) || startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[attach-installers]') }}
     strategy:
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025]
-        include:
-            - os: ubuntu-24.04
-              arch: x86_64
-            - os: ubuntu-24.04-arm
-              arch: aarch64
-            - os: macos-15-intel
-              arch: x86_64
-            - os: macos-15
-              arch: aarch64
-            - os: windows-2025
-              arch: x86_64
+        # ExchangeZ: add_apple_silicon builds only the Apple Silicon Mac, whose GitHub machines are sometimes all busy
+        include: ${{ fromJSON(inputs.add_apple_silicon && '[{"os":"macos-15","arch":"aarch64"}]' || '[{"os":"ubuntu-24.04","arch":"x86_64"},{"os":"ubuntu-24.04-arm","arch":"aarch64"},{"os":"macos-15-intel","arch":"x86_64"},{"os":"macos-15","arch":"aarch64"},{"os":"windows-2025","arch":"x86_64"}]') }}
       fail-fast: false
     runs-on: ${{ matrix.os }}
     steps:
@@ -338,7 +332,7 @@ jobs:
   draft-release:
     needs: build
     # only from master or a version tag, so what the release key holder signs was built from reviewed code
-    if: ${{ always() && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.draft_release && github.ref == 'refs/heads/master')) }}
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && (inputs.draft_release || inputs.add_apple_silicon) && github.ref == 'refs/heads/master')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -354,7 +348,34 @@ jobs:
       - name: Show each installer's SHA-256
         # the release key holder compares these with the downloaded files before signing (docs/releasing.md)
         run: find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -exec sha256sum {} +
+      - name: Is there a release of this version already
+        # a re-run, or adding a missing file, must keep the notes and signatures already on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "RELEASE_EXISTS=true" >> $GITHUB_ENV
+          else
+            echo "RELEASE_EXISTS=false" >> $GITHUB_ENV
+          fi
+      - name: Missing Apple Silicon installer
+        if: ${{ inputs.add_apple_silicon && hashFiles(format('artifacts/exchangez-macos-aarch64/exchangez-v{0}-macos-aarch64-installer.dmg', env.VERSION)) == '' }}
+        run: |
+          echo "::error::The Apple Silicon Mac installer wasn't built (GitHub's Mac machines may all be busy). Try again later."
+          exit 1
+      - name: Add the built files to the existing release
+        # replaces only files of the same name; the notes, the .asc signatures and draft or published stay as they are
+        if: ${{ env.RELEASE_EXISTS == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/exchangez-*/exchangez-v$VERSION-* artifacts/daemon-windows/daemon-windows.jar* artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar*)
+          if [ ${#files[@]} -eq 0 ]; then echo "No files were built"; exit 1; fi
+          printf '%s\n' "${files[@]}"
+          gh release upload "v$VERSION" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
       - name: Draft release
+        if: ${{ env.RELEASE_EXISTS != 'true' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           draft: true
@@ -376,6 +397,7 @@ jobs:
             artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar
             artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar.SHA-256
       - name: Add the macOS and Linux ARM files that were built
+        if: ${{ env.RELEASE_EXISTS != 'true' }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           draft: true

@@ -66,6 +66,8 @@ A short documentation check (PORTING.md step 21), done before every release so t
    finish (about an hour), a **draft** release named `ExchangeZ <version>` appears under
    **Releases**, with the installers attached. Only people who can edit the repository can see a
    draft.
+   If a build fails or is cancelled, click **Re-run failed jobs** on that run: the files it builds
+   are added to the same draft, and the notes and signatures already there stay.
 3. **Download the installers.** Open the draft release (**Releases → Edit**) and download each
    installer: Windows (`exchangez-v0.2.0-windows-x86_64-installer.exe`), Linux (`.deb`, `.rpm` and
    `.AppImage`) and macOS (`.dmg`, one for Apple Silicon Macs, `aarch64`, and one for Intel Macs,
@@ -123,3 +125,11 @@ updated copy. The key and its fingerprint stay the same, so nothing else changes
 - **The release key may have been copied:** don't publish anything signed with it. Make a new key,
   tell the community through the urgent-notice channel, and release a version with the new key
   built in.
+- **The Apple Silicon Mac installer is missing** (the `macos-15` build was cancelled with "not
+  acquired by Runner", which happens when GitHub's Apple Silicon Macs are all busy): publish without
+  it if you like, with a note that Apple Silicon Macs can use the Intel installer for now. Later, open
+  **Actions → CI → Run workflow** on `master` and tick only **Only build the Apple Silicon Mac
+  installer**. It builds just that file (about 30 minutes, once a Mac is free) and adds it to the
+  release, draft or published, without changing anything else. Then download it, check its SHA-256
+  against the run's **Show each installer's SHA-256** step, sign it, and add its `.asc` file. If the
+  run says the installer wasn't built, try again later.
