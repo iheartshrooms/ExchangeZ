@@ -11,8 +11,8 @@ A seed node is reached through Tor, so its server's address stays private and no
 ## 1. Rent a server
 
 - **System:** Ubuntu 24.04 (Ubuntu 22.04 or Debian 13 work too). Arm servers should work too (the seed node comes with Tor for Arm Linux), but Intel or AMD ones are the tested choice.
-- **Size:** 2 GB of memory, 1 CPU and 20 GB of disk are plenty. A 1 GB server works too: the script
-  adds swap space so it can build, which then just takes longer.
+- **Size:** 1 GB of memory, 1 CPU and 10 GB of disk are enough. Choose a **KVM** server (most are);
+  some very cheap "OpenVZ" ones can't add swap space, which building from source needs.
 - **Where:** any company that rents small Linux servers (often called a VPS). Use a different company
   for each seed node, so one company's outage can't take both down.
 - When the company asks how you'll log in, choose a password or an SSH key. You'll need the server's
@@ -38,9 +38,12 @@ curl -fsSLO https://raw.githubusercontent.com/iheartshrooms/ExchangeZ/master/see
 sudo bash install.sh
 ```
 
-The script installs Java, downloads the latest ExchangeZ release from GitHub, builds the seed node from
-it (10 to 30 minutes on a small server), sets it up to start by itself, turns on the firewall (only SSH
-comes in), and starts it. At the end it prints the seed node's **address**, like:
+The script installs Java, downloads the latest release's ready-built seed node from GitHub and checks
+its signature against the ExchangeZ release key (it installs nothing if that check fails), sets it up to
+start by itself, turns on the firewall (only SSH comes in), and starts it. It takes a few minutes. (A
+release without a ready-built seed node, such as 0.1.1, is built on the server instead, which takes 10
+to 30 minutes and needs more memory; the script adds swap space for it.) At the end it prints the seed
+node's **address**, like:
 
 ```
 abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion:2002
@@ -76,8 +79,9 @@ curl -fsSLO https://raw.githubusercontent.com/iheartshrooms/ExchangeZ/master/see
 sudo bash install.sh
 ```
 
-It builds the new version and restarts the seed node, keeping its address. `sudo bash install.sh v0.2.0`
-installs a given version.
+It installs the new version and restarts the seed node, keeping its address. `sudo bash install.sh v0.2.0`
+installs a given version, and `sudo bash install.sh --build v0.2.0` builds it on the server from the
+source instead of downloading it.
 
 ## Checking on it
 

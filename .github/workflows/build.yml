@@ -238,6 +238,15 @@ jobs:
           Copy-Item -Path desktop\build\temp-*/binaries\desktop-*.jar.SHA-256 -Destination ${{ github.workspace }}/release-windows
           Move-Item -Path desktop\build\temp-*/binaries\desktop-*.jar.SHA-256 -Destination ${{ github.workspace }}/exchangez-v${{ env.VERSION }}-windows-SNAPSHOT-all.jar.SHA-256
         shell: powershell
+      - name: Package the seed node
+        # ExchangeZ: the seed node as a ready-built archive, so a small server needn't build it (seednode/exchangez/install.sh);
+        # it's plain Java with Tor for every system, so this one archive serves Intel, AMD and Arm servers alike
+        if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' && matrix.arch == 'x86_64' }}
+        run: |
+            ./gradlew :seednode:installDist -x test
+            mkdir ${{ github.workspace }}/release-seednode
+            tar czf ${{ github.workspace }}/release-seednode/exchangez-v${{ env.VERSION }}-seednode.tar.gz -C seednode/build app
+        shell: bash
       - name: Move Daemon JAR for Linux
         if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' }}
         run: |
@@ -279,6 +288,13 @@ jobs:
         with:
           name: exchangez-macos-${{ matrix.arch }}
           path: ${{ github.workspace }}/release-macos-${{ matrix.arch }}
+
+      - uses: actions/upload-artifact@v4
+        name: "Seed node archive"
+        if: ${{ env.ATTACH_INSTALLERS == 'true' && runner.os == 'Linux' && matrix.arch == 'x86_64' }}
+        with:
+          name: exchangez-seednode
+          path: ${{ github.workspace }}/release-seednode
 
       # Linux artifacts
       - uses: actions/upload-artifact@v4
@@ -347,7 +363,7 @@ jobs:
         run: ls -R artifacts
       - name: Show each installer's SHA-256
         # the release key holder compares these with the downloaded files before signing (docs/releasing.md)
-        run: find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -exec sha256sum {} +
+        run: find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*-seednode.tar.gz' \) -exec sha256sum {} +
       - name: Is there a release of this version already
         # a re-run, or adding a missing file, must keep the notes and signatures already on the release
         env:
@@ -392,6 +408,7 @@ jobs:
             artifacts/exchangez-linux-x86_64-deb/exchangez-v${{ env.VERSION }}-linux-x86_64-installer.deb
             artifacts/exchangez-linux-x86_64-rpm/exchangez-v${{ env.VERSION }}-linux-x86_64-installer.rpm
             artifacts/exchangez-linux-x86_64-appimage/exchangez-v${{ env.VERSION }}-linux-x86_64.AppImage
+            artifacts/exchangez-seednode/exchangez-v${{ env.VERSION }}-seednode.tar.gz
             artifacts/daemon-windows/daemon-windows.jar
             artifacts/daemon-windows/daemon-windows.jar.SHA-256
             artifacts/daemon-linux-x86_64/daemon-linux-x86_64.jar

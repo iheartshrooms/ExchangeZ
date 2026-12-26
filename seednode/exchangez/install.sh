@@ -3,13 +3,18 @@
 #
 #   curl -fsSLO https://raw.githubusercontent.com/iheartshrooms/ExchangeZ/master/seednode/exchangez/install.sh
 #   sudo bash install.sh            # the latest ExchangeZ release
-#   sudo bash install.sh v0.2.0     # a given release tag (or a branch name, for testing)
+#   sudo bash install.sh v0.2.0     # a given release
+#   sudo bash install.sh --build v0.2.0   # build it here from the source instead (or a branch, for testing)
 #
-# Running it again updates the seed node to the newest (or given) release and keeps its .onion address.
-# See docs/seed-nodes.md.
+# It downloads the release's ready-built seed node and checks its signature against the ExchangeZ release
+# key, or builds the seed node from source if the release has none. Running it again updates the seed node
+# to the newest (or given) release and keeps its .onion address. See docs/seed-nodes.md.
 set -euo pipefail
 
 REPO_URL="https://github.com/iheartshrooms/ExchangeZ"
+RAW_URL="https://raw.githubusercontent.com/iheartshrooms/ExchangeZ"
+# the ExchangeZ release key, as built into the app (HavenoInstaller); the key file itself comes from the repository
+RELEASE_KEY_FINGERPRINT=32028B3DF88C110983199CB2B092D7B505F49043
 API_LATEST="https://api.github.com/repos/iheartshrooms/ExchangeZ/releases"
 NODE_PORT=2002
 SERVICE=exchangez-seednode
@@ -27,23 +32,17 @@ fail() { printf '\n[ExchangeZ] ERROR: %s\n' "$*" >&2; exit 1; }
 case "${ID:-}" in debian|ubuntu) ;; *) fail "This script is for Debian or Ubuntu (found: ${PRETTY_NAME:-unknown})." ;; esac
 command -v systemctl > /dev/null || fail "This server has no systemd."
 
-say "Installing what the seed node needs (Java 21, git)"
+BUILD=false
+if [ "${1:-}" = "--build" ]; then
+    BUILD=true
+    shift
+fi
+
+say "Installing what the seed node needs (Java 21)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -q -y openjdk-21-jdk-headless git curl ca-certificates ufw \
+apt-get install -q -y openjdk-21-jre-headless curl ca-certificates gnupg ufw \
     || fail "Couldn't install Java 21. Use Ubuntu 24.04 (or 22.04), or Debian 13."
-
-# building needs about 3 GB of memory; small servers get a swap file for it
-mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-swap_kb=$(awk '/SwapTotal/ {print $2}' /proc/meminfo)
-if [ $((mem_kb + swap_kb)) -lt 3000000 ] && [ ! -f /swapfile-exchangez ]; then
-    say "Adding a 2 GB swap file, since this server has little memory"
-    fallocate -l 2G /swapfile-exchangez || dd if=/dev/zero of=/swapfile-exchangez bs=1M count=2048
-    chmod 600 /swapfile-exchangez
-    mkswap /swapfile-exchangez
-    swapon /swapfile-exchangez
-    grep -q swapfile-exchangez /etc/fstab || echo '/swapfile-exchangez none swap sw 0 0' >> /etc/fstab
-fi
 
 id "$SERVICE_USER" > /dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
 mkdir -p "$INSTALL_DIR" "$DATA_DIR"
@@ -58,25 +57,77 @@ if [ -z "$VERSION" ]; then
     [ -n "$VERSION" ] || fail "Couldn't find the latest ExchangeZ release. Give a version: sudo bash install.sh v0.2.0"
 fi
 
-say "Getting ExchangeZ $VERSION"
-SRC="$INSTALL_DIR/src"
-if [ -d "$SRC/.git" ]; then
-    git -C "$SRC" fetch --quiet --tags --force origin
-else
-    git clone --quiet "$REPO_URL" "$SRC"
-fi
-git -C "$SRC" -c advice.detachedHead=false checkout --quiet --force "$VERSION"
-git -C "$SRC" reset --quiet --hard "$( git -C "$SRC" rev-parse --verify "origin/$VERSION" 2>/dev/null || echo "$VERSION" )"
-chown -R "$SERVICE_USER:$SERVICE_USER" "$SRC"
+# the ready-built seed node of a release, checked against the release key; returns 1 if the release has none
+download_release() {
+    local file="exchangez-$VERSION-seednode.tar.gz" dir="$INSTALL_DIR/download"
+    rm -rf "$dir" && mkdir -p "$dir"
+    curl -fsSL -o "$dir/$file" "$REPO_URL/releases/download/$VERSION/$file" || return 1
+    curl -fsSL -o "$dir/$file.asc" "$REPO_URL/releases/download/$VERSION/$file.asc" \
+        || fail "ExchangeZ $VERSION's seed node has no signature (.asc) yet, so it can't be checked. Try again once the release is signed."
+    curl -fsSL -o "$dir/release-key.asc" "$RAW_URL/$VERSION/desktop/src/main/resources/keys/$RELEASE_KEY_FINGERPRINT.asc" \
+        || curl -fsSL -o "$dir/release-key.asc" "$RAW_URL/master/desktop/src/main/resources/keys/$RELEASE_KEY_FINGERPRINT.asc" \
+        || fail "Couldn't get the ExchangeZ release key."
+    export GNUPGHOME="$dir/gnupg"
+    mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --import "$dir/release-key.asc"
+    local keys
+    keys=$(gpg --batch --with-colons --fingerprint)
+    grep -q "^fpr:::::::::$RELEASE_KEY_FINGERPRINT:" <<< "$keys" \
+        || fail "The release key file isn't the ExchangeZ release key."
+    local status
+    status=$(gpg --batch --status-fd 1 --verify "$dir/$file.asc" "$dir/$file" 2>/dev/null || true)
+    # the release key's fingerprint, as the signing key or (when a subkey signed) as its primary key
+    grep -q "^\[GNUPG:\] VALIDSIG .*$RELEASE_KEY_FINGERPRINT" <<< "$status" \
+        || fail "The seed node's signature doesn't match the ExchangeZ release key. Nothing was installed."
+    unset GNUPGHOME
+    say "Signature checked: signed with the ExchangeZ release key ($(sha256sum "$dir/$file" | cut -d ' ' -f1))"
+    tar xzf "$dir/$file" -C "$dir"
+    BUILT="$dir/app"
+}
 
-say "Building the seed node (10 to 30 minutes on a small server)"
-runuser -u "$SERVICE_USER" -- env HOME="$DATA_DIR" bash -c "cd '$SRC' && ./gradlew --no-daemon --max-workers=1 -q :seednode:installDist -x test < /dev/null"
-BUILT="$SRC/seednode/build/app"
-[ -x "$BUILT/bin/haveno-seednode" ] || fail "The build didn't make the seed node."
+build_from_source() {
+    say "Building the seed node from source (10 to 30 minutes on a small server)"
+    apt-get install -q -y openjdk-21-jdk-headless git || fail "Couldn't install the Java 21 development kit."
+    # building needs about 3 GB of memory; small servers get a swap file for it
+    local mem_kb swap_kb
+    mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+    swap_kb=$(awk '/SwapTotal/ {print $2}' /proc/meminfo)
+    if [ $((mem_kb + swap_kb)) -lt 3000000 ] && [ ! -f /swapfile-exchangez ]; then
+        say "Adding a 2 GB swap file, since this server has little memory"
+        fallocate -l 2G /swapfile-exchangez || dd if=/dev/zero of=/swapfile-exchangez bs=1M count=2048
+        chmod 600 /swapfile-exchangez
+        mkswap /swapfile-exchangez
+        swapon /swapfile-exchangez
+        grep -q swapfile-exchangez /etc/fstab || echo '/swapfile-exchangez none swap sw 0 0' >> /etc/fstab
+    fi
+    local src="$INSTALL_DIR/src"
+    if [ -d "$src/.git" ]; then
+        git -C "$src" fetch --quiet --tags --force origin
+    else
+        git clone --quiet "$REPO_URL" "$src"
+    fi
+    git -C "$src" -c advice.detachedHead=false checkout --quiet --force "$VERSION"
+    git -C "$src" reset --quiet --hard "$( git -C "$src" rev-parse --verify "origin/$VERSION" 2>/dev/null || echo "$VERSION" )"
+    chown -R "$SERVICE_USER:$SERVICE_USER" "$src"
+    runuser -u "$SERVICE_USER" -- env HOME="$DATA_DIR" bash -c "cd '$src' && ./gradlew --no-daemon --max-workers=1 -q :seednode:installDist -x test < /dev/null"
+    BUILT="$src/seednode/build/app"
+}
+
+if [ "$BUILD" = true ]; then
+    build_from_source
+else
+    say "Getting ExchangeZ $VERSION's seed node"
+    if ! download_release; then
+        say "ExchangeZ $VERSION has no ready-built seed node, so it's built here instead"
+        build_from_source
+    fi
+fi
+[ -x "$BUILT/bin/haveno-seednode" ] || fail "The seed node isn't there after getting it."
 
 # each version in its own folder; 'current' points at the running one
 rm -rf "$INSTALL_DIR/app-$VERSION"
 cp -a "$BUILT" "$INSTALL_DIR/app-$VERSION"
+rm -rf "$INSTALL_DIR/download"
 ln -sfn "$INSTALL_DIR/app-$VERSION" "$INSTALL_DIR/current"
 
 say "Setting up the $SERVICE service"
