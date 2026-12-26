@@ -40,12 +40,18 @@ public final class BtczNetworkKeys {
     /**
      * Urgent notices to every app (Ctrl+M) and messages to one trader.
      */
-    public static final List<String> MAINNET_NOTICE_KEYS = List.of();
+    public static final List<String> MAINNET_NOTICE_KEYS = List.of(
+            "02e6c5c1ddc097a99ab8b529c46af545cbb2da3e78581368d93f5b853e5d022af3", // main
+            "03b4993acb5003ca45f6609bbccc07747d8e7312158b2513f67ba543217e6fcac0" // spare
+    );
 
     /**
      * The filter (Ctrl+F): blocking offers, traders, payment accounts and old app versions.
      */
-    public static final List<String> MAINNET_FILTER_KEYS = List.of();
+    public static final List<String> MAINNET_FILTER_KEYS = List.of(
+            "02e5b2d5770c435dd11193f9fe4f7494e229fc7b1c20bc30e3fb1c0577f9f155c9", // main
+            "030b1c45fc61abc55dd8ea6002d4b37751ee466ed9accf13a11b5300280746716c" // spare
+    );
 
     /**
      * Helper keys for notices: work as notice keys, and an owner's filter can revoke them at once.
