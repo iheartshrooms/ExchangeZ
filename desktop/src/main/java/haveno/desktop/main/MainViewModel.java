@@ -84,8 +84,8 @@ import haveno.desktop.main.overlays.windows.UpdateRevolutAccountWindow;
 import haveno.desktop.main.overlays.windows.WalletPasswordWindow;
 import haveno.desktop.main.overlays.windows.WelcomeWindow;
 import haveno.desktop.main.overlays.windows.downloadupdate.DisplayUpdateDownloadWindow;
-import haveno.desktop.main.overlays.windows.downloadupdate.HavenoInstaller;
 import haveno.desktop.main.overlays.windows.downloadupdate.ReleaseCheck;
+import haveno.desktop.main.overlays.windows.downloadupdate.UpdateOfferWindow;
 import haveno.desktop.main.presentation.AccountPresentation;
 import haveno.desktop.main.presentation.MarketPricePresentation;
 import haveno.desktop.main.presentation.SettingsPresentation;
@@ -345,26 +345,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
 
     // ExchangeZ: a newer release is out; its notes, then Download (signed installer, checked) or Later (asked again tomorrow)
     private void offerUpdate(ReleaseCheck.Release release) {
-        String notes = release.getNotes().length() > 1500 ? release.getNotes().substring(0, 1500) + "…" : release.getNotes();
-        String message = Res.get("update.available", release.getVersion(), Version.VERSION) + (notes.isEmpty() ? "" : "\n\n" + notes);
-        new Popup().headLine(Res.get("update.available.headline", release.getVersion()))
-                .information(message)
-                .width(800)
-                .actionButtonText(Res.get("update.download"))
-                .onAction(() -> {
-                    if (new HavenoInstaller().isSupportedOS()) {
-                        // once this message has closed, as with other windows opened from a message
-                        UserThread.runAfter(() -> new DisplayUpdateDownloadWindow(release.getVersion(),
-                                Res.get("update.available", release.getVersion(), Version.VERSION), config, releaseCheck.createHttpClient())
-                                .actionButtonText(Res.get("displayUpdateDownloadWindow.button.downloadLater"))
-                                .closeButtonText(Res.get("shared.cancel"))
-                                .show(), 500, TimeUnit.MILLISECONDS);
-                    } else {
-                        GUIUtil.openWebPage(release.getPageUrl()); // no ExchangeZ installer for this system in the app yet
-                    }
-                })
-                .closeButtonText(Res.get("update.later"))
-                .show();
+        UpdateOfferWindow.show(release, config, releaseCheck);
     }
 
     /**

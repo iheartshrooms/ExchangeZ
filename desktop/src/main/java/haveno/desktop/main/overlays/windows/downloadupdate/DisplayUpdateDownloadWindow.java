@@ -19,6 +19,7 @@ package haveno.desktop.main.overlays.windows.downloadupdate;
 
 import com.google.common.base.Joiner;
 import static com.google.common.base.Preconditions.checkNotNull;
+import haveno.common.UserThread;
 import haveno.common.config.Config;
 import haveno.common.util.Utilities;
 import haveno.core.alert.Alert;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Scanner;
+import java.util.concurrent.TimeUnit;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
@@ -303,6 +305,31 @@ public class DisplayUpdateDownloadWindow extends Overlay<DisplayUpdateDownloadWi
 
     // ExchangeZ: starts the checked installer and closes the app, so the installer can replace it; the wallet and data stay
     private void runInstallerAndClose(File installerFile) {
+        // the app and practice mode share one installation, so the other one closes first
+        if (!UpdateHandover.isOtherModeRunning(config)) {
+            startInstallerAndClose(installerFile);
+            return;
+        }
+        String otherMode = UpdateHandover.otherModeName(config);
+        Popup closing = new Popup().headLine(Res.get("displayUpdateDownloadWindow.closingOther.headline", otherMode))
+                .backgroundInfo(Res.get("displayUpdateDownloadWindow.closingOther", otherMode))
+                .hideCloseButton()
+                .useAnimation(false);
+        closing.show();
+        UpdateHandover.closeOtherMode(config, () -> {
+            closing.hide();
+            startInstallerAndClose(installerFile);
+        }, () -> {
+            closing.hide();
+            UserThread.runAfter(() -> new Popup().warning(Res.get("displayUpdateDownloadWindow.otherStillRunning", otherMode))
+                    .actionButtonText(Res.get("displayUpdateDownloadWindow.installAnyway"))
+                    .onAction(() -> startInstallerAndClose(installerFile))
+                    .closeButtonText(Res.get("shared.cancel"))
+                    .show(), 500, TimeUnit.MILLISECONDS);
+        });
+    }
+
+    private void startInstallerAndClose(File installerFile) {
         try {
             // the installer must still be the very file whose signature was checked
             if (verifiedInstallerSha256 == null || !verifiedInstallerSha256.equals(HavenoInstaller.sha256(installerFile))) {

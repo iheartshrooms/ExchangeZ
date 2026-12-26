@@ -22,6 +22,7 @@ import com.google.inject.name.Named;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
+import haveno.common.app.Version;
 import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
@@ -73,6 +74,7 @@ import haveno.desktop.components.PasswordTextField;
 import haveno.desktop.components.TitledGroupBg;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.main.overlays.windows.downloadupdate.ReleaseCheck;
+import haveno.desktop.main.overlays.windows.downloadupdate.UpdateOfferWindow;
 import haveno.desktop.main.overlays.windows.EditCustomExplorerWindow;
 import static haveno.desktop.util.FormBuilder.addAutocompleteComboBox;
 import static haveno.desktop.util.FormBuilder.addButton;
@@ -147,8 +149,9 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private final Config config;
     private final AutoStart autoStart;
     private final PracticeLauncher practiceLauncher;
+    private final ReleaseCheck releaseCheck;
     private ToggleButton startAtLogin, keepInTray, checkForUpdates;
-    private Button openPractice;
+    private Button openPractice, checkUpdatesNow;
     private InputTextField ignoreTradersListInputTextField,
             autoConfRequiredConfirmationsTf, autoConfServiceAddressTf, autoConfTradeLimitTf, clearDataAfterDaysInputTextField,
             rpcUserTextField, blockNotifyPortTextField;
@@ -204,6 +207,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                            FilterManager filterManager,
                            Config config,
                            User user,
+                           ReleaseCheck releaseCheck,
                            @Named(Config.STORAGE_DIR) File storageDir) {
         super(model);
         this.user = user;
@@ -214,6 +218,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.config = config;
         this.autoStart = new AutoStart(config);
         this.practiceLauncher = new PracticeLauncher(config);
+        this.releaseCheck = releaseCheck;
     }
 
     @Override
@@ -263,6 +268,26 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         activateDisplayCurrencies();
         activateDisplayPreferences();
         activateAutoConfirmPreferences();
+    }
+
+    // ExchangeZ: asks GitHub now; offers a newer release, or says this one is the latest or that GitHub couldn't be reached
+    private void checkForUpdatesNow() {
+        checkUpdatesNow.setDisable(true);
+        checkUpdatesNow.setText(Res.get("setting.preferences.checkUpdatesNow.checking"));
+        Runnable done = () -> {
+            checkUpdatesNow.setDisable(false);
+            checkUpdatesNow.setText(Res.get("setting.preferences.checkUpdatesNow"));
+        };
+        releaseCheck.checkNow(release -> {
+            done.run();
+            UpdateOfferWindow.show(release, config, releaseCheck);
+        }, () -> {
+            done.run();
+            new Popup().information(Res.get("setting.preferences.checkUpdatesNow.upToDate", Version.VERSION)).show();
+        }, reason -> {
+            done.run();
+            new Popup().warning(Res.get("setting.preferences.checkUpdatesNow.failed", reason)).show();
+        });
     }
 
     @Override
@@ -360,6 +385,13 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                     Res.get(TrayIcons.isSupported() ? "setting.preferences.keepInTray.info" : "setting.preferences.keepInTray.unavailable"));
             checkForUpdates = addSlideToggleButtonWithInfo(optionsGridPane, ++gridRow, Res.get("setting.preferences.checkForUpdates"),
                     Res.get("setting.preferences.checkForUpdates.info"));
+            // looks now, without waiting for the daily check, and also in practice mode
+            checkUpdatesNow = new AutoTooltipButton(Res.get("setting.preferences.checkUpdatesNow"));
+            HBox checkUpdatesNowBox = new HBox(8, checkUpdatesNow);
+            checkUpdatesNowBox.setAlignment(Pos.CENTER_LEFT);
+            GridPane.setRowIndex(checkUpdatesNowBox, ++gridRow);
+            GridPane.setMargin(checkUpdatesNowBox, new Insets(8, 0, 0, 0));
+            optionsGridPane.getChildren().add(checkUpdatesNowBox);
             // practice mode's way in for the macOS app and the AppImage, which have no shortcut of their own for it
             openPractice = new AutoTooltipButton(Res.get("setting.preferences.openPractice"));
             InfoAutoTooltipLabel openPracticeInfo = new InfoAutoTooltipLabel("", FontAwesomeIcon.INFO_CIRCLE, ContentDisplay.RIGHT,
@@ -1087,6 +1119,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                 setting.putAsBoolean(CookieKey.CHECK_FOR_UPDATES, checkForUpdates.isSelected());
                 StartupSettings.write(config.appDataDir, setting);
             });
+            checkUpdatesNow.setOnAction(e -> checkForUpdatesNow());
             openPractice.setDisable(!practiceLauncher.isSupported());
             openPractice.setOnAction(e -> {
                 if (practiceLauncher.open()) new Popup().information(Res.get("setting.preferences.openPractice.opening")).show();
@@ -1176,6 +1209,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             startAtLogin.setOnAction(null);
             keepInTray.setOnAction(null);
             checkForUpdates.setOnAction(null);
+            checkUpdatesNow.setOnAction(null);
             openPractice.setOnAction(null);
         }
         autoCompleteTrades.setOnAction(null);
