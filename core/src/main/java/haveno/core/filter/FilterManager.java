@@ -26,6 +26,7 @@ import haveno.common.app.Version;
 import haveno.common.config.Config;
 import haveno.common.config.ConfigFileEditor;
 import haveno.common.crypto.KeyRing;
+import haveno.core.btcz.BtczNetworkKeys;
 import haveno.core.locale.Res;
 import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
@@ -45,11 +46,13 @@ import java.security.PublicKey;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javafx.beans.property.ObjectProperty;
@@ -92,6 +95,10 @@ public class FilterManager {
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private ECKey filterSigningKey;
     private final Set<Filter> invalidFilters = new HashSet<>();
+    // ExchangeZ: every filter received with a listed key and a valid signature, and the newest signed with an
+    // owner key (not a helper's), whose list of banned privileged keys is the one that revokes keys
+    private final Set<Filter> knownFilters = ConcurrentHashMap.newKeySet();
+    private volatile Filter newestOwnerFilter;
     private Consumer<String> filterWarningHandler;
 
 
@@ -138,9 +145,9 @@ public class FilterManager {
         case XMR_MAINNET:
             return List.of();
         case BTCZ_TESTNET:
-        case BTCZ_MAINNET:
-            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
+        case BTCZ_MAINNET:
+            return BtczNetworkKeys.mainnetFilterKeys(); // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }
@@ -260,13 +267,26 @@ public class FilterManager {
         });
     }
 
+    /**
+     * Whether a privileged key (notices, filter or arbitrator registration) is revoked. ExchangeZ: only the
+     * newest filter signed with an owner key revokes keys, so a helper's filter can't revoke an owner's key,
+     * nor undo the revocation of its own. A filter doesn't revoke the key that signed it.
+     */
     public boolean isPrivilegedDevPubKeyBanned(String pubKeyAsHex) {
-        Filter filter = getFilter();
-        if (filter == null) {
+        Filter ownerFilter = newestOwnerFilter;
+        if (ownerFilter == null || pubKeyAsHex == null) {
             return false;
         }
+        return ownerFilter.getBannedPrivilegedDevPubKeys().contains(pubKeyAsHex)
+                && !pubKeyAsHex.equals(ownerFilter.getSignerPubKeyAsHex());
+    }
 
-        return filter.getBannedPrivilegedDevPubKeys().contains(pubKeyAsHex);
+    private boolean isOwnerKey(String pubKeyAsHex) {
+        return pubKeyAsHex != null && !isHelperKey(pubKeyAsHex);
+    }
+
+    protected boolean isHelperKey(String pubKeyAsHex) {
+        return BtczNetworkKeys.isHelperKey(pubKeyAsHex);
     }
 
     public boolean canAddDevFilter(String privKeyString) {
@@ -500,7 +520,8 @@ public class FilterManager {
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    private void onFilterAddedFromNetwork(Filter newFilter) {
+    @VisibleForTesting
+    void onFilterAddedFromNetwork(Filter newFilter) {
         Filter currentFilter = getFilter();
 
         if (!isFilterPublicKeyInList(newFilter)) {
@@ -528,6 +549,23 @@ public class FilterManager {
             return;
         }
 
+        knownFilters.add(newFilter);
+        if (isOwnerKey(newFilter.getSignerPubKeyAsHex())
+                && (newestOwnerFilter == null || newFilter.getCreationDate() > newestOwnerFilter.getCreationDate())) {
+            newestOwnerFilter = newFilter;
+            // an owner may have just revoked the key that signed the filter in use
+            if (currentFilter != null && isPrivilegedDevPubKeyBanned(currentFilter.getSignerPubKeyAsHex())) {
+                log.warn("The key of the filter in use was revoked; using the newest filter not signed with a revoked key");
+                applyNewestUsableFilter();
+                return;
+            }
+        }
+
+        if (isPrivilegedDevPubKeyBanned(newFilter.getSignerPubKeyAsHex())) {
+            log.warn("Pub key of filter is banned. currentFilter={}, newFilter={}", currentFilter, newFilter);
+            return;
+        }
+
         if (currentFilter != null) {
             if (currentFilter.getCreationDate() > newFilter.getCreationDate()) {
                 log.info("We received a new filter from the network but the creation date is older than the " +
@@ -540,13 +578,24 @@ public class FilterManager {
                         "filter we have already. We ignore the old filter.");
                 addToInvalidFilters(currentFilter);
             }
-
-            if (isPrivilegedDevPubKeyBanned(newFilter.getSignerPubKeyAsHex())) {
-                log.warn("Pub key of filter is banned. currentFilter={}, newFilter={}", currentFilter, newFilter);
-                return;
-            }
         }
 
+        applyFilter(newFilter);
+    }
+
+    // the newest known filter not signed with a revoked key, or none
+    private void applyNewestUsableFilter() {
+        knownFilters.stream()
+                .filter(filter -> !isPrivilegedDevPubKeyBanned(filter.getSignerPubKeyAsHex()))
+                .max(Comparator.comparingLong(Filter::getCreationDate))
+                .ifPresentOrElse(this::applyFilter, () -> {
+                    clearBannedNodes();
+                    preferences.setPublicMoneroNodesBlocked(false);
+                    filterProperty.set(null);
+                });
+    }
+
+    private void applyFilter(Filter newFilter) {
         // Our new filter is newer so we apply it.
         // We do not require strict guarantees here (e.g. clocks not synced) as only trusted developers have the key
         // for deploying filters and this is only in place to avoid unintended situations of multiple filters
@@ -581,6 +630,14 @@ public class FilterManager {
         }
 
         // We don't check for banned filter as we want to remove a banned filter anyway.
+
+        knownFilters.remove(filter);
+        if (filter.equals(newestOwnerFilter)) {
+            newestOwnerFilter = knownFilters.stream()
+                    .filter(known -> isOwnerKey(known.getSignerPubKeyAsHex()))
+                    .max(Comparator.comparingLong(Filter::getCreationDate))
+                    .orElse(null);
+        }
 
         if (filterProperty.get() != null && !filterProperty.get().equals(filter)) {
             return;
