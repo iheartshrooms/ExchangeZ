@@ -27,7 +27,7 @@ You are paid the same whatever a dispute's outcome. Payments go to addresses in 
 - **A computer that's always on**, with ExchangeZ running. If your app is offline, the offers you signed can't be taken.
 - **A BitcoinZ node.**
 - **A Bitcoin node and a Litecoin node**, to serve [atomic swaps](swaps.md) whose trade bonds are in BTC or LTC. Arbitrators need real nodes, not public servers, because they check each payment against their own node. Without them you only serve trades whose bonds are in BTCZ.
-- **A registration key** from the ExchangeZ maintainers. Only approved arbitrators can register. How arbitrators are approved will be announced before launch.
+- **A registration key** from the network's key holders. Only approved arbitrators can register. To offer to be one, get to know ExchangeZ (you can try arbitrating in practice mode: choose **Practice as an arbitrator** in the yellow banner), then ask in the community's [Discord](https://discord.gg/K59mxyf) or [Telegram](https://t.me/bitcoinzcommunity). A new arbitrator's key starts working with the next app version, or straight away if they're given one already listed.
 - **Time to answer disputes** promptly: traders are waiting for their coins.
 
 ## Registering

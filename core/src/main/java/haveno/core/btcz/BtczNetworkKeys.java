@@ -66,7 +66,9 @@ public final class BtczNetworkKeys {
     /**
      * Arbitrator registration (Ctrl+R in Account): one key for each approved arbitrator.
      */
-    public static final List<String> MAINNET_ARBITRATOR_REGISTRATION_KEYS = List.of();
+    public static final List<String> MAINNET_ARBITRATOR_REGISTRATION_KEYS = List.of(
+            "028ab7ecd715d7884bdd28b6089a633c79e6f3d9a5717262aba0e38e177e230fd5" // first arbitrator
+    );
 
     /**
      * The notice keys apps accept on mainnet: the owners' and the helpers'.

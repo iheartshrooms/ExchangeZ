@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selling BTCZ - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html" class="current">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="selling-btcz">Selling BTCZ</h1>
+<p>There are two ways to sell: <strong>post your own offer</strong> and wait for a buyer, or <strong>take a buyer's offer</strong> from the list. Taking an offer works like <a href="buying.html">buying</a>, with the roles swapped. This page shows how to post an offer.</p>
+<p>Before you start, you need <a href="getting-started.html#3-let-your-bitcoinz-node-sync">your node connected</a>, <a href="getting-started.html#6-add-a-payment-method">a payment method</a> for how you want to be paid, and BTCZ in your wallet for the amount you sell plus your trade bond and fee. See <a href="fees.html">Fees and trade bonds</a>.</p>
+<h2 id="1-create-the-offer">1. Create the offer</h2>
+<p>Click <strong>Sell BTCZ</strong>, pick <strong>Money (fiat)</strong> or <strong>Crypto</strong>, then click <strong>Create offer to sell BTCZ</strong>. Choose your payment method.</p>
+<p><img alt="Creating an offer" src="images/create-offer.png" /></p>
+<ul>
+<li><strong>Amount:</strong> the most BTCZ you want to sell in this offer.</li>
+<li><strong>Minimum amount:</strong> the smallest trade you accept. A buyer can take any amount between the two, and the rest stays on offer. Leave it equal to the amount if you only want to sell all at once. Hover over the ⓘ next to it for a reminder.</li>
+<li><strong>Price:</strong> the two price fields sit in one box because they're linked: change one and the other updates. The field on top is the one you set. Pick <strong>Below market</strong> or <strong>Above market</strong> and type a %, and your price follows the market until someone takes the offer. Or click <strong>Use a fixed price instead</strong> to type a price that stays the same.</li>
+<li>For money (fiat) offers, ExchangeZ rounds the money amount to the cent and adjusts the BTCZ amounts to match, so they may change very slightly after you type them. Cash at an ATM and HalCash are the exception: they round to 10 units, because ATMs pay out notes.</li>
+<li><strong>Auto-pause price (optional):</strong> with a market-based price, your offer pauses by itself if the market price moves past this.</li>
+</ul>
+<p>Under the options you can also make a <strong>private offer (needs a passphrase)</strong>: only people you give the passphrase to can take it.</p>
+<p>Under the amount and price, ExchangeZ shows your <strong>trade bond</strong> (you get it back when the trade completes) and your <strong>trade fee</strong>. Neither can be changed: <a href="fees.html">Fees and the trade bond</a> lists how they are worked out. As the person who posts the offer, you pay the lower fee (0.1%, or nothing for atomic swaps).</p>
+<h2 id="2-post-it">2. Post it</h2>
+<p>Click <strong>Review: Place offer to sell BTCZ for …</strong>, check the details, and confirm.</p>
+<p>ExchangeZ <strong>sets aside</strong> the BTCZ the offer needs. Your top bar shows it under <strong>Set aside for offers</strong>. The coins stay in your wallet until someone takes the offer.</p>
+<h2 id="managing-your-offers">Managing your offers</h2>
+<p>Your offer appears under <strong>Trades → My open offers</strong>. There you can:</p>
+<ul>
+<li><strong>Pause</strong> it with its switch,</li>
+<li><strong>Edit</strong> it,</li>
+<li><strong>Duplicate</strong> it, to start a new offer with the same settings,</li>
+<li><strong>Remove</strong> it, which frees the set-aside coins.</li>
+</ul>
+<p>Your app must stay running for your offer to be taken. While ExchangeZ is closed, your offers are hidden from others.</p>
+<h2 id="3-when-someone-takes-it">3. When someone takes it</h2>
+<p>ExchangeZ tells you the offer was taken. The trade appears under <strong>Trades → Open trades</strong>.</p>
+<p>Your BTCZ and your trade bond go into the <strong>trade escrow</strong>, together with the buyer's trade bond. Wait for the buyer's payment. You don't need to do anything until then.</p>
+<h2 id="4-check-that-the-money-arrived">4. Check that the money arrived</h2>
+<p>When the buyer clicks "Payment sent", ExchangeZ tells you. Now check your bank or payment app yourself.</p>
+<p><img alt="Confirm receipt of the payment" src="images/trade-confirm.png" /></p>
+<ul>
+<li>Check that the <strong>full amount</strong> arrived, in your account, <strong>from the name shown</strong> for the buyer.</li>
+<li>A screenshot or email from the buyer is <strong>not</strong> proof. Only your own account counts.</li>
+<li>For bank payments that can be reversed (chargebacks), make sure the money has really settled before you confirm.</li>
+<li>For crypto, ExchangeZ shows the buyer's transaction ID with a link to check it on a block explorer.</li>
+</ul>
+<p>Only then click to confirm receipt. <strong>This can't be undone:</strong> it releases your BTCZ to the buyer.</p>
+<p>If the payment hasn't arrived, or something doesn't match, don't confirm. Ask the buyer in <strong>trader chat</strong> first. If you can't sort it out, open a dispute. See <a href="disputes.html">Disputes</a>.</p>
+<h2 id="5-done">5. Done</h2>
+<p>The escrow pays the buyer and returns your trade bond. The trade moves to <strong>Trades → History</strong>.</p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/selling.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

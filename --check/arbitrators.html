@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arbitrator guide - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html" class="current">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="arbitrator-guide">Arbitrator guide</h1>
+<p>Arbitrators are trusted BitcoinZ community members who keep trades safe. This page is for people who are, or want to become, an ExchangeZ arbitrator.</p>
+<h2 id="what-an-arbitrator-does">What an arbitrator does</h2>
+<p>Most of the work is automatic. While your ExchangeZ app runs, it:</p>
+<ul>
+<li><strong>Checks and signs offers.</strong> Every new offer comes with a proof of funds: a signed, unsent payment of the maker's set-aside coins. Your app checks it against your own node and signs the offer. An offer can only be taken while its arbitrator is online.</li>
+<li><strong>Holds one key to every escrow</strong> of the trades it serves, and checks and broadcasts each trader's payment into the escrow.</li>
+<li><strong>Follows each trade</strong> on the blockchain until it's paid out.</li>
+</ul>
+<p>What needs you:</p>
+<ul>
+<li><strong>Disputes:</strong> reading the evidence and deciding how an escrow is paid out.</li>
+<li><strong>Penalties:</strong> deciding whether a trader who backed out before a trade started pays the penalty.</li>
+</ul>
+<h2 id="what-you-earn">What you earn</h2>
+<ul>
+<li><strong>85% of the trade fees</strong> of every trade you serve.</li>
+<li><strong>2.5% of each penalty</strong> on those trades. The rest goes to the community float fund. This share is small on purpose, so applying a penalty is never worth more than serving honest trades.</li>
+</ul>
+<p>You are paid the same whatever a dispute's outcome. Payments go to addresses in your own node wallets, which ExchangeZ sets up when you register.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>A computer that's always on</strong>, with ExchangeZ running. If your app is offline, the offers you signed can't be taken.</li>
+<li><strong>A BitcoinZ node.</strong></li>
+<li><strong>A Bitcoin node and a Litecoin node</strong>, to serve <a href="swaps.html">atomic swaps</a> whose trade bonds are in BTC or LTC. Arbitrators need real nodes, not public servers, because they check each payment against their own node. Without them you only serve trades whose bonds are in BTCZ.</li>
+<li><strong>A registration key</strong> from the network's key holders. Only approved arbitrators can register. To offer to be one, get to know ExchangeZ (you can try arbitrating in practice mode: choose <strong>Practice as an arbitrator</strong> in the yellow banner), then ask in the community's <a href="https://discord.gg/K59mxyf">Discord</a> or <a href="https://t.me/bitcoinzcommunity">Telegram</a>. A new arbitrator's key starts working with the next app version, or straight away if they're given one already listed.</li>
+<li><strong>Time to answer disputes</strong> promptly: traders are waiting for their coins.</li>
+</ul>
+<h2 id="registering">Registering</h2>
+<ol>
+<li>Set up your nodes under <strong>Settings → Network info → Your nodes</strong>, and wait until they're synced.</li>
+<li>Go to <strong>Account</strong> and press <strong>Ctrl+R</strong> (or <strong>Alt+R</strong>; <strong>Cmd+R</strong> on a Mac). An <strong>Arbitrator registration</strong> tab opens.</li>
+<li>Enter your registration key, choose the languages you speak, and click <strong>Register</strong>.</li>
+</ol>
+<p>ExchangeZ registers your BitcoinZ payout address, and your Bitcoin and Litecoin ones once those nodes are ready.</p>
+<p>If you run ExchangeZ as a background service (the daemon), use the <code>registerdisputeagent</code> command instead.</p>
+<h2 id="handling-a-dispute">Handling a dispute</h2>
+<p>Disputes appear under <strong>Support</strong>, in your arbitrator tab.</p>
+<ol>
+<li><strong>Read the trade.</strong> Open the dispute's contract to see the amount, price, payment method and both traders' payment details.</li>
+<li><strong>Read the chats.</strong> The trader chat between the two traders, and the dispute chat with you.</li>
+<li><strong>Ask for evidence.</strong> For money (fiat): a bank statement screenshot or PDF showing the payment, its date, amount and the payer's name. For crypto: the transaction ID, which ExchangeZ shows with a link to a block explorer.</li>
+<li><strong>Decide.</strong> Click to close the dispute. The window shows the escrow's amounts and lets you choose:
+   - the <strong>buyer</strong> or the <strong>seller</strong> gets the trade amount, with the trade bonds paid as you decide, or
+   - a <strong>custom payout</strong>, when both share the blame.</li>
+</ol>
+<p>A trader who didn't do their part loses their trade bond to the other trader. In an atomic swap, the escrow holds only the two trade bonds, so the winner gets both.
+5. <strong>Write the reason</strong> in the summary. Both traders see it.</p>
+<p>Your app signs the payout. A trader's app checks it against your ruling, adds its signature, and broadcasts it.</p>
+<p><strong>Extra coins in an escrow:</strong> if someone sent coins to an escrow by mistake, the dispute window shows them (once they have 5 confirmations) and what a payout of everything adds up to. A ruling that adds up to that total sends them on too.</p>
+<h2 id="penalties">Penalties</h2>
+<p>When a trade fails before both trade bonds are in escrow, for example because a trader walked away during setup, your app keeps it under <strong>Trades → Failed</strong>.</p>
+<p>Right-click it and choose <strong>Penalize … by publishing reserve tx</strong> for the trader at fault. This broadcasts their proof of funds: 25% of their trade bond goes as the penalty (97.5% to the float fund, 2.5% to you), and the rest goes back to them.</p>
+<p>The same menu is under <strong>Support → Signed Offers</strong>, for a maker who spent the coins their offer had set aside.</p>
+<p>Only apply a penalty when a trader really backed out or cheated. A network problem isn't cheating.</p>
+<h2 id="your-rules">Your rules</h2>
+<ul>
+<li><strong>Never ask anyone to send coins</strong> anywhere. You never need to.</li>
+<li><strong>Never ask for passwords or wallet backups.</strong></li>
+<li>Keep personal details you see in disputes private. Use them only to settle that dispute.</li>
+<li>Be neutral: decide on the evidence alone.</li>
+<li><strong>If you stop</strong>, revoke your registration, then stay available for <strong>15 days</strong>: trades you serve can run up to 8 days, and disputes can take up to 7 more.</li>
+<li>Back up your app data and node wallets regularly. Your keys are needed to finish every open trade you serve.</li>
+</ul>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/arbitrators.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

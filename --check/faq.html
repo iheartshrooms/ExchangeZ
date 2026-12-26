@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html" class="current">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="faq">FAQ</h1>
+<h2 id="is-exchangez-a-company-who-runs-it">Is ExchangeZ a company? Who runs it?</h2>
+<p>No. ExchangeZ is free, open-source software for the BitcoinZ community. There's no company and no central server holding coins. Trades run directly between the two traders' apps, with a community arbitrator holding the third escrow key. Fees go to arbitrators and the community float fund. See <a href="fees.html">Fees and trade bonds</a>.</p>
+<h2 id="do-i-need-to-prove-who-i-am">Do I need to prove who I am?</h2>
+<p>No. ExchangeZ has no sign-up and no identity checks. But a money (fiat) payment shares some personal details with your trade partner, like your name. See <a href="payment-methods.html#what-your-trade-partner-sees">What your trade partner sees</a>.</p>
+<h2 id="will-my-trade-partner-see-my-name">Will my trade partner see my name?</h2>
+<p>For most money (fiat) payment methods, yes, once the trade starts. They need it to pay you or check your payment. Atomic swaps and other crypto share nothing personal. See <a href="payment-methods.html">Payment methods and privacy</a>.</p>
+<h2 id="can-exchangez-or-the-arbitrator-take-my-coins">Can ExchangeZ or the arbitrator take my coins?</h2>
+<p>No one can move escrow coins alone. The escrow needs two of three keys: yours, your trade partner's and the arbitrator's. An honest trade is paid out by the two traders. The arbitrator only signs a payout in a dispute, together with one of the traders.</p>
+<h2 id="can-i-keep-my-coins-in-my-usual-wallet-like-coinomi">Can I keep my coins in my usual wallet, like Coinomi?</h2>
+<p>Not while you trade. ExchangeZ needs its own wallet (your node's wallet) to lock coins in a trade's escrow. Send coins from your usual wallet to ExchangeZ when you want to trade, and back afterwards. For atomic swaps, you can have claimed coins sent straight to your own address. See <a href="swaps.html#getting-your-coins-out-faster">Getting your coins out faster</a>.</p>
+<h2 id="why-does-my-wallet-show-a-new-address-every-time">Why does my wallet show a new address every time?</h2>
+<p>For privacy. Every address it has shown you stays yours and never expires. Your balance is all of them added up.</p>
+<h2 id="why-cant-i-pay-right-away-after-taking-an-offer">Why can't I pay right away after taking an offer?</h2>
+<p>The coins first have to be safely in the escrow. ExchangeZ shows the payment details after 10 BitcoinZ confirmations, about 25 minutes. See <a href="buying.html#3-wait-for-the-escrow">Wait for the escrow</a>.</p>
+<h2 id="the-fee-says-more-than-15-why">The fee says more than 1.5%. Why?</h2>
+<p>Both trade fees together are at least $0.05 per trade. On a very small trade, that minimum is a large percentage. See <a href="fees.html">Fees and trade bonds</a>.</p>
+<h2 id="what-happens-if-i-close-exchangez-during-a-trade">What happens if I close ExchangeZ during a trade?</h2>
+<p>Nothing is lost: the coins stay in the escrow, and the trade continues when you start ExchangeZ again. But your trade partner may be waiting for you, and deadlines keep running. Keep ExchangeZ running until your trades are done. Your offers are hidden while it's closed.</p>
+<h2 id="what-happens-if-my-trade-partner-disappears">What happens if my trade partner disappears?</h2>
+<p>Wait for the deadline, then open a dispute. The arbitrator can give you their trade bond. See <a href="disputes.html">Disputes</a>.</p>
+<h2 id="i-sent-coins-to-an-escrow-address-by-mistake-can-i-get-them-back">I sent coins to an escrow address by mistake. Can I get them back?</h2>
+<p>While the trade is open, open a dispute: the arbitrator can return extra coins in the escrow. After the trade is over, they can't be recovered. That's why the app hides escrow addresses.</p>
+<h2 id="someone-in-chat-asked-me-to-send-coins-to-an-address-should-i">Someone in chat asked me to send coins to an address. Should I?</h2>
+<p><strong>No.</strong> Nobody will ever ask you to send coins anywhere. The app moves trade coins by itself. It's a scam. See <a href="safety.html">Staying safe</a>.</p>
+<h2 id="can-i-trade-btcz-for-monero-xmr">Can I trade BTCZ for Monero (XMR)?</h2>
+<p>Yes, with XMR as the payment method: your trade partner sends XMR by hand, like any other crypto. Trades with the XMR locked in escrow too are planned.</p>
+<h2 id="what-happens-to-my-offers-when-bitcoinz-has-a-network-upgrade">What happens to my offers when BitcoinZ has a network upgrade?</h2>
+<p>Nothing you need to do. A network upgrade changes how BitcoinZ transactions are signed, so ExchangeZ signs your offer's reserved funds again when the upgrade arrives and sends the offer back to its arbitrator. Your offer may disappear from the offer list for a moment while that happens. Keep ExchangeZ open around an upgrade so this can happen; if it was closed, it happens when you start it again.</p>
+<h2 id="can-i-use-exchangez-in-my-language">Can I use ExchangeZ in my language?</h2>
+<p>Yes, but for now only English is fully up to date. The other languages came with the app ExchangeZ was built from: some of their texts still describe that app, and newer ones are in English. That's why ExchangeZ starts in English and marks the others "(partly translated)" under <strong>Settings → Preferences → Language</strong>. If anything is unclear in another language, switch back to English. If you'd like to help translate, see <a href="https://github.com/iheartshrooms/ExchangeZ/blob/master/docs/CONTRIBUTING.md#translations">Contributing</a>.</p>
+<h2 id="where-do-i-get-help">Where do I get help?</h2>
+<p>Ask on <a href="https://t.me/bitcoinzcommunity">Telegram</a> or <a href="https://discord.gg/K59mxyf">Discord</a>, or report a bug on <a href="https://github.com/iheartshrooms/ExchangeZ/issues">GitHub</a>.</p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/faq.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

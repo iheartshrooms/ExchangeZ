@@ -1,0 +1,47 @@
+:root {
+  --bg: #ffffff; --text: #1d2433; --muted: #5b6478; --line: #dfe4ec;
+  --side: #f5f7fb; --link: #2456c7; --code: #f0f2f6; --note: #fff7e0; --note-line: #e6c35c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --text: #e6e9ef; --muted: #a2aabb; --line: #2c323d;
+    --side: #1b1f27; --link: #8fb0ff; --code: #232833; --note: #2d2816; --note-line: #8a7330;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--link); }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 24px;
+  background: #2456c7; }
+header img { height: 40px; }
+header a.home { display: flex; }
+header .tag { color: #dfe7ff; font-size: 15px; }
+.layout { display: flex; max-width: 1200px; margin: 0 auto; }
+nav { flex: 0 0 230px; padding: 24px 16px; background: var(--side);
+  border-right: 1px solid var(--line); min-height: calc(100vh - 64px); }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav li a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--text);
+  text-decoration: none; }
+nav li a:hover { background: var(--line); }
+nav li a.current { background: var(--link); color: #fff; }
+main { flex: 1; min-width: 0; padding: 24px 40px 64px; }
+main img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+h1 { font-size: 32px; line-height: 1.25; margin-top: 8px; }
+h2 { margin-top: 36px; padding-top: 8px; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 15px; }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: var(--side); }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 90%; }
+pre { background: var(--code); padding: 12px; border-radius: 8px; overflow-x: auto; }
+pre code { padding: 0; }
+blockquote { margin: 16px 0; padding: 10px 16px; background: var(--note);
+  border-left: 4px solid var(--note-line); border-radius: 6px; }
+footer { color: var(--muted); font-size: 14px; margin-top: 48px; border-top: 1px solid var(--line);
+  padding-top: 12px; }
+@media (max-width: 800px) {
+  .layout { flex-direction: column; }
+  nav { min-height: 0; border-right: none; border-bottom: 1px solid var(--line); }
+  nav ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  main { padding: 16px 18px 48px; }
+}

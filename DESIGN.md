@@ -4,7 +4,7 @@ Dec 8, 2026 · @iheartshrooms · checked against the decisions made since on Dec
 
 > This file is the project's design document. It was written before the work started; the decisions made since are recorded step by step in [PORTING.md](PORTING.md), and this file is updated to match them. Discuss changes in the BitcoinZ Telegram or Discord, or open an issue or pull request.
 
-**Status (0.1.0 preview):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
+**Status (0.2.0, the first version on the live network):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
 
 ## Summary
 
