@@ -82,6 +82,7 @@ public class TakerSendInitTradeRequestToArbitrator extends TradeTask {
             arbitratorRequest.setSwapDepositCoin(trade.getSelf().getReserveCoin());
 
             // send request to arbitrator
+            processModel.getInitTradeRequestUids().add(arbitratorRequest.getUid());
             log.info("Sending {} with offerId {} and uid {} to arbitrator {}", arbitratorRequest.getClass().getSimpleName(), arbitratorRequest.getOfferId(), arbitratorRequest.getUid(), trade.getArbitrator().getNodeAddress());
             processModel.getP2PService().sendEncryptedDirectMessage(
                     trade.getArbitrator().getNodeAddress(),

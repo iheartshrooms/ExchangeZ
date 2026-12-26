@@ -56,6 +56,7 @@ import haveno.core.offer.OfferRestrictions;
 import haveno.core.offer.OfferUtil;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.OpenOfferManager;
+import haveno.core.offer.placeoffer.tasks.ValidateOffer;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.proto.persistable.CorePersistenceProtoResolver;
 import haveno.core.provider.price.PriceFeedService;
@@ -394,6 +395,14 @@ public class CoreOffersService {
                     extraInfo).getOfferPayload();
             Offer editedOffer = getEditedOffer(openOffer, newOfferPayload);
 
+            // check the price terms before the offer is touched, since an offer which is found invalid later is canceled
+            ValidateOffer.validateMarketPriceMargin(editedOffer);
+            if (!OfferRestrictions.hasValidAmounts(editedOffer.getOfferPayload())) throw new IllegalArgumentException("Amounts are out of range or give no volume at the fixed price");
+
+            // check the trigger price before the offer is touched, since a refused edit leaves the offer deactivated
+            long triggerPriceAsLong = PriceUtil.getMarketPriceAsLong(triggerPriceAsString, upperCaseCurrencyCode);
+            if (triggerPriceAsLong != 0 && editedOffer.getOfferPayload().getPrice() != 0) throw new IllegalArgumentException("Cannot set trigger price for fixed price offers.");
+
             // start edit offer
             OpenOffer.State initialState = openOffer.getState();
             openOfferManager.editOpenOfferStart(openOffer, () -> {
@@ -404,7 +413,6 @@ public class CoreOffersService {
                     HavenoUtils.waitFor(WAIT_FOR_EDIT_REMOVAL_MS);
 
                     // publish edited offer
-                    long triggerPriceAsLong = PriceUtil.getMarketPriceAsLong(triggerPriceAsString, upperCaseCurrencyCode);
                     openOfferManager.editOpenOfferPublish(editedOffer, triggerPriceAsLong, initialState, () -> {
                         Offer updatedEditedOffer = openOfferManager.getOpenOffer(offerId).get().getOffer(); // get latest offer
                         resultHandler.accept(updatedEditedOffer);
@@ -481,7 +489,14 @@ public class CoreOffersService {
     }
 
     void deactivateOffer(String offerId, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
-        openOfferManager.deactivateOpenOffer(getMyOffer(offerId), false, resultHandler, errorMessageHandler);
+        OpenOffer openOffer = getMyOffer(offerId);
+        openOfferManager.deactivateOpenOffer(openOffer, false, () -> {
+
+            // an offer which is still pending, reserved or available was not deactivated and would be posted all the same
+            OpenOffer.State state = openOffer.getState();
+            if (state == OpenOffer.State.PENDING || state == OpenOffer.State.RESERVED || state == OpenOffer.State.AVAILABLE) errorMessageHandler.handleErrorMessage("Cannot deactivate offer " + offerId + " because it was not available");
+            else resultHandler.handleResult();
+        }, errorMessageHandler);
     }
 
     void activateOffer(String offerId, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {

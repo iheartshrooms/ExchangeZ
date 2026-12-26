@@ -287,6 +287,7 @@ class TakeOfferDataModel extends OfferDataModel {
                     paymentAccount.getId(),
                     useSavingsWallet,
                     false,
+                    () -> {},
                     tradeResultHandler,
                     errorMessage -> {
                         log.warn(errorMessage);

@@ -34,6 +34,7 @@
 
 package haveno.core.api;
 
+import com.google.common.base.Strings;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.handlers.ErrorMessageHandler;
@@ -61,6 +62,7 @@ import static java.lang.String.format;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
@@ -110,11 +112,16 @@ class CoreTradesService {
     void takeOffer(Offer offer,
                    String paymentAccountId,
                    long tradeAmountAsLong,
+                   ResultHandler offerAvailableHandler,
                    Consumer<Trade> resultHandler,
                    ErrorMessageHandler errorMessageHandler) {
         try {
             coreWalletsService.verifyWalletsAreAvailable();
             coreWalletsService.verifyEncryptedWalletIsUnlocked();
+
+            // refuse a passphrase which does not match the offer before it is sent to the maker
+            if (!Objects.equals(offer.getChallengeHash(), HavenoUtils.getChallengeHash(Strings.emptyToNull(offer.getChallenge()))))
+                throw new IllegalArgumentException("passphrase does not match offer " + offer.getId());
 
             var paymentAccount = user.getPaymentAccount(paymentAccountId);
             if (paymentAccount == null)
@@ -162,6 +169,7 @@ class CoreTradesService {
                     paymentAccountId,
                     useSavingsWallet,
                     coreContext.isApiUser(),
+                    offerAvailableHandler,
                     resultHandler::accept,
                     errorMessageHandler
             );
