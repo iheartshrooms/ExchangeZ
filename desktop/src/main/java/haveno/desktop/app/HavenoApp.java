@@ -64,6 +64,7 @@ import haveno.desktop.main.MainView;
 import haveno.desktop.main.debug.DebugView;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.main.overlays.windows.FilterWindow;
+import haveno.desktop.main.overlays.windows.NetworkKeyWindow;
 import haveno.desktop.main.overlays.windows.SendAlertMessageWindow;
 import haveno.desktop.main.overlays.windows.ShowWalletDataWindow;
 import haveno.desktop.main.overlays.windows.TacContent;
@@ -774,6 +775,8 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
                     injector.getInstance(SendAlertMessageWindow.class).show();
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.F, keyEvent)) {
                     injector.getInstance(FilterWindow.class).show();
+                } else if (Utilities.isAltOrCtrlPressed(KeyCode.K, keyEvent)) {
+                    new NetworkKeyWindow().show(); // ExchangeZ: makes a key for the live network's privileged messages
                 }
 		else if (Utilities.isAltOrCtrlPressed(KeyCode.T, keyEvent)) {
                     // Toggle between show tor logs and only show warnings. Helpful in case of connection problems

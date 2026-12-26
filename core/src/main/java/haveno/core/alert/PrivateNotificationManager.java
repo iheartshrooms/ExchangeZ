@@ -30,6 +30,8 @@ import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.core.btcz.BtczNetworkKeys;
+import haveno.core.filter.FilterManager;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.P2PService;
@@ -68,6 +70,8 @@ public class PrivateNotificationManager implements MessageListener {
 
     private ECKey privateNotificationSigningKey;
     @Nullable
+    private FilterManager filterManager; // ExchangeZ: for keys an owner revoked
+    @Nullable
     private PrivateNotificationMessage privateNotificationMessage;
     private final NetworkNode networkNode;
     private Consumer<String> pingResponseHandler = null;
@@ -98,6 +102,18 @@ public class PrivateNotificationManager implements MessageListener {
         }
     }
 
+    /**
+     * ExchangeZ: messages signed with a key an owner revoked (in the filter) are ignored.
+     */
+    @Inject(optional = true)
+    public void setFilterManager(FilterManager filterManager) {
+        this.filterManager = filterManager;
+    }
+
+    private boolean isRevoked(String pubKeyAsHex) {
+        return filterManager != null && filterManager.isPrivilegedDevPubKeyBanned(pubKeyAsHex);
+    }
+
     protected List<String> getPubKeyList() {
         if (useDevPrivilegeKeys) return List.of(DevEnv.DEV_PRIVILEGE_PUB_KEY);
         switch (Config.baseCurrencyNetwork()) {
@@ -114,9 +130,9 @@ public class PrivateNotificationManager implements MessageListener {
         case XMR_MAINNET:
             return List.of();
         case BTCZ_TESTNET:
-        case BTCZ_MAINNET:
-            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
+        case BTCZ_MAINNET:
+            return BtczNetworkKeys.mainnetNoticeKeys(); // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }
@@ -182,7 +198,8 @@ public class PrivateNotificationManager implements MessageListener {
     private boolean isKeyValid(String privKeyString) {
         try {
             privateNotificationSigningKey = ECKey.fromPrivate(new BigInteger(1, HEX.decode(privKeyString)));
-            return getPubKeyList().contains(Utils.HEX.encode(privateNotificationSigningKey.getPubKey()));
+            String pubKeyAsHex = Utils.HEX.encode(privateNotificationSigningKey.getPubKey());
+            return getPubKeyList().contains(pubKeyAsHex) && !isRevoked(pubKeyAsHex);
         } catch (Throwable t) {
             return false;
         }
@@ -197,6 +214,7 @@ public class PrivateNotificationManager implements MessageListener {
     private boolean verifySignature(PrivateNotificationPayload privateNotification) {
         String privateNotificationMessageAsHex = Utils.HEX.encode(privateNotification.getMessage().getBytes(Charsets.UTF_8));
         for (String pubKeyAsHex : getPubKeyList()) {
+            if (isRevoked(pubKeyAsHex)) continue;
             try {
                 ECKey.fromPublicOnly(HEX.decode(pubKeyAsHex)).verifyMessage(privateNotificationMessageAsHex, privateNotification.getSignatureAsBase64());
                 return true;

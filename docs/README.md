@@ -5,6 +5,7 @@ For people using ExchangeZ, the [ExchangeZ guide](https://iheartshrooms.github.i
 ## ExchangeZ
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) - how to help: testing, translations, the guide and code
+- [network-keys.md](network-keys.md) - the live network's keys (notices, filter, arbitrator registration): making them, adding them, approving arbitrators
 - [seed-nodes.md](seed-nodes.md) - running an ExchangeZ seed node on a small Linux server (`seednode/exchangez/install.sh`), backing up its address, updating it, adding it to the app
 - [releasing.md](releasing.md) - how a release is made and signed, and the checklist before each release
 - [prerelease-review.md](prerelease-review.md) - the review before 0.1.0: what was found and what was done about it
