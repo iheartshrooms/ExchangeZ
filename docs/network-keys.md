@@ -17,8 +17,8 @@ Each key has two halves:
   message, so it's kept like the release signing key: on the holder's computer, with a backup, and
   never posted in chat, Telegram, Discord or GitHub.
 
-Who holds the keys: **iheartshrooms**, for now (decided 25 December 2026, to be revisited). A second
-holder can be added later by making them their own keys and listing their public keys too.
+Who holds the keys is kept private and isn't written here. A second holder can be added by making them
+their own keys and listing their public keys too.
 
 ## Making the keys
 
