@@ -1236,6 +1236,18 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         return unallocatedBalance;
     }
 
+    /**
+     * Get the wallet balance which a new offer can be scheduled with.
+     * 
+     * @return the unscheduled balance as BigInteger
+     */
+    public BigInteger getUnscheduledBalance() {
+        List<OpenOffer> openOffers = getOpenOffers();
+        BigInteger unscheduledBalance = BigInteger.ZERO;
+        for (MoneroTxWallet tx : xmrWalletService.getTxs(false)) unscheduledBalance = unscheduledBalance.add(getUnscheduledSpendableAmount(tx, openOffers));
+        return unscheduledBalance;
+    }
+
     public List<OpenOffer> getOpenOffers() {
         synchronized (openOffers.getList()) {
             return ImmutableList.copyOf(getObservableList());
@@ -1888,8 +1900,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     private boolean isScheduledWithUnknownAmount(MoneroTxWallet tx, List<OpenOffer> openOffers) {
         for (OpenOffer openOffer : openOffers) {
-            if (openOffer.getScheduledTxHashes() == null) continue;
-            if (openOffer.getScheduledTxHashes().contains(tx.getHash()) && !tx.getHash().equals(openOffer.getSplitOutputTxHash())) {
+            List<String> scheduledTxHashes = openOffer.getScheduledTxHashes(); // read once since rescheduling replaces them
+            if (scheduledTxHashes == null) continue;
+            if (scheduledTxHashes.contains(tx.getHash()) && !tx.getHash().equals(openOffer.getSplitOutputTxHash())) {
                 return true;
             }
         }
@@ -2523,7 +2536,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             OfferAvailabilityResponse offerAvailabilityResponse = new OfferAvailabilityResponse(request.offerId,
                     availabilityResult,
-                    makerSignature);
+                    makerSignature,
+                    request.getUid());
             log.info("Send {} with offerId {}, uid {}, and result {} to peer {}",
                     offerAvailabilityResponse.getClass().getSimpleName(), offerAvailabilityResponse.getOfferId(),
                     offerAvailabilityResponse.getUid(),
@@ -2752,12 +2766,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                         preserveFundingTx ? originalOfferPayload.getReserveTxKeyImages() : null,
                         originalOfferPayload.getExtraInfo());
 
-                // cancel old offer
-                log.info("Canceling outdated offer id={}", originalOffer.getId());
-                boolean wasDeactivated = originalOpenOffer.isDeactivated();
-                doCancelOffer(originalOpenOffer, false, !preserveFundingTx);
-
                 // create new offer
+                boolean wasDeactivated = originalOpenOffer.isDeactivated();
                 Offer updatedOffer = new Offer(updatedPayload);
                 updatedOffer.setPriceFeedService(priceFeedService);
                 long normalizedTriggerPrice = originalOffer.isInverted() ? PriceUtil.invertLongPrice(originalOpenOffer.getTriggerPrice(), originalOffer.getCounterCurrencyCode()) : originalOpenOffer.getTriggerPrice();
@@ -2775,11 +2785,24 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 if (wasDeactivated) {
                     updatedOpenOffer.deactivate(false); 
                 }
-                updatedOpenOffers.add(updatedOpenOffer);
+
+                // cancel old offer
+                log.info("Canceling outdated offer id={}", originalOffer.getId());
+                if (preserveFundingTx) {
+                    synchronized (openOffers.getList()) { // preserved funds always have an owner among the open offers
+                        doCancelOffer(originalOpenOffer, false, false);
+                        doAddOpenOffer(updatedOpenOffer);
+                    }
+                    requestPersistence();
+                    log.info("Updating offer completed. id={}", updatedOpenOffer.getId());
+                } else {
+                    doCancelOffer(originalOpenOffer, false, true);
+                    updatedOpenOffers.add(updatedOpenOffer);
+                }
             }
         });
 
-        // add updated open offers
+        // add updated open offers whose funds were released
         updatedOpenOffers.forEach(updatedOpenOffer -> {
             doAddOpenOffer(updatedOpenOffer);
             requestPersistence();

@@ -1128,12 +1128,15 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                             String paymentAccountId,
                             boolean useSavingsWallet,
                             boolean isTakerApiUser,
+                            ResultHandler offerAvailableHandler,
                             TradeResultHandler tradeResultHandler,
                             ErrorMessageHandler errorMessageHandler) {
 
         // check offer availability and create trade if available
+        String challenge = offer.getChallenge(); // the take keeps the challenge it starts with
         checkOfferAvailability(offer, isTakerApiUser, paymentAccountId, tradeAmount, () -> {
             if (offer.getState() == Offer.State.AVAILABLE) {
+                offerAvailableHandler.handleResult();
                 ThreadUtils.execute(() -> {
                     try {
 
@@ -1160,7 +1163,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                     offer.getMakerNodeAddress(),
                                     P2PService.getMyNodeAddress(),
                                     null,
-                                    offer.getChallenge());
+                                    challenge);
                         } else {
                             trade = new BuyerAsTakerTrade(offer,
                                     tradeAmount,
@@ -1171,7 +1174,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                     offer.getMakerNodeAddress(),
                                     P2PService.getMyNodeAddress(),
                                     null,
-                                    offer.getChallenge());
+                                    challenge);
                         }
                         trade.getProcessModel().setUseSavingsWallet(useSavingsWallet);
                         trade.getProcessModel().setFundsNeededForTrade(fundsNeededForTrade.longValueExact());
@@ -1183,7 +1186,12 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 
                         // initialize trade protocol
                         TradeProtocol tradeProtocol = createTradeProtocol(trade);
-                        addTrade(trade);
+
+                        // check again together with the add, since takes of one offer can run on two threads
+                        synchronized (tradableList.getList()) {
+                            if (getOpenTrade(offer.getId()).isPresent()) throw new RuntimeException("Cannot create trade protocol because another trade of the offer is already open");
+                            addTrade(trade);
+                        }
                         initTradeAndProtocol(trade, tradeProtocol);
                         trade.addInitProgressStep();
 
