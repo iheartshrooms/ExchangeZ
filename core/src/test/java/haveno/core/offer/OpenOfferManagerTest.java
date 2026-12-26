@@ -2420,8 +2420,8 @@ public class OpenOfferManagerTest {
         PubKeyRing keys = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
         OfferPayload payload = OfferPayload.fromProto(make(btcUsdOffer.but(with(pubKeyRing, keys))).getOfferPayload().toProtoMessage().getOfferPayload().toBuilder()
                 .setOwnerNodeAddress(new NodeAddress("outdated.onion", 9999).toProtoMessage())
-                .setMakerFeePct(HavenoUtils.getMakerFeePct("USD", false))
-                .setTakerFeePct(HavenoUtils.getTakerFeePct("USD", false))
+                .setMakerFeePct(HavenoUtils.getMakerFeePct(null, "USD", false))
+                .setTakerFeePct(HavenoUtils.getTakerFeePct(null, "USD", false))
                 .setPenaltyFeePct(HavenoUtils.PENALTY_FEE_PCT)
                 .setBuyerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())
                 .setSellerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())

@@ -154,7 +154,7 @@ public class CoreOffersServiceTest {
     // an edit of the margin alone keeps the arbitrator signature, so an edit is checked before the offer is touched
     @Test
     public void testInvalidEditIsRefusedBeforeItStarts() {
-        double makerFeePct = HavenoUtils.getMakerFeePct("USD", false);
+        double makerFeePct = HavenoUtils.getMakerFeePct(null, "USD", false);
         OfferPayload offerPayload = mock(OfferPayload.class);
         when(offerPayload.getId()).thenReturn(OFFER_ID);
         when(offerPayload.getDirection()).thenReturn(OfferDirection.SELL);

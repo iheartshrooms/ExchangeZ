@@ -106,7 +106,7 @@ public class CoreTradesServiceTest {
         CoreTradesService tradesService = new CoreTradesService(mock(CoreContext.class), mock(CoreWalletsService.class),
                 mock(BtcWalletService.class), mock(ClosedTradableManager.class), mock(TakeOfferModel.class), mock(TradeManager.class),
                 mock(TraderChatManager.class), mock(TradeUtil.class), mock(OfferUtil.class), mock(User.class));
-        CoreApi api = new CoreApi(null, null, null, null, null, null, offersService, null, null, tradesService, null, null, null, null, null, null, null);
+        CoreApi api = new CoreApi(null, null, null, null, null, null, offersService, null, null, tradesService, null, null, null, null, null, null, null, null);
 
         // each case is the passphrase of the offer, the passphrase of the take and the check which refuses the take
         String[][] cases = {

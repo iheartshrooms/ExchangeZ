@@ -45,7 +45,7 @@ public class CoreApiTest {
     public void testOneTakeOfAnOfferIsAdmittedWhileItIsChecked() {
         CoreOffersService offers = mock(CoreOffersService.class);
         CoreTradesService trades = mock(CoreTradesService.class);
-        CoreApi api = new CoreApi(null, null, null, null, null, null, offers, null, null, trades, null, null, null, null, null, null, null);
+        CoreApi api = new CoreApi(null, null, null, null, null, null, offers, null, null, trades, null, null, null, null, null, null, null, null);
         Offer offer = mock(Offer.class);
         Offer other = mock(Offer.class);
         when(offers.getOffer("offer", "hash")).thenReturn(offer);
