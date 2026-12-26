@@ -9,6 +9,7 @@ so nobody else can fake them.
 | **Notices** | An urgent notice to every app (for example a security warning), and a private message to one trader | **Ctrl+M** for a notice to everyone; **Ctrl+R** in a trader's info window (click their picture) for a private message |
 | **Filter** | Blocking an offer, a trader, a payment account or an old app version that's unsafe | **Ctrl+F** |
 | **Arbitrator registration** | Approving one arbitrator. Each arbitrator gets their own key | The arbitrator enters it once, under **Account**, **Ctrl+R** |
+| **Helper's notices** / **Helper's filter** | The same as notices or the filter, for someone who helps run the network, a level below the owner (see [Helpers](#helpers)) | Ctrl+M, or Ctrl+F |
 
 Each key has two halves:
 
@@ -59,12 +60,35 @@ Arbitrators approved before a release can all be added in that one release.
 4. Once the version listing it is out, the arbitrator registers (see the guide's
    [arbitrator page](https://iheartshrooms.github.io/ExchangeZ/arbitrators.html)).
 
-To remove an arbitrator, take their key out of the list in the next version. Until then, the filter
-(**Ctrl+F**) can block them at once.
+To remove an arbitrator at once, switch their registration key off (see below), and take it out of the
+list in the next version.
+
+## Switching a key off
+
+The owner's filter can switch off any network key at once, in every app, without waiting for a new app
+version: in **Ctrl+F**, with an owner filter key, put the key's **public** key in **Switched-off network
+keys** and publish the filter. Apps then ignore notices, filters and arbitrator registrations made with
+that key. (A filter can't switch off the key that signs it.) The next app version can take the key out
+of the list for good.
+
+## Helpers
+
+A helper is someone who sends notices or keeps the filter up to date, a level below the owner. Make them
+a **Helper's notices** key and/or a **Helper's filter** key, list the public keys in the next version
+(`MAINNET_HELPER_NOTICE_KEYS`, `MAINNET_HELPER_FILTER_KEYS`), and give each file to the helper privately.
+A helper's key works like the owner's key of the same kind, with two differences:
+
+- only a filter signed with an **owner** key can switch keys off. A helper's filter can't switch off any
+  key, so it can't switch off the owner's keys, or switch its own key back on;
+- the owner can switch a helper's key off at once (see above).
+
+To let a helper approve arbitrators, give them a few spare **arbitrator registration** keys listed in an
+app version: they hand one to each new arbitrator, with no new version needed. The owner can switch off
+any arbitrator's registration key at once, the same way.
 
 ## If a secret key is lost or copied
 
 - **Lost:** use the spare, and make a new key (with a new spare) for the next version.
-- **Copied, or might have been:** don't use it again. Make a new key, take the old public key out of
-  the list, and release a new version straight away. Until then, a notice signed with the other
-  notices key can warn traders.
+- **Copied, or might have been:** switch it off at once with your filter (signed with your other
+  filter key, if it's the filter key that was copied), make a new key, and take the old public key out
+  of the list in the next version.

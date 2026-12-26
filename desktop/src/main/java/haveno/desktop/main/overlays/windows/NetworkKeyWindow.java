@@ -58,7 +58,9 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
     private enum Kind {
         NOTICE("networkKey.kind.notice", "notice"),
         FILTER("networkKey.kind.filter", "filter"),
-        ARBITRATOR("networkKey.kind.arbitrator", "arbitrator-registration");
+        ARBITRATOR("networkKey.kind.arbitrator", "arbitrator-registration"),
+        HELPER_NOTICE("networkKey.kind.helperNotice", "helper-notice"),
+        HELPER_FILTER("networkKey.kind.helperFilter", "helper-filter");
 
         final String resKey;
         final String fileWord;
@@ -174,7 +176,8 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
             String name = nameField.getText().trim();
             if (save(kind, name)) {
                 saved = true;
-                afterLabel.setText(Res.get(kind == Kind.ARBITRATOR ? "networkKey.saved.arbitrator" : "networkKey.saved"));
+                afterLabel.setText(Res.get(kind == Kind.ARBITRATOR ? "networkKey.saved.arbitrator"
+                        : kind == Kind.HELPER_NOTICE || kind == Kind.HELPER_FILTER ? "networkKey.saved.helper" : "networkKey.saved"));
                 kindBox.setDisable(false);
                 nameField.setDisable(false);
                 makeButton.setDisable(false);
@@ -204,7 +207,8 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
         int secretLine = lines.size();
         lines.add(keyPair.secretKeyHex());
         lines.add("");
-        lines.add(Res.get(kind == Kind.ARBITRATOR ? "networkKey.file.howTo.arbitrator" : "networkKey.file.howTo"));
+        lines.add(Res.get(kind == Kind.ARBITRATOR ? "networkKey.file.howTo.arbitrator"
+                : kind == Kind.HELPER_NOTICE || kind == Kind.HELPER_FILTER ? "networkKey.file.howTo.helper" : "networkKey.file.howTo"));
         try {
             Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
             if (!BtczNetworkKeys.matches(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8).get(secretLine), keyPair.publicKeyHex())) {

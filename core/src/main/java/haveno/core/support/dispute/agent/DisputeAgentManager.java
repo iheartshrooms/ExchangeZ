@@ -221,6 +221,11 @@ public abstract class DisputeAgentManager<T extends DisputeAgent> {
                                     e.getNodeAddress().getFullAddress());
                         return false;
                     }
+                    // ExchangeZ: an owner can revoke an arbitrator's registration key at once, in the filter
+                    if (filterManager.isPrivilegedDevPubKeyBanned(pubKeyAsHex)) {
+                        log.info("Ignoring a dispute agent whose registration key was revoked. nodeAddress={}", e.getNodeAddress().getFullAddress());
+                        return false;
+                    }
                     // Cache only the signature result; registration trust and address bans are checked on every lookup.
                     P2PDataStorage.ByteArray hash = P2PDataStorage.get32ByteHashAsByteArray(e);
                     Boolean isSigValid = registrationSignatureCache.getIfPresent(hash);

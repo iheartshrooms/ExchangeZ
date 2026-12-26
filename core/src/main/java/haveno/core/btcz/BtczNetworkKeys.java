@@ -19,6 +19,7 @@ package haveno.core.btcz;
 
 import java.math.BigInteger;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.List;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Utils;
@@ -28,6 +29,11 @@ import org.bitcoinj.core.Utils;
  * Each list holds public keys only; the secret halves stay with their holders (docs/network-keys.md).
  * An app accepts a privileged message only if it is signed with the secret half of a key listed here,
  * so a new key reaches traders with the next app release.
+ *
+ * Two levels: owner keys, and helper keys for people who help run the network. Both send notices and
+ * filters alike, but only a filter signed with an owner key can revoke a key (the filter's list of
+ * banned privileged keys), which then works at once in every app; a helper's filter can't revoke any
+ * key, so an owner's revocation of a helper key can't be undone by the helper.
  */
 public final class BtczNetworkKeys {
 
@@ -42,9 +48,46 @@ public final class BtczNetworkKeys {
     public static final List<String> MAINNET_FILTER_KEYS = List.of();
 
     /**
+     * Helper keys for notices: work as notice keys, and an owner's filter can revoke them at once.
+     */
+    public static final List<String> MAINNET_HELPER_NOTICE_KEYS = List.of();
+
+    /**
+     * Helper keys for the filter: work as filter keys, but can't revoke keys, and an owner's filter can revoke them at once.
+     */
+    public static final List<String> MAINNET_HELPER_FILTER_KEYS = List.of();
+
+    /**
      * Arbitrator registration (Ctrl+R in Account): one key for each approved arbitrator.
      */
     public static final List<String> MAINNET_ARBITRATOR_REGISTRATION_KEYS = List.of();
+
+    /**
+     * The notice keys apps accept on mainnet: the owners' and the helpers'.
+     */
+    public static List<String> mainnetNoticeKeys() {
+        return concat(MAINNET_NOTICE_KEYS, MAINNET_HELPER_NOTICE_KEYS);
+    }
+
+    /**
+     * The filter keys apps accept on mainnet: the owners' and the helpers'.
+     */
+    public static List<String> mainnetFilterKeys() {
+        return concat(MAINNET_FILTER_KEYS, MAINNET_HELPER_FILTER_KEYS);
+    }
+
+    /**
+     * Whether a public key is a helper's, so its filters can't revoke keys. Every other listed key is an owner's.
+     */
+    public static boolean isHelperKey(String publicKeyHex) {
+        return MAINNET_HELPER_NOTICE_KEYS.contains(publicKeyHex) || MAINNET_HELPER_FILTER_KEYS.contains(publicKeyHex);
+    }
+
+    private static List<String> concat(List<String> owners, List<String> helpers) {
+        List<String> keys = new ArrayList<>(owners);
+        helpers.stream().filter(key -> !keys.contains(key)).forEach(keys::add);
+        return List.copyOf(keys);
+    }
 
     /**
      * A new key pair: the public key, to be listed above, and the secret key, for its holder only.

@@ -21,10 +21,12 @@ import com.google.common.base.Charsets;
 import static com.google.common.base.Preconditions.checkArgument;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.core.btcz.BtczNetworkKeys;
+import haveno.core.filter.FilterManager;
 import haveno.core.user.User;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.storage.HashMapChangedListener;
@@ -36,6 +38,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -59,6 +62,8 @@ public class AlertManager {
     private long alertMessageCreationTimeStamp = Long.MIN_VALUE;
 
     private ECKey alertSigningKey;
+    @Nullable
+    private FilterManager filterManager; // ExchangeZ: for keys an owner revoked
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -96,6 +101,23 @@ public class AlertManager {
         }
     }
 
+    /**
+     * ExchangeZ: notices signed with a key an owner revoked (in the filter) are ignored, and dropped at once when it's revoked.
+     */
+    @Inject(optional = true)
+    public void setFilterManager(FilterManager filterManager) {
+        this.filterManager = filterManager;
+        filterManager.filterProperty().addListener((observable, oldValue, newValue) -> UserThread.execute(() -> {
+            if (addedAlerts.keySet().removeIf(alert -> !verifySignature(alert)) && !addedAlerts.containsKey(alertMessageProperty.get())) {
+                setNewestAlertMessage();
+            }
+        }));
+    }
+
+    private boolean isRevoked(String pubKeyAsHex) {
+        return filterManager != null && filterManager.isPrivilegedDevPubKeyBanned(pubKeyAsHex);
+    }
+
     protected List<String> getPubKeyList() {
         if (useDevPrivilegeKeys) return List.of(DevEnv.DEV_PRIVILEGE_PUB_KEY);
         switch (Config.baseCurrencyNetwork()) {
@@ -114,7 +136,7 @@ public class AlertManager {
         case BTCZ_TESTNET:
             return List.of();
         case BTCZ_MAINNET:
-            return BtczNetworkKeys.MAINNET_NOTICE_KEYS; // ExchangeZ's own keys
+            return BtczNetworkKeys.mainnetNoticeKeys(); // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }
@@ -196,7 +218,8 @@ public class AlertManager {
     private boolean isKeyValid(String privKeyString) {
         try {
             alertSigningKey = ECKey.fromPrivate(new BigInteger(1, HEX.decode(privKeyString)));
-            return getPubKeyList().contains(Utils.HEX.encode(alertSigningKey.getPubKey()));
+            String pubKeyAsHex = Utils.HEX.encode(alertSigningKey.getPubKey());
+            return getPubKeyList().contains(pubKeyAsHex) && !isRevoked(pubKeyAsHex);
         } catch (Throwable t) {
             return false;
         }
@@ -215,6 +238,7 @@ public class AlertManager {
         if (signature == null) return false;
         String signaturePayload = alert.getMetadataSignaturePayload();
         for (String pubKeyAsHex : getPubKeyList()) {
+            if (isRevoked(pubKeyAsHex)) continue;
             try {
                 ECKey.fromPublicOnly(HEX.decode(pubKeyAsHex)).verifyMessage(signaturePayload, signature);
                 return true;
