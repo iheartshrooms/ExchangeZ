@@ -10,7 +10,7 @@ A seed node is reached through Tor, so its server's address stays private and no
 
 ## 1. Rent a server
 
-- **System:** Ubuntu 24.04 (Ubuntu 22.04 or Debian 13 work too).
+- **System:** Ubuntu 24.04 (Ubuntu 22.04 or Debian 13 work too). Arm servers work as well as Intel or AMD ones.
 - **Size:** 2 GB of memory, 1 CPU and 20 GB of disk are plenty. A 1 GB server works too: the script
   adds swap space so it can build, which then just takes longer.
 - **Where:** any company that rents small Linux servers (often called a VPS). Use a different company
@@ -91,11 +91,11 @@ reboot.
 
 ## Adding a seed node to the app
 
-Apps find seed nodes from the list in `core/src/main/resources/btcz_mainnet.seednodes`, one per line
-with its operator's name:
+Apps find seed nodes from the list in `core/src/main/resources/btcz_mainnet.seednodes`, one per line,
+with a name for whoever runs it (any name; it's shown publicly):
 
 ```
-abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion:2002 (@iheartshrooms)
+abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion:2002 (@operator)
 ```
 
 A seed node added there reaches traders with the next app version. Once the list isn't empty, the app
