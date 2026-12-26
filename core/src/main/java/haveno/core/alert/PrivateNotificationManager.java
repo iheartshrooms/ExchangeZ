@@ -30,6 +30,7 @@ import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.core.btcz.BtczNetworkKeys;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.P2PService;
@@ -114,9 +115,9 @@ public class PrivateNotificationManager implements MessageListener {
         case XMR_MAINNET:
             return List.of();
         case BTCZ_TESTNET:
-        case BTCZ_MAINNET:
-            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
+        case BTCZ_MAINNET:
+            return BtczNetworkKeys.MAINNET_NOTICE_KEYS; // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }

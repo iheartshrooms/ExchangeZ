@@ -24,6 +24,7 @@ import com.google.inject.name.Named;
 import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
+import haveno.core.btcz.BtczNetworkKeys;
 import haveno.core.user.User;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.storage.HashMapChangedListener;
@@ -111,9 +112,9 @@ public class AlertManager {
         case XMR_MAINNET:
             return List.of();
         case BTCZ_TESTNET:
-        case BTCZ_MAINNET:
-            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
+        case BTCZ_MAINNET:
+            return BtczNetworkKeys.MAINNET_NOTICE_KEYS; // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }

@@ -38,6 +38,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
+import haveno.core.btcz.BtczNetworkKeys;
 import haveno.core.filter.FilterManager;
 import haveno.core.support.dispute.agent.DisputeAgentManager;
 import haveno.core.user.User;
@@ -81,9 +82,9 @@ public class ArbitratorManager extends DisputeAgentManager<Arbitrator> {
         case XMR_MAINNET:
             return List.of();
         case BTCZ_TESTNET:
-        case BTCZ_MAINNET:
-            // keys are chosen by whoever runs the BitcoinZ network
             return List.of();
+        case BTCZ_MAINNET:
+            return BtczNetworkKeys.MAINNET_ARBITRATOR_REGISTRATION_KEYS; // ExchangeZ's own keys
         default:
             throw new RuntimeException("Unhandled base currency network: " + Config.baseCurrencyNetwork());
         }
