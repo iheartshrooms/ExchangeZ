@@ -83,10 +83,11 @@ public class ReleaseCheck {
 
     /**
      * Starts looking for updates; {@code onNewerRelease} is told, on the JavaFX thread, of each
-     * check that finds a newer release. Practice mode does not look: it runs the same app.
+     * check that finds a newer release. Practice mode looks too, since the app and practice mode
+     * share one installation, except while the app is running, which looks for both.
      */
     public synchronized void start(Consumer<Release> onNewerRelease) {
-        if (started || config.practice) return;
+        if (started) return;
         started = true;
         UserThread.runAfter(() -> checkInBackground(onNewerRelease), FIRST_CHECK_SECONDS);
         UserThread.runPeriodically(() -> checkInBackground(onNewerRelease), CHECK_EVERY_HOURS, TimeUnit.HOURS);
@@ -98,6 +99,7 @@ public class ReleaseCheck {
 
     private void checkInBackground(Consumer<Release> onNewerRelease, int attempt) {
         if (!isEnabled(config)) return;
+        if (config.practice && UpdateHandover.isOtherModeRunning(config)) return; // the app shows its own message
         Thread thread = new Thread(() -> {
             try {
                 Optional<Release> newer = fetchLatest().filter(release -> Version.isNewVersion(release.getVersion(), Version.VERSION));

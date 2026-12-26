@@ -36,6 +36,7 @@ import haveno.core.xmr.nodes.XmrNodes;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.common.UITimer;
 import haveno.desktop.common.view.guice.InjectorViewFactory;
+import haveno.desktop.main.overlays.windows.downloadupdate.UpdateHandover;
 import haveno.desktop.setup.DesktopPersistedDataHost;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -112,6 +113,8 @@ public class HavenoAppMain extends HavenoExecutable {
     protected void onApplicationLaunched() {
         super.onApplicationLaunched();
         application.setGracefulShutDownHandler(this);
+        // ExchangeZ: closes when the other mode (the app or practice) installs an update, since they share one installation
+        UpdateHandover.start(config, otherMode -> HavenoApp.getShutDownHandler().run());
     }
 
     @Override

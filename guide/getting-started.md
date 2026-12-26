@@ -113,9 +113,10 @@ With both on, ExchangeZ waits in the tray from the moment you log in.
 
 ## Updates
 
-Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. If one is, a message shows what's new, with **Download** and **Later**.
+Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. ExchangeZ Practice asks too, unless ExchangeZ itself is open. If there is a newer version, a message shows what's new, with **Download** and **Later**.
 
 - **Download** fetches the installer through Tor, then checks its signature against the ExchangeZ release key built into the app. If the check passes, choose **Close and install**: ExchangeZ closes and the installer starts. Your wallet, trades and settings stay as they are.
+- ExchangeZ and ExchangeZ Practice are one installation, so one update covers both. If the other one is open, it closes by itself before the installer starts (this can take up to a minute).
 - If the signature can't be checked, the download is deleted and nothing is installed.
 - **Later** asks again the next day.
 - To look straight away instead of waiting for the daily check, click **Check for updates now** under **Settings → Preferences**. It also works in practice mode, and it says so if you already have the latest version.
