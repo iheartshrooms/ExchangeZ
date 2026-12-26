@@ -14,7 +14,7 @@ ExchangeZ is an open-source, peer-to-peer platform for trading [BitcoinZ (BTCZ)]
 
 ## Project structure
 
-The developers of this repository publish code only. They do not run a trading network, hold escrow keys, act as arbitrators or receive trading fees. Independent groups run networks using this software.
+The code is published here. The live ExchangeZ network (its seed nodes, network keys and arbitrators) is run by members of the BitcoinZ community. Anyone can run their own network with this software.
 
 ## Status
 
