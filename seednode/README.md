@@ -1,3 +1,5 @@
+> **ExchangeZ:** to run an ExchangeZ seed node, use `exchangez/install.sh` and see [docs/seed-nodes.md](../docs/seed-nodes.md). The rest of this page is Haveno's.
+
 # Haveno Seednode
 
 Currently a seednode can be deployed using the Dockerfile in the `docker/` folder.
