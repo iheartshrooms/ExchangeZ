@@ -47,6 +47,7 @@ import haveno.desktop.main.offer.offerbook.OfferBook;
 import haveno.desktop.main.offer.offerbook.OfferBookListItem;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.util.DisplayUtils;
+import haveno.desktop.util.GUIUtil;
 import java.util.List;
 import java.util.stream.Collectors;
 import javafx.beans.value.ChangeListener;
@@ -125,13 +126,13 @@ public class MarketView extends ActivatableView<TabPane, Void> {
                 String allTradesWithReferralId = getAllTradesWithReferralId();
                 new Popup().message(StringUtils.abbreviate(allTradesWithReferralId, 600))
                         .actionButtonText(Res.get("shared.copyToClipboard"))
-                        .onAction(() -> Utilities.copyToClipboard(allTradesWithReferralId))
+                        .onAction(() -> GUIUtil.copyToClipboard(allTradesWithReferralId))
                         .show();
             } else if (Utilities.isCtrlPressed(KeyCode.O, keyEvent)) {
                 String allOffersWithReferralId = getAllOffersWithReferralId();
                 new Popup().message(StringUtils.abbreviate(allOffersWithReferralId, 600))
                         .actionButtonText(Res.get("shared.copyToClipboard"))
-                        .onAction(() -> Utilities.copyToClipboard(allOffersWithReferralId))
+                        .onAction(() -> GUIUtil.copyToClipboard(allOffersWithReferralId))
                         .show();
             }
         };

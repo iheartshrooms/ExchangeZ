@@ -17,7 +17,6 @@
 
 package haveno.desktop.main.overlays.windows;
 
-import haveno.common.util.Utilities;
 import haveno.core.btcz.BtczNetworkKeys;
 import haveno.core.locale.Res;
 import haveno.desktop.components.AutoTooltipButton;
@@ -172,7 +171,7 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
             nameField.setDisable(true);
             makeButton.setDisable(true);
         });
-        copyButton.setOnAction(e -> Utilities.copyToClipboard(publicKeyField.getText()));
+        copyButton.setOnAction(e -> GUIUtil.copyToClipboard(publicKeyField.getText(), copyButton));
         saveButton.setOnAction(e -> {
             Kind kind = kindBox.getValue();
             String name = nameField.getText().trim();

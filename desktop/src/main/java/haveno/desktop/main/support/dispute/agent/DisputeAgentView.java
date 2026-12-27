@@ -39,6 +39,7 @@ import haveno.desktop.main.overlays.windows.ContractWindow;
 import haveno.desktop.main.overlays.windows.DisputeSummaryWindow;
 import haveno.desktop.main.overlays.windows.TradeDetailsWindow;
 import haveno.desktop.main.support.dispute.DisputeView;
+import haveno.desktop.util.GUIUtil;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Insets;
@@ -234,7 +235,7 @@ public abstract class DisputeAgentView extends DisputeView implements MultipleHo
                     .width(1100)
                     .warning(getReportMessage(reportForAllDisputes, "traders"))
                     .actionButtonText(Res.get("shared.copyToClipboard"))
-                    .onAction(() -> Utilities.copyToClipboard(reportForAllDisputes))
+                    .onAction(() -> GUIUtil.copyToClipboard(reportForAllDisputes))
                     .show();
         });
     }
@@ -283,7 +284,7 @@ public abstract class DisputeAgentView extends DisputeView implements MultipleHo
                                         .warning(getReportMessage(reportForDisputeOfTrader, "this trader"))
                                         .actionButtonText(Res.get("shared.copyToClipboard"))
                                         .onAction(() -> {
-                                            Utilities.copyToClipboard(reportForDisputeOfTrader);
+                                            GUIUtil.copyToClipboard(reportForDisputeOfTrader);
                                             if (!DontShowAgainLookup.showAgain(key)) {
                                                 setGraphic(null);
                                             }

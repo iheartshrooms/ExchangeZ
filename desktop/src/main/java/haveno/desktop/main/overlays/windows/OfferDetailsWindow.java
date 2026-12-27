@@ -29,7 +29,6 @@ import haveno.common.UserThread;
 import haveno.common.crypto.KeyRing;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple4;
-import haveno.common.util.Utilities;
 import haveno.core.btcz.BtczAmounts;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.CountryUtil;
@@ -75,7 +74,6 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
-import javafx.geometry.Bounds;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -466,11 +464,7 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
             copyButton.setContentDisplay(ContentDisplay.LEFT);
             copyButton.setGraphicTextGap(8);
             copyButton.setOnAction(e -> { // onAction so keyboard activation copies too
-                Utilities.copyToClipboard(offerChallenge);
-                Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-                Bounds bounds = copyButton.localToScreen(copyButton.getBoundsInLocal());
-                UserThread.runAfter(() -> tp.hide(), 1);
-                tp.show(copyButton, bounds.getCenterX() + Layout.PADDING, bounds.getCenterY() + Layout.PADDING);
+                GUIUtil.copyToClipboard(offerChallenge, copyButton);
             });
             copyButton.setId("copy-button-thin");
             vbox.getChildren().addAll(centerLabel, copyButton);
