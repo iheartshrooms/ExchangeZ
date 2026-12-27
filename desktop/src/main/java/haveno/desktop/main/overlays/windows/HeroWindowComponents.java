@@ -32,6 +32,7 @@ import haveno.core.util.VolumeUtil;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -86,8 +87,9 @@ public final class HeroWindowComponents {
     /**
      * ExchangeZ: where to ask the community, in this order: the BitcoinZ Discord and Telegram, and GitHub issues.
      */
-    public static HBox communityLinks() {
-        HBox links = new HBox(14);
+    public static FlowPane communityLinks() {
+        // wraps onto a second line in a narrow column instead of cutting the names short
+        FlowPane links = new FlowPane(14, 4);
         links.setAlignment(Pos.CENTER_LEFT);
         links.getChildren().addAll(
                 communityLink(Res.get("shared.community.discord"), AppInfo.DISCORD),
@@ -98,6 +100,7 @@ public final class HeroWindowComponents {
 
     private static HyperlinkWithIcon communityLink(String text, String url) {
         HyperlinkWithIcon link = new ExternalHyperlink(text);
+        link.setMinWidth(Region.USE_PREF_SIZE);
         link.setOnAction(e -> GUIUtil.openWebPage(url));
         return link;
     }

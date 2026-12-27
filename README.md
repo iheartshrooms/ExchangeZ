@@ -3,7 +3,7 @@
 ExchangeZ is an open-source, peer-to-peer platform for trading [BitcoinZ (BTCZ)](https://getbtcz.com) for fiat currencies or other cryptocurrencies, without a central exchange.
 
 > [!warning]
-> **ExchangeZ is a preview for practice mode, and has not been fully tested.** The live network, for trading real coins, isn't running yet: it needs its own seed nodes and arbitrators, which come with version 0.2 and will be announced in the BitcoinZ community. Until then, use practice mode (pretend coins and robot traders on your own computer), and report problems on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues), [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf). No independent security review has been done yet.
+> **ExchangeZ is new.** Version 0.2 is the first on the live network, where real coins are traded, and no independent security review has been done yet. Try practice mode first (pretend coins and robot traders on your own computer), trade small amounts while the network is young, and report problems on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues), [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf).
 
 ## How it works
 
@@ -14,13 +14,12 @@ ExchangeZ is an open-source, peer-to-peer platform for trading [BitcoinZ (BTCZ)]
 
 ## Project structure
 
-The developers of this repository publish code only. They do not run a trading network, hold escrow keys, act as arbitrators or receive trading fees. Independent groups run networks using this software.
+The code is published here. The live ExchangeZ network (its seed nodes, network keys and arbitrators) is run by members of the BitcoinZ community. Anyone can run their own network with this software.
 
 ## Status
 
-- **Working, in preview:** trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac.
-- **Not running yet:** the live network (seed nodes, the network's keys and the first arbitrators), planned for 0.2.
-- **Not tested yet:** complete trades on the live network, the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
+- **Working:** the live network (from 0.2), trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac.
+- **Not tested yet:** the first complete trades on the live network (being done now), the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
 - **Still to do:** BTCZ ⇄ Monero trades, offers with several payment methods, swaps without your own Bitcoin or Litecoin node, swap watchers, automatic confirmation of Bitcoin and Litecoin payments, an independent security and legal review, and a phone app (after 1.0).
 
 ## Download and install

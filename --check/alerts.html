@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade alerts - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html" class="current">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="trade-alerts">Trade alerts</h1>
+<p>A trade waits for you at a few moments: when someone takes your offer, when it's time to send the payment, when the buyer says they've paid. Trade alerts tell you about those moments while you're away from the ExchangeZ window, so a trade doesn't sit waiting until you happen to look.</p>
+<p>Alerts can come two ways:</p>
+<ul>
+<li><strong>On this computer:</strong> a notification with your system's sound. On Windows, ExchangeZ's taskbar button also flashes.</li>
+<li><strong>On your phone:</strong> a Telegram or Discord message from the ExchangeZ alert bot.</li>
+</ul>
+<p>Alerts only come while ExchangeZ is running. In practice mode, alerts come on this computer only, never on Telegram or Discord, so a practice trade never looks like a real one on your phone. To get them with the window closed, switch on <strong>Keep running in the tray</strong> under <strong>Settings → Preferences</strong> (see <a href="getting-started.html">Getting started</a>). While you're looking at the ExchangeZ window, no alerts are sent: you can already see what happened.</p>
+<h2 id="switch-them-on">Switch them on</h2>
+<ol>
+<li>Go to <strong>Settings → Alerts</strong>.</li>
+<li>Switch on <strong>Trade alerts</strong>.</li>
+<li><strong>Notifications on this computer</strong> is on already. Switch it off if you only want phone messages.</li>
+<li>Under <strong>Alert me when</strong>, untick anything you don't want to hear about.</li>
+</ol>
+<p><img alt="The Alerts settings" src="images/alerts-settings.png" /></p>
+<h2 id="get-alerts-on-telegram-or-discord">Get alerts on Telegram or Discord</h2>
+<p>You need an <strong>alert code</strong> from the ExchangeZ alert bot. The code tells the alert service which Telegram or Discord account to message. It never learns your trades, amounts, payment details or IP address.</p>
+<p><strong>On Telegram:</strong> open a chat with the ExchangeZ alert bot and send <code>/start</code>. It answers with your code.</p>
+<p><strong>On Discord:</strong> in the BitcoinZ Discord server, type <code>/alerts code</code>. Only you see the answer, with your code. The bot sends alerts as direct messages, so stay in the BitcoinZ server and keep direct messages from its members allowed (Discord's default).</p>
+<p>Then, in ExchangeZ:</p>
+<ol>
+<li>Paste the code into <strong>Alert code</strong> under <strong>Settings → Alerts</strong>, and click <strong>Save code</strong>.</li>
+<li>Click <strong>Send a test alert</strong>. A message from the bot should arrive within a few seconds.</li>
+</ol>
+<p>You can use Telegram or Discord, not both: the app keeps one code.</p>
+<h2 id="the-bots-commands">The bot's commands</h2>
+<table>
+<thead>
+<tr>
+<th>Telegram</th>
+<th>Discord</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/start</code> or <code>/code</code></td>
+<td><code>/alerts code</code></td>
+<td>Shows your code</td>
+</tr>
+<tr>
+<td><code>/newcode</code></td>
+<td><code>/alerts new</code></td>
+<td>Gives you a new code. The old one stops working at once, so paste the new one into ExchangeZ</td>
+</tr>
+<tr>
+<td><code>/stop</code></td>
+<td><code>/alerts stop</code></td>
+<td>Stops alerts and forgets your chat</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-the-alert-service-sees">What the alert service sees</h2>
+<ul>
+<li>When a trade needs you, ExchangeZ sends your code and the name of the step (for example "payment sent") to the alert service on the ExchangeZ website. That's all: no trade ID, amounts, addresses, payment details or names.</li>
+<li>It goes through Tor, like everything else ExchangeZ sends, so the website never sees your IP address.</li>
+<li>The service keeps your code, your Telegram chat or Discord user number, and the times of your recent alerts (to limit them to 6 a minute and 200 a day). <code>/stop</code> deletes them.</li>
+<li>Telegram or Discord, of course, see the messages the bot sends you.</li>
+</ul>
+<p>Anyone who has your code could send you these alerts (but nothing else), so keep it to yourself. If it gets out, get a new one.</p>
+<p>The full details are in <a href="privacy.html">Alert bot privacy</a> and <a href="terms.html">Alert bot terms</a>.</p>
+<h2 id="if-alerts-dont-arrive">If alerts don't arrive</h2>
+<ul>
+<li><strong>"The alert service doesn't know this code":</strong> the code was replaced or stopped. Ask the bot for your code again and paste it in.</li>
+<li><strong>"The alert bot couldn't send you the message":</strong> on Telegram, send <code>/start</code> to the bot again (you may have blocked it). On Discord, check you're still in the BitcoinZ server and allow direct messages from its members.</li>
+<li><strong>"The alert service couldn't be reached":</strong> ExchangeZ couldn't reach the website through Tor. Check that the purple Tor icon at the bottom right of the window shows Tor is connected, and try again later.</li>
+<li><strong>No notification on this computer:</strong> check your system's notification settings allow ExchangeZ. On Windows, that's <strong>Settings → System → Notifications</strong>.</li>
+<li><strong>Nothing at all:</strong> alerts only come while ExchangeZ is running and you're away from its window. Switch on <strong>Keep running in the tray</strong> so closing the window doesn't stop them.</li>
+</ul>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/alerts.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

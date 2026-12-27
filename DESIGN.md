@@ -4,7 +4,7 @@ Dec 8, 2026 · @iheartshrooms · checked against the decisions made since on Dec
 
 > This file is the project's design document. It was written before the work started; the decisions made since are recorded step by step in [PORTING.md](PORTING.md), and this file is updated to match them. Discuss changes in the BitcoinZ Telegram or Discord, or open an issue or pull request.
 
-**Status (0.1.0 preview):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
+**Status (0.2.0, the first version on the live network):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
 
 ## Summary
 
@@ -150,18 +150,18 @@ Trades are private at the network level but visible on-chain while in escrow.
 
 ## Governance and legal posture
 
-The developers publish code; independent operators run networks. This separation is the core of the legal design, following Haveno's own model: its project publishes the code and doesn't operate or endorse any live network.
+The code is published in this repository. The live ExchangeZ network (its seed nodes, network keys and arbitrators) is run by members of the BitcoinZ community, and anyone can run their own network with the same software. (Haveno's project goes further and doesn't operate any live network at all; ExchangeZ doesn't claim that separation.)
 
 | Role | Who | What they control |
 | --- | --- | --- |
-| Developers | Open-source contributors | The code only. No keys, no fees, no network admin rights |
-| Network operators | Independent groups | Seed nodes and arbitrator registration for their own network |
+| Developers | Open-source contributors | The code, through reviewed pull requests |
+| Network | Members of the BitcoinZ community | The seed nodes, the network keys (notices, filter, arbitrator approval) and releases |
 | Arbitrators | Independent, bonded individuals | One key per assigned trade, used only in disputes |
 | Traders | Anyone | Their own funds and keys |
 
-### Rules for the developers
+### Rules
 
-- No developer holds escrow keys, acts as an arbitrator, or runs or administers a live network.
+- Nobody can move a trader's escrow alone: an arbitrator holds one of three keys, used only in disputes.
 - Trade fees that go to the community float fund are spent only by transfer to the BTCZ community funds or with a BTCZ community vote, and every payment is published. Whether the fund may pay for ExchangeZ development is still open (see Open questions).
 - No kill switch or forced updates.
 - Public messaging describes a privacy-respecting, non-custodial trading tool, never a way to evade laws.
