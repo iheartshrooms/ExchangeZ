@@ -82,6 +82,16 @@ A short documentation check (PORTING.md step 21), done before every release so t
    match the one GitHub shows for that file. If any doesn't, don't sign anything: tell the
    developers. (The release page can be changed by anyone with write access to the repository; the
    build's record can't.)
+
+   To check every file at once in PowerShell, open the download folder (in File Explorer, type
+   `powershell` in the address bar and press Enter), then run, with the right version:
+
+   ```
+   Get-ChildItem exchangez-v0.2.0-* -Exclude *.asc | Get-FileHash | Format-List
+   ```
+
+   It lists each file's SHA-256 (in capitals, which doesn't matter), leaving out any `.asc`
+   signatures already made.
 5. **Sign each installer.** In Kleopatra, choose **File → Sign/Encrypt…**, pick the installer, then:
    - tick **Sign as:** with the `ExchangeZ releases` key;
    - untick **Encrypt**;
