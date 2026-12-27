@@ -43,6 +43,7 @@ import haveno.common.handlers.ResultHandler;
 import static haveno.common.util.MathUtils.roundDoubleToLong;
 import static haveno.common.util.MathUtils.scaleUpByPowerOf10;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.monetary.Price;
 import haveno.core.offer.CreateOfferService;
 import haveno.core.offer.Offer;
@@ -284,6 +285,12 @@ public class CoreOffersService {
                     String extraInfo,
                     Consumer<Offer> resultHandler,
                     ErrorMessageHandler errorMessageHandler) {
+
+        // ExchangeZ: each BitcoinZ offer reserves its own funds, so offers can't share them
+        if (BtczOfferService.isBitcoinZ()) {
+            errorMessageHandler.handleErrorMessage("Offers that share funds are not available on BitcoinZ networks: post a new offer instead");
+            return;
+        }
 
         // get source offer
         OpenOffer sourceOpenOffer = getMyOffer(sourceOfferId);
