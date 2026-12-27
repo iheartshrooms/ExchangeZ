@@ -56,6 +56,10 @@ public class BtczConnectionService {
     @Nullable
     private final BtczManagedNode managedNode; // ExchangeZ: the node the app runs for the user, if it runs one
 
+    // ExchangeZ: the node the app runs stops when its disk is full, so the app warns before that
+    public static final long LOW_DISK_SPACE_BYTES = 2_000_000_000L;
+    private volatile long freeDiskSpace = -1;
+
     public BtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, Duration pollInterval) {
         this(walletService, rpcConfig, pollInterval, null);
     }
@@ -146,6 +150,7 @@ public class BtczConnectionService {
      * Checks the node once and returns the result. Normally called by the background thread.
      */
     public BtczNodeStatus poll() {
+        if (managedNode != null) freeDiskSpace = getUsableSpace(managedNode.getDataDir());
         BtczNodeStatus next;
 
         // the node the app runs may still be downloading its files or starting, or may have failed to start
@@ -179,6 +184,29 @@ public class BtczConnectionService {
         }
         update(next);
         return next;
+    }
+
+    /**
+     * ExchangeZ: the free space on the disk of the node the app runs, in bytes, or -1 if the app
+     * runs no node or has not checked yet.
+     */
+    public long getFreeDiskSpace() {
+        return freeDiskSpace;
+    }
+
+    /**
+     * ExchangeZ: whether the disk of the node the app runs is nearly full.
+     */
+    public boolean isLowOnDiskSpace() {
+        return freeDiskSpace >= 0 && freeDiskSpace < LOW_DISK_SPACE_BYTES;
+    }
+
+    // the free space where the folder is, or would be before the node's first start
+    private static long getUsableSpace(File dir) {
+        for (File folder = dir; folder != null; folder = folder.getParentFile()) {
+            if (folder.exists()) return folder.getUsableSpace();
+        }
+        return -1;
     }
 
     private void update(BtczNodeStatus next) {

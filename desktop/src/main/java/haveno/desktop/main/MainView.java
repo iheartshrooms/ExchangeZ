@@ -940,7 +940,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         // BTCZ node status, with the node, network and any problem in a tooltip
         Label btczInfoLabel = new Label();
-        bindNodeStatusLabel(btczInfoLabel, model.getBtczNodeStatus(), MainViewModel::formatBtczInfo, model::getBtczInfoTooltip);
+        bindNodeStatusLabel(btczInfoLabel, model.getBtczNodeStatus(), model::formatBtczFooter, model::getBtczInfoTooltip);
 
         // the nodes of the coins the user has set up for atomic swaps, the same way
         List<Label> swapInfoLabels = new ArrayList<>();
@@ -1007,6 +1007,15 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         setLeftAnchor(versionBox, 10d);
         setRightAnchor(versionBox, 10d);
         setBottomAnchor(versionBox, 7d);
+        // ExchangeZ: the version stays centered, but moves right when the node statuses on the left would run into it
+        Runnable keepVersionClear = () -> {
+            double centeredLeft = (versionBox.getWidth() - versionLabel.getWidth()) / 2;
+            double statusesEnd = footerInfoBox.getWidth() + 16;
+            versionBox.setPadding(new Insets(0, 0, 0, Math.max(0, statusesEnd - centeredLeft) * 2));
+        };
+        footerInfoBox.widthProperty().addListener((observable, oldValue, newValue) -> keepVersionClear.run());
+        versionBox.widthProperty().addListener((observable, oldValue, newValue) -> keepVersionClear.run());
+        versionLabel.widthProperty().addListener((observable, oldValue, newValue) -> keepVersionClear.run());
 
         // Dark mode toggle
         ImageView useDarkModeIcon = new ImageView();

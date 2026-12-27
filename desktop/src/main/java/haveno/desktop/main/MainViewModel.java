@@ -114,6 +114,7 @@ import org.fxmisc.easybind.monadic.MonadicBinding;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Queue;
@@ -125,6 +126,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     private final HavenoSetup havenoSetup;
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
+    private boolean lowDiskSpaceWarned;
     private final SwapNodes swapNodes;
     private final User user;
     private final BalancePresentation balancePresentation;
@@ -247,6 +249,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     @Override
     public void onSetupComplete() {
         releaseCheck.start(this::offerUpdate);
+        setupLowDiskSpaceWarning();
 
         // We handle the trade period here as we display a global popup if we reached dispute time
         tradesAndUIReady = EasyBind.combine(isSplashScreenRemoved, tradeManager.tradesInitializedProperty(),
@@ -788,12 +791,41 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     }
 
     /**
+     * ExchangeZ: the BitcoinZ status for the footer, which also says when the disk of the node the
+     * app runs is nearly full.
+     */
+    String formatBtczFooter(BtczNodeStatus status) {
+        String info = formatBtczInfo(status);
+        if (!btczConnectionService.isLowOnDiskSpace()) return info;
+        return info + " · " + Res.get("mainView.footer.btczInfo.lowDisk");
+    }
+
+    // ExchangeZ: warns once when the disk of the node the app runs gets nearly full, and again if it fills up again after space was freed
+    private void setupLowDiskSpaceWarning() {
+        btczConnectionService.statusProperty().addListener((observable, oldValue, status) -> {
+            long free = btczConnectionService.getFreeDiskSpace();
+            if (btczConnectionService.isLowOnDiskSpace() && !lowDiskSpaceWarned) {
+                lowDiskSpaceWarned = true;
+                new Popup().warning(Res.get("popup.btczNode.lowDisk", formatGigabytes(free),
+                        btczConnectionService.getManagedNodeDataDir().getAbsolutePath())).show();
+            } else if (free > BtczConnectionService.LOW_DISK_SPACE_BYTES * 3 / 2) {
+                lowDiskSpaceWarned = false;
+            }
+        });
+    }
+
+    private static String formatGigabytes(long bytes) {
+        return String.format(Locale.US, "%.1f", bytes / 1_000_000_000.0);
+    }
+
+    /**
      * Details for the BitcoinZ status tooltip: which node and network, plus the problem if there is one.
      */
     String getBtczInfoTooltip(BtczNodeStatus status) {
         if (status.getState() == BtczNodeStatus.State.NOT_CONFIGURED) return Res.get("mainView.footer.btczInfo.tooltip.notConfigured");
         String node = btczConnectionService.getManagedNodeDataDir() != null
                 ? Res.get("mainView.footer.btczInfo.tooltip.managed", config.btczNetwork, btczConnectionService.getManagedNodeDataDir().getAbsolutePath()) : Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
+        if (btczConnectionService.isLowOnDiskSpace()) node += "\n" + Res.get("mainView.footer.btczInfo.tooltip.lowDisk", formatGigabytes(btczConnectionService.getFreeDiskSpace()));
         return status.getMessage() == null ? node : node + "\n" + status.getMessage();
     }
 
