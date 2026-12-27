@@ -158,6 +158,7 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
             }
             keyPair = BtczNetworkKeys.generate();
             saved = false;
+            saveButton.setDisable(false); // it was greyed out once the key before was saved
             publicKeyField.setText(keyPair.publicKeyHex());
             publicKeyBox.setVisible(true);
             publicKeyBox.setManaged(true);
@@ -190,9 +191,12 @@ public class NetworkKeyWindow extends Overlay<NetworkKeyWindow> {
     private boolean save(Kind kind, String name) {
         String suffix = name.isEmpty() ? "" : "-" + name.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("(^-|-$)", "");
         FileChooser chooser = new FileChooser();
-        chooser.setInitialFileName("exchangez-" + kind.fileWord + "-key" + suffix + "-" + LocalDate.now() + ".txt");
+        // the start of the public key keeps two keys made the same day from getting the same file name
+        chooser.setInitialFileName("exchangez-" + kind.fileWord + "-key" + suffix + "-" + LocalDate.now() + "-" + keyPair.publicKeyHex().substring(0, 8) + ".txt");
+        GUIUtil.startInLastFolder(chooser);
         File file = chooser.showSaveDialog(gridPane.getScene().getWindow());
         if (file == null) return false;
+        GUIUtil.rememberFolder(file);
         List<String> lines = new ArrayList<>();
         lines.add(Res.get("networkKey.file.title"));
         lines.add("");

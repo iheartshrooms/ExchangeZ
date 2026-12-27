@@ -671,8 +671,10 @@ public class ChatView extends AnchorPane {
             fileChooser.setTitle(Res.get("support.openFile", maxSizeInKB));
         /* if (Utilities.isUnix())
                 fileChooser.setInitialDirectory(new File(System.getProperty("user.home")));*/
+            GUIUtil.startInLastFolder(fileChooser);
             File result = fileChooser.showOpenDialog(getScene().getWindow());
             if (result != null) {
+                GUIUtil.rememberFolder(result);
                 try {
                     URL url = result.toURI().toURL();
                     try (InputStream inputStream = url.openStream()) {
@@ -747,8 +749,10 @@ public class ChatView extends AnchorPane {
         fileChooser.setInitialFileName(bareFileName(attachment.getFileName()));
     /* if (Utilities.isUnix())
             fileChooser.setInitialDirectory(new File(System.getProperty("user.home")));*/
+        GUIUtil.startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(getScene().getWindow());
         if (file != null) {
+            GUIUtil.rememberFolder(file);
             try (FileOutputStream fileOutputStream = new FileOutputStream(file.getAbsolutePath())) {
                 fileOutputStream.write(attachment.getBytes());
             } catch (IOException e) {

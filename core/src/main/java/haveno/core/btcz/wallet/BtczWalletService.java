@@ -120,6 +120,28 @@ public class BtczWalletService {
     }
 
     /**
+     * ExchangeZ: the hashes of the blocks the node has marked invalid that are higher than the
+     * given height (the tips of chains it refuses, from getchaintips).
+     */
+    public List<String> getInvalidTipsAbove(long height) {
+        List<String> hashes = new ArrayList<>();
+        for (JsonElement element : rpc.call("getchaintips").getAsJsonArray()) {
+            JsonObject tip = element.getAsJsonObject();
+            if ("invalid".equals(tip.get("status").getAsString()) && tip.get("height").getAsLong() > height) {
+                hashes.add(tip.get("hash").getAsString());
+            }
+        }
+        return hashes;
+    }
+
+    /**
+     * ExchangeZ: asks the node to check again a block it marked invalid, and the blocks after it.
+     */
+    public void reconsiderBlock(String hash) {
+        rpc.call("reconsiderblock", hash);
+    }
+
+    /**
      * Checks that the node is reachable and on the expected network, so that, for example,
      * a testnet build never sends real mainnet coins.
      *

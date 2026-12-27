@@ -77,6 +77,10 @@ Only apply a penalty when a trader really backed out or cheated. A network probl
 - **If you stop**, revoke your registration, then stay available for **15 days**: trades you serve can run up to 8 days, and disputes can take up to 7 more.
 - Back up your app data and node wallets regularly. Your keys are needed to finish every open trade you serve.
 
+## Keeping your registration alive
+
+Your registration stays on the network while ExchangeZ runs: the app renews it every few days by itself. If ExchangeZ stays closed for **7 days**, the registration lapses. Offers that use you can then no longer be taken, and new offers go to other arbitrators. Opening ExchangeZ again registers you again automatically. So open ExchangeZ at least every few days, and keep it running when you can, since traders in a dispute need you online anyway.
+
 ## Trading as an arbitrator
 
 You can trade with the same app, like anyone else. You are just never the arbitrator of your own trade: offers you make go to another arbitrator, and offers you'd arbitrate are greyed out, and clicking one tells you why. So you can only trade once at least one other arbitrator is registered.
