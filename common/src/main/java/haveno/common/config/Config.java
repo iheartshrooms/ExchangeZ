@@ -120,6 +120,7 @@ public class Config {
     public static final String BTCZ_RUN_NODE = "btczRunNode";
     public static final String BTCZ_NODE_BINARY = "btczNodeBinary";
     public static final String BTCZ_NODE_PRUNE = "btczNodePrune";
+    public static final String BTCZ_NODE_BOOTSTRAP = "btczNodeBootstrap";
     public static final String BTCZ_NODE_ARGS = "btczNodeArgs";
     public static final String PRACTICE = "practice";
 
@@ -287,6 +288,7 @@ public class Config {
     public final boolean practice;
     public final String btczNodeBinary;
     public final int btczNodePrune;
+    public final boolean btczNodeBootstrap;
     public final String btczNodeArgs;
     public final String btczNetwork;
     public final String btczFloatFundAddress;
@@ -774,6 +776,14 @@ public class Config {
                         .ofType(int.class)
                         .defaultsTo(0);
 
+        ArgumentAcceptingOptionSpec<Boolean> btczNodeBootstrapOpt =
+                parser.accepts(BTCZ_NODE_BOOTSTRAP, "For the BitcoinZ mainnet node the app runs: on its first start, download the " +
+                        "community's copy of the chain and let the node import it, which is faster than syncing it from peers " +
+                        "(default: true)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(true);
+
         ArgumentAcceptingOptionSpec<String> btczNodeArgsOpt =
                 parser.accepts(BTCZ_NODE_ARGS, "Extra options for the BitcoinZ node the app runs, separated by commas, " +
                         "e.g. addnode=127.0.0.1:12000 for a test network")
@@ -1171,6 +1181,7 @@ public class Config {
             this.btczRunNode = options.valueOf(btczRunNodeOpt);
             this.btczNodeBinary = options.valueOf(btczNodeBinaryOpt);
             this.btczNodePrune = options.valueOf(btczNodePruneOpt);
+            this.btczNodeBootstrap = options.valueOf(btczNodeBootstrapOpt);
             this.btczNodeArgs = options.valueOf(btczNodeArgsOpt);
             this.btczFloatFundAddress = practice && options.valueOf(btczFloatFundAddressOpt).isEmpty() ? PRACTICE_FLOAT_FUND_ADDRESS : options.valueOf(btczFloatFundAddressOpt);
             this.btcFloatFundAddress = practice && options.valueOf(btcFloatFundAddressOpt).isEmpty() ? PRACTICE_BTC_FLOAT_FUND_ADDRESS : options.valueOf(btcFloatFundAddressOpt);

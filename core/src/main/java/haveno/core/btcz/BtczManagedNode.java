@@ -103,6 +103,9 @@ public class BtczManagedNode {
     private Thread starter;
     private volatile boolean stopping;
     private boolean reindex; // a node that was pruned must rebuild its block index to keep all blocks again
+    @Nullable
+    private BtczBootstrap bootstrap; // the chain copy the node gets for its first start, if it should get one
+    private volatile boolean holdPruning; // no pruning until the first sync from the chain copy is done
 
     /**
      * The node the app runs, if the app should run one: only when no node password is set, the
@@ -119,8 +122,13 @@ public class BtczManagedNode {
         // in practice mode the node joins only the practice network on this computer
         if (config.practice) extraArgs.add("connect=127.0.0.1:" + Config.PRACTICE_NETWORK_P2P_PORT);
         for (String arg : config.btczNodeArgs.split(",")) if (!arg.isBlank()) extraArgs.add(arg.trim());
-        return Optional.of(new BtczManagedNode(binary.get(), new File(config.storageDir.getParentFile(), "bitcoinz"), getDefaultParamsDir(),
-                config.btczNetwork, config.btczNodePrune, extraArgs, 0));
+        BtczManagedNode node = new BtczManagedNode(binary.get(), new File(config.storageDir.getParentFile(), "bitcoinz"), getDefaultParamsDir(),
+                config.btczNetwork, config.btczNodePrune, extraArgs, 0);
+        // the chain copy is of mainnet; test networks and practice mode sync their short chains from peers
+        if (config.btczNodeBootstrap && !config.practice && Config.BTCZ_MAINNET.equals(config.btczNetwork)) {
+            node.bootstrap = new BtczBootstrap(node.dataDir);
+        }
+        return Optional.of(node);
     }
 
     /**
@@ -208,7 +216,8 @@ public class BtczManagedNode {
         Map<String, String> earlier = confFile.isFile() ? readSettings(confFile) : Map.of();
         String password = earlier.get("rpcpassword");
         String earlierPrune = earlier.get("prune");
-        reindex = prune == 0 && earlierPrune != null && !"0".equals(earlierPrune);
+        holdPruning = bootstrap != null && bootstrap.isPruningHeld();
+        reindex = getPrune() == 0 && earlierPrune != null && !"0".equals(earlierPrune);
         if (password == null || password.isEmpty()) {
             byte[] bytes = new byte[32];
             new SecureRandom().nextBytes(bytes);
@@ -234,8 +243,15 @@ public class BtczManagedNode {
         settings.append("rpcallowip=127.0.0.1\n");
         settings.append("showmetrics=0\n");
         settings.append("exportdir=").append(getBackupDir().getAbsolutePath()).append('\n'); // where the wallet backups of Account → Backup go
-        if (prune > 0) settings.append("prune=").append(prune).append('\n');
+        if (getPrune() > 0) settings.append("prune=").append(getPrune()).append('\n');
         return settings.toString();
+    }
+
+    // bitcoinzd 2.3.1 updates its wallet's record of the last block it has seen only now and then, and refuses to start
+    // if pruning has deleted the blocks after it, which a first sync from the chain copy, adding blocks fast, can cause:
+    // the node keeps all blocks until that sync is done, and pruning applies from the next start
+    private int getPrune() {
+        return holdPruning ? 0 : prune;
     }
 
     static Map<String, String> readSettings(File confFile) throws IOException {
@@ -280,6 +296,13 @@ public class BtczManagedNode {
                     log.info("The BitcoinZ node of ExchangeZ is already running");
                 } else {
                     ensureParamsFiles();
+                    if (bootstrap != null) {
+                        bootstrap.cleanUp();
+                        if (bootstrap.isWanted() && bootstrap.download(message -> preparing = message) && prune > 0) {
+                            holdPruning = true;
+                            Files.writeString(new File(dataDir, CONF_FILE_NAME).toPath(), buildSettings(config.getPassword()), StandardCharsets.UTF_8);
+                        }
+                    }
                     launch();
                 }
                 error = null;
@@ -409,6 +432,25 @@ public class BtczManagedNode {
     public boolean isRunning() {
         Process running = process;
         return running != null && running.isAlive();
+    }
+
+    /**
+     * Whether the node is importing the chain copy downloaded for its first start. Once it has,
+     * the copy is deleted.
+     */
+    public boolean isImportingBootstrap() {
+        if (bootstrap == null) return false;
+        if (bootstrap.isImporting()) return true;
+        bootstrap.cleanUp();
+        return false;
+    }
+
+    /**
+     * Called once the node is synced: the first sync from the chain copy is then done, so
+     * pruning, if on, applies from the next start.
+     */
+    public void onSynced() {
+        if (bootstrap != null && !bootstrap.isImporting()) bootstrap.markSynced();
     }
 
     /**

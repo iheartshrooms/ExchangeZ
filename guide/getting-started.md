@@ -59,7 +59,9 @@ There is no "forgot password" button, so keep your password somewhere safe.
 When ExchangeZ starts, it starts its BitcoinZ node, and stops it when you close the app. You can follow it in the status bar at the bottom of the window:
 
 - The first time, the node downloads about 770 MB of files BitcoinZ needs to work (the same files every Zcash-family wallet uses). ExchangeZ checks each file's fingerprint before using it.
-- Then it downloads the whole BitcoinZ blockchain, which can take hours. You can trade once the status bar says **synced**.
+- Then it downloads a copy of the BitcoinZ blockchain made by the BitcoinZ community (about 6.2 GB), which is much faster than getting it block by block from other nodes. ExchangeZ checks each piece's fingerprint, and the node checks every block in it as it reads it, so a bad copy can't slip anything past it. If you close ExchangeZ during the download, it carries on from where it stopped next time.
+- The node then reads the copy, checks every block and adds it to its chain, and syncs the newest blocks from other nodes. This still takes a few hours. You can trade once the status bar says **synced**.
+- You need about 15 GB free for the first start, even with **Save disk space** on: the copy and the node's own blocks are both on disk for a while, and the node keeps the whole blockchain until this first sync is done. **Save disk space** then deletes the old blocks the next time you start ExchangeZ. With less room, the node skips the copy and syncs from other nodes instead.
 
 Go to **Settings → Network info** to see your nodes. Under **Your nodes** you see the BitcoinZ node and, if you set them up, the Bitcoin and Litecoin nodes, each with its status.
 
