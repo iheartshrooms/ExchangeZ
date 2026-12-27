@@ -17,6 +17,7 @@
 
 package haveno.core.btcz;
 
+import com.google.common.annotations.VisibleForTesting;
 import haveno.common.UserThread;
 import haveno.core.btcz.model.BtczChainInfo;
 import haveno.core.btcz.model.BtczNodeStatus;
@@ -55,6 +56,15 @@ public class BtczConnectionService {
     private ScheduledExecutorService executor;
     @Nullable
     private final BtczManagedNode managedNode; // ExchangeZ: the node the app runs for the user, if it runs one
+
+    // ExchangeZ: bitcoinzd 2.3.1 sometimes marks a valid block invalid while adding many blocks fast (seen twice in
+    // testing, "ConnectBlock failed" with no reason; the same block was accepted after a restart), and then stops
+    // adding blocks. When the node the app runs is stuck like that, the app asks it to check the block again.
+    static final Duration STALL_TIME = Duration.ofMinutes(10);
+    private Duration stallTime = STALL_TIME;
+    private long lastBlocks = -1;
+    private long lastProgressAt;
+    private long lastRecheckAt;
 
     public BtczConnectionService(BtczWalletService walletService, BtczRpcConfig rpcConfig, Duration pollInterval) {
         this(walletService, rpcConfig, pollInterval, null);
@@ -167,6 +177,7 @@ public class BtczConnectionService {
                 String importing = managedNode != null && managedNode.isImportingBootstrap() ? Res.get("btczNode.importingBootstrap") : null;
                 next = new BtczNodeStatus(info.isSynced() && importing == null ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, importing);
                 if (next.getState() == BtczNodeStatus.State.SYNCED && managedNode != null) managedNode.onSynced();
+                if (managedNode != null && importing == null) recheckIfStuck(info);
             }
         } catch (BtczRpcException e) {
             if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
@@ -179,6 +190,32 @@ public class BtczConnectionService {
         }
         update(next);
         return next;
+    }
+
+    // asks the node to check again the blocks it marked invalid, if it has added no block for a while though it knows of more
+    private void recheckIfStuck(BtczChainInfo info) {
+        long now = System.currentTimeMillis();
+        if (info.getBlocks() != lastBlocks || info.getBlocks() >= info.getHeaders()) {
+            lastBlocks = info.getBlocks();
+            lastProgressAt = now;
+            return;
+        }
+        if (now - lastProgressAt < stallTime.toMillis() || now - lastRecheckAt < stallTime.toMillis()) return;
+        lastRecheckAt = now;
+        try {
+            for (String hash : walletService.getInvalidTipsAbove(info.getBlocks())) {
+                log.warn("The BitcoinZ node has added no block for {} minutes and refuses block {}: asking it to check that block again",
+                        (now - lastProgressAt) / 60_000, hash);
+                walletService.reconsiderBlock(hash);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not ask the BitcoinZ node to check its refused blocks again: {}", e.toString());
+        }
+    }
+
+    @VisibleForTesting
+    void setStallTime(Duration stallTime) {
+        this.stallTime = stallTime;
     }
 
     private void update(BtczNodeStatus next) {
