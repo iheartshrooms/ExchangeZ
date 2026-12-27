@@ -2426,7 +2426,11 @@ public class GUIUtil {
 
     public static void showCopiedNotice(@Nullable Node near) {
         if (!Platform.isFxApplicationThread()) {
-            Platform.runLater(() -> showCopiedNotice(near));
+            try {
+                Platform.runLater(() -> showCopiedNotice(near));
+            } catch (IllegalStateException e) {
+                // no JavaFX screen running (e.g. in tests): the text is copied, there is just nowhere to say so
+            }
             return;
         }
         Window owner = near != null && near.getScene() != null ? near.getScene().getWindow()
