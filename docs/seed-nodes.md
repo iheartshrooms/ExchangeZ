@@ -72,16 +72,26 @@ Then delete the copy on the server with `sudo rm /root/seednode-key.tgz`.
 
 ## Updating
 
-After each ExchangeZ release, connect to the server and run the install script again:
+The seed node updates itself. The install script sets a timer that checks for a newer ExchangeZ release
+every 6 hours or so (and 15 minutes after the server starts). When there is one, it downloads that
+release's seed node, checks its signature against the ExchangeZ release key, installs it and restarts
+the seed node, keeping its address. If the signature doesn't check out, or the release has no seed node,
+it changes nothing and tries again later. It runs a copy of the script kept on the server
+(`/opt/exchangez-seednode/install.sh`), not one downloaded each time.
+
+To update straight away, or to update the script itself, run it again by hand:
 
 ```
 curl -fsSLO https://raw.githubusercontent.com/iheartshrooms/ExchangeZ/master/seednode/exchangez/install.sh
 sudo bash install.sh
 ```
 
-It installs the new version and restarts the seed node, keeping its address. `sudo bash install.sh v0.2.0`
-installs a given version, and `sudo bash install.sh --build v0.2.0` builds it on the server from the
-source instead of downloading it.
+`sudo bash install.sh v0.2.0` installs a given version, and `sudo bash install.sh --build v0.2.0` builds it
+on the server from the source instead of downloading it.
+
+- When the next check runs: `systemctl list-timers exchangez-seednode-update.timer`
+- What the last checks did: `sudo journalctl -u exchangez-seednode-update -n 20 --no-pager`
+- To stop updating by itself: `sudo systemctl disable --now exchangez-seednode-update.timer`
 
 ## Checking on it
 

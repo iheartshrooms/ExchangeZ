@@ -108,11 +108,11 @@ A short documentation check (PORTING.md step 21), done before every release so t
 9. **Publish.** Click **Publish release**. Within a day, every ExchangeZ app that checks for updates
    offers the new version, downloads it through Tor, checks the signature, and asks the trader
    before installing.
-10. **Update the seed nodes.** On each seed node's server, run the install script again (see
-    [seed-nodes.md](seed-nodes.md#updating)): it downloads the new version's seed node, checks its
-    signature, and restarts it with the same address. Do it soon after publishing: a seed node on an
-    older version may not be able to talk to apps on the new one (0.2 needs this, since it brings
-    Haveno's onion address proof).
+10. **The seed nodes update themselves** within about 6 hours: each checks for a new release, and
+    installs its seed node once the signature checks out (see [seed-nodes.md](seed-nodes.md#updating)).
+    So sign and attach the seed node archive before publishing. To update them straight away, run
+    the install script again on each server. A seed node on an older version may not be able to talk
+    to apps on the new one.
 
 ## Before the key expires
 
