@@ -832,6 +832,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
             case ARBITRATOR_NOT_VALIDATED:
                 new Popup().warning(Res.get("offerbook.warning.arbitratorNotValidated")).show();
                 break;
+            case IS_MY_ARBITRATOR_OFFER:
+                new Popup().warning(Res.get("offerbook.warning.myArbitratorOffer")).show();
+                break;
             case SIGNATURE_NOT_VALIDATED:
                 new Popup().warning(Res.get("offerbook.warning.signatureNotValidated")).show();
                 break;

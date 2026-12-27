@@ -35,6 +35,7 @@ import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OpenOffer;
 import haveno.core.offer.placeoffer.PlaceOfferModel;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
+import haveno.network.p2p.NodeAddress;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.protocol.TradeProtocol;
 import haveno.core.xmr.model.XmrAddressEntry;
@@ -191,7 +192,7 @@ public class MakerReserveOfferFunds extends Task<PlaceOfferModel> {
         // keep funds already reserved for an arbitrator that is still registered
         if (openOffer.getReserveTxHash() != null && btczOfferService.hasReservedFunds(openOffer.getId())) {
             Arbitrator arbitrator = btczOfferService.findPaidArbitrator(openOffer.getReserveTxHex(), BtczOfferService.getMakerReserveCoin(openOffer.getOffer()), arbitrators);
-            if (arbitrator != null) {
+            if (arbitrator != null && !getMyArbitratorAddresses(model).contains(arbitrator.getNodeAddress())) {
                 log.info("{} funds already reserved for offerId={}", BtczOfferService.getMakerReserveCoin(openOffer.getOffer()), openOffer.getShortId());
                 openOffer.getOffer().getOfferPayload().setArbitratorSigner(arbitrator.getNodeAddress());
                 return;
@@ -199,12 +200,23 @@ public class MakerReserveOfferFunds extends Task<PlaceOfferModel> {
         }
 
         // reserve funds anew for a random arbitrator
-        Arbitrator arbitrator = btczOfferService.pickArbitrator(openOffer.getOffer(), arbitrators, null);
+        Arbitrator arbitrator = btczOfferService.pickArbitrator(openOffer.getOffer(), arbitrators, getMyArbitratorAddresses(model));
         if (arbitrator == null) {
             String coin = BtczOfferService.getMakerReserveCoin(openOffer.getOffer());
             throw new IllegalStateException("No arbitrator with a " + (BtczOfferService.BTCZ.equals(coin) ? "BitcoinZ" : coin) + " address is available to sign offer " + openOffer.getId());
         }
         reserveBtczFunds(model, arbitrator);
+    }
+
+    /**
+     * ExchangeZ: the arbitrator this app is registered as, if it is one. An arbitrator can make
+     * offers, but never as the arbitrator of their own offer.
+     */
+    public static Set<NodeAddress> getMyArbitratorAddresses(PlaceOfferModel model) {
+        Set<NodeAddress> addresses = new HashSet<>();
+        Arbitrator myArbitrator = model.getUser().getRegisteredArbitrator();
+        if (myArbitrator != null) addresses.add(myArbitrator.getNodeAddress());
+        return addresses;
     }
 
     /**

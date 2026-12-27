@@ -78,6 +78,7 @@ public class OfferFilterService {
         IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT,
         IS_MY_INSUFFICIENT_TRADE_LIMIT,
         ARBITRATOR_NOT_VALIDATED,
+        IS_MY_ARBITRATOR_OFFER,
         SIGNATURE_NOT_VALIDATED,
         RESERVE_FUNDS_SPENT,
         HAS_NO_SIGNED_PAYMENT_ACCOUNT;
@@ -127,6 +128,9 @@ public class OfferFilterService {
         }
         if (!hasValidArbitrator(offer)) {
             return Result.ARBITRATOR_NOT_VALIDATED;
+        }
+        if (isSignedByMyArbitrator(offer)) {
+            return Result.IS_MY_ARBITRATOR_OFFER;
         }
         if (!hasValidSignature(offer)) {
             return Result.SIGNATURE_NOT_VALIDATED;
@@ -246,6 +250,12 @@ public class OfferFilterService {
     private boolean hasValidArbitrator(Offer offer) {
         Arbitrator arbitrator = getArbitrator(offer);
         return arbitrator != null;
+    }
+
+    // ExchangeZ: an arbitrator can trade, but never as one of the traders of a trade they arbitrate
+    private boolean isSignedByMyArbitrator(Offer offer) {
+        Arbitrator thisArbitrator = user.getRegisteredArbitrator();
+        return thisArbitrator != null && thisArbitrator.getNodeAddress().equals(offer.getOfferPayload().getArbitratorSigner());
     }
 
     private Arbitrator getArbitrator(Offer offer) {

@@ -41,7 +41,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Date;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -66,7 +65,7 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                 NodeAddress arbitratorAddress = offer.getOfferPayload().getArbitratorSigner();
                 if (arbitratorAddress == null) throw new IllegalStateException("No arbitrator chosen for BitcoinZ offer " + offer.getId());
                 SignOfferRequest request = createBtczRequest();
-                sendSignOfferRequests(request, arbitratorAddress, new HashSet<NodeAddress>(), () -> {
+                sendSignOfferRequests(request, arbitratorAddress, MakerReserveOfferFunds.getMyArbitratorAddresses(model), () -> {
                     complete();
                 }, (errorMessage) -> {
                     failed("Error signing offer " + request.getOfferId() + ": " + errorMessage);
@@ -114,12 +113,13 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
     }
 
     private void sendSignOfferRequests(SignOfferRequest request, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
-        Arbitrator randomArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager());
+        Set<NodeAddress> excludedArbitrators = MakerReserveOfferFunds.getMyArbitratorAddresses(model); // never this app's own arbitrator
+        Arbitrator randomArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager(), excludedArbitrators);
         if (randomArbitrator == null) {
             errorMessageHandler.handleErrorMessage("Could not get random arbitrator to send " + request.getClass().getSimpleName() + " for offer " + request.getOfferId());
             return;
         }
-        sendSignOfferRequests(request, randomArbitrator.getNodeAddress(), new HashSet<NodeAddress>(), resultHandler, errorMessageHandler);
+        sendSignOfferRequests(request, randomArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
     }
 
     private void sendSignOfferRequests(SignOfferRequest request, NodeAddress arbitratorNodeAddress, Set<NodeAddress> excludedArbitrators,  ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
