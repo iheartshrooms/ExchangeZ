@@ -6,6 +6,10 @@
 #   sudo bash install.sh v0.2.0     # a given release
 #   sudo bash install.sh --build v0.2.0   # build it here from the source instead (or a branch, for testing)
 #
+# It also sets the server to update the seed node by itself: a timer runs a copy of this script
+# (/opt/exchangez-seednode/install.sh --auto) a few times a day, which installs a newer release's
+# ready-built seed node only if its signature checks out, and otherwise changes nothing.
+#
 # It downloads the release's ready-built seed node and checks its signature against the ExchangeZ release
 # key, or builds the seed node from source if the release has none. Running it again updates the seed node
 # to the newest (or given) release and keeps its .onion address. See docs/seed-nodes.md.
@@ -32,16 +36,27 @@ case "${ID:-}" in debian|ubuntu) ;; *) fail "This script is for Debian or Ubuntu
 command -v systemctl > /dev/null || fail "This server has no systemd."
 
 BUILD=false
+AUTO=false
 if [ "${1:-}" = "--build" ]; then
     BUILD=true
     shift
+elif [ "${1:-}" = "--auto" ]; then
+    # run by the update timer: only a newer release's signed, ready-built seed node, and nothing else
+    AUTO=true
+    shift
 fi
 
-say "Installing what the seed node needs (Java 21)"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -q -y openjdk-21-jre-headless curl ca-certificates gnupg ufw \
-    || fail "Couldn't install Java 21. Use Ubuntu 24.04 (or 22.04), or Debian 13."
+if [ "$AUTO" = true ]; then
+    for tool in java gpg curl; do
+        command -v "$tool" > /dev/null || fail "$tool is missing; run the install script by hand once."
+    done
+else
+    say "Installing what the seed node needs (Java 21)"
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -q
+    apt-get install -q -y openjdk-21-jre-headless curl ca-certificates gnupg ufw \
+        || fail "Couldn't install Java 21. Use Ubuntu 24.04 (or 22.04), or Debian 13."
+fi
 
 # the seed node's memory: 512 MB on small servers, 1 GB from 3 GB of memory up (override with EXCHANGEZ_SEEDNODE_HEAP)
 if [ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -ge 3000000 ]; then HEAP=${EXCHANGEZ_SEEDNODE_HEAP:-1g}; else HEAP=${EXCHANGEZ_SEEDNODE_HEAP:-512m}; fi
@@ -57,6 +72,15 @@ if [ -z "$VERSION" ]; then
     releases=$(curl -fsSL "$API_LATEST?per_page=1" || true)
     VERSION=$(awk -F'"' '/"tag_name"/ {print $4; exit}' <<< "$releases")
     [ -n "$VERSION" ] || fail "Couldn't find the latest ExchangeZ release. Give a version: sudo bash install.sh v0.2.0"
+fi
+
+if [ "$AUTO" = true ]; then
+    installed=$(basename "$(readlink -f "$INSTALL_DIR/current" 2>/dev/null || echo none)")
+    if [ "$installed" = "app-$VERSION" ]; then
+        echo "[ExchangeZ] The seed node is up to date ($VERSION)."
+        exit 0
+    fi
+    say "ExchangeZ $VERSION is out (this seed node runs ${installed#app-}); updating"
 fi
 
 # the ready-built seed node of a release, checked against the release key; returns 1 if the release has none
@@ -120,6 +144,10 @@ if [ "$BUILD" = true ]; then
 else
     say "Getting ExchangeZ $VERSION's seed node"
     if ! download_release; then
+        if [ "$AUTO" = true ]; then
+            say "ExchangeZ $VERSION has no ready-built seed node; nothing changed (run the script by hand to build it)"
+            exit 0
+        fi
         say "ExchangeZ $VERSION has no ready-built seed node, so it's built here instead"
         build_from_source
     fi
@@ -174,6 +202,41 @@ UNIT
 systemctl daemon-reload
 systemctl enable --quiet "$SERVICE"
 systemctl restart "$SERVICE"
+
+if [ "$AUTO" = true ]; then
+    find "$INSTALL_DIR" -maxdepth 1 -name 'app-*' -printf '%T@ %p\n' | sort -rn | tail -n +3 | cut -d ' ' -f2- | xargs -r rm -rf
+    say "Updated to ExchangeZ $VERSION and restarted."
+    exit 0
+fi
+
+say "Setting the seed node to update itself"
+# the timer runs this copy, not one fetched each time, so only a script installed by hand runs as root
+install -m 755 "$(readlink -f "$0")" "$INSTALL_DIR/install.sh"
+cat > "/etc/systemd/system/$SERVICE-update.service" <<UNIT
+[Unit]
+Description=Update the ExchangeZ seed node to a newer signed release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $INSTALL_DIR/install.sh --auto
+UNIT
+cat > "/etc/systemd/system/$SERVICE-update.timer" <<UNIT
+[Unit]
+Description=Check for a newer ExchangeZ release for the seed node, a few times a day
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now --quiet "$SERVICE-update.timer"
 
 say "Firewall: only SSH comes in (the seed node is reached through Tor, which connects outward)"
 ufw allow OpenSSH > /dev/null
