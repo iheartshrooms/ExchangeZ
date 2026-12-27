@@ -25,7 +25,6 @@ import haveno.common.config.Config;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
-import haveno.common.util.Utilities;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.XmrLocalNode;
 import haveno.core.btcz.BtczConnectionService;
@@ -1008,7 +1007,7 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
         }
         connect.setOnAction(event -> connectNow(item));
         MenuItem copy = new MenuItem(text("copyAddress"));
-        copy.setOnAction(event -> Utilities.copyToClipboard(item.getAddress()));
+        copy.setOnAction(event -> GUIUtil.copyToClipboard(item.getAddress()));
         nodeMenu = new ContextMenu(connect, new SeparatorMenuItem(), copy);
         if (viewedSource == MoneroNodesOption.CUSTOM && !hasStartupOverride()) { // the list is not in use, so any node can go
             MenuItem remove = new MenuItem(text("remove"));

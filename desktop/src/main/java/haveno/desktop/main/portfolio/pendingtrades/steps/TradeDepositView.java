@@ -17,7 +17,6 @@
 
 package haveno.desktop.main.portfolio.pendingtrades.steps;
 
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.user.BlockChainExplorer;
 import haveno.core.user.Preferences;
@@ -74,7 +73,7 @@ public class TradeDepositView extends VBox {
         copyFeedback.setOnFinished(event -> copy.setText(Res.get("portfolio.pending.tradeView.copyId")));
         copy.setOnAction(event -> {
             if (txId == null || txId.isEmpty()) return;
-            Utilities.copyToClipboard(txId);
+            GUIUtil.copyToClipboard(txId);
             copy.setText(Res.get("portfolio.pending.tradeView.copied"));
             copyFeedback.playFromStart();
         });

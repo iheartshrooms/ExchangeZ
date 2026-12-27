@@ -20,7 +20,6 @@ package haveno.desktop.main.overlays.windows;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.UserThread;
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.user.Preferences;
@@ -32,7 +31,6 @@ import haveno.desktop.main.overlays.Overlay;
 import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.GlyphsDude;
-import haveno.desktop.util.Layout;
 import javafx.beans.binding.Bindings;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
@@ -258,10 +256,7 @@ public abstract class TxHeroWindow<T extends TxHeroWindow<T>> extends Overlay<T>
         icon.setCursor(Cursor.HAND);
         icon.setTooltip(new Tooltip(Res.get("shared.copyToClipboard")));
         icon.setOnMouseClicked(e -> {
-            Utilities.copyToClipboard(text);
-            Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-            tp.show((Node) e.getSource(), e.getScreenX() + Layout.PADDING, e.getScreenY() + Layout.PADDING);
-            UserThread.runAfter(tp::hide, 1);
+            GUIUtil.copyToClipboard(text, icon);
         });
         Accessibility.asButton(icon, Res.get("shared.copyToClipboard"));
         return icon;

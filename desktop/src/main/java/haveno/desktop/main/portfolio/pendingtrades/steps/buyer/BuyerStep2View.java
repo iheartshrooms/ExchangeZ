@@ -17,8 +17,7 @@
 
 package haveno.desktop.main.portfolio.pendingtrades.steps.buyer;
 
-import javafx.animation.PauseTransition;
-import javafx.util.Duration;
+import haveno.desktop.util.GUIUtil;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
@@ -129,7 +128,6 @@ import haveno.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeStepView;
 import haveno.desktop.main.portfolio.pendingtrades.TradeFormPane;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeConfirmationPane;
-import haveno.common.util.Utilities;
 import javafx.geometry.Pos;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.Node;
@@ -157,7 +155,6 @@ public class BuyerStep2View extends TradeStepView {
     private Subscription tradeStatePropertySubscription;
     private Subscription phaseSubscription;
     private Timer timeoutTimer;
-    private PauseTransition copyFeedback;
     private Hyperlink copyAll;
     private int paymentAccountGridRow = 0;
     private GridPane paymentAccountGridPane;
@@ -238,7 +235,6 @@ public class BuyerStep2View extends TradeStepView {
     public void deactivate() {
         super.deactivate();
         if (phaseSubscription != null) phaseSubscription.unsubscribe();
-        if (copyFeedback != null) copyFeedback.stop();
         if (copyAll != null) copyAll.setText(Res.get("portfolio.pending.tradeView.copyAll"));
 
         busyAnimation.stop();
@@ -584,12 +580,8 @@ public class BuyerStep2View extends TradeStepView {
         detailsTitle.getStyleClass().add("trade-section-heading");
         copyAll = new Hyperlink(Res.get("portfolio.pending.tradeView.copyAll"));
         copyAll.setMinWidth(Region.USE_PREF_SIZE);
-        copyFeedback = new PauseTransition(Duration.seconds(1));
-        copyFeedback.setOnFinished(event -> copyAll.setText(Res.get("portfolio.pending.tradeView.copyAll")));
         copyAll.setOnAction(event -> {
-            Utilities.copyToClipboard(Res.get("portfolio.pending.step2_buyer.amountToTransfer") + ": " + model.getFiatVolume() + "\n" + paymentFields.getPaymentDetails());
-            copyAll.setText(Res.get("shared.copiedToClipboard"));
-            copyFeedback.playFromStart();
+            GUIUtil.copyToClipboard(Res.get("portfolio.pending.step2_buyer.amountToTransfer") + ": " + model.getFiatVolume() + "\n" + paymentFields.getPaymentDetails(), copyAll);
         });
         boolean hasInlineDetails = !paymentMethodId.equals(PaymentMethod.SWIFT_ID) && !paymentFields.getPaymentDetails().isEmpty();
         copyAll.setVisible(hasInlineDetails);

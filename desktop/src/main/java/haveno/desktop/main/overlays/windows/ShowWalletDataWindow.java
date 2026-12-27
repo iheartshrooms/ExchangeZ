@@ -18,10 +18,10 @@
 package haveno.desktop.main.overlays.windows;
 
 import haveno.common.util.Tuple2;
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.xmr.wallet.WalletsManager;
 import haveno.desktop.main.overlays.Overlay;
+import haveno.desktop.util.GUIUtil;
 import javafx.geometry.HPos;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
@@ -109,7 +109,7 @@ public class ShowWalletDataWindow extends Overlay<ShowWalletDataWindow> {
         showWallet(textArea, isUpdateCheckBox);
 
         actionButtonText(Res.get("shared.copyToClipboard"));
-        onAction(() -> Utilities.copyToClipboard(textArea.getText()));
+        onAction(() -> GUIUtil.copyToClipboard(textArea.getText()));
     }
 
     private void showWallet(TextArea textArea, CheckBox includePrivKeysCheckBox) {

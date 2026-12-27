@@ -18,7 +18,6 @@
 package haveno.desktop.main.offer.signedoffer;
 
 import com.google.inject.Inject;
-import haveno.common.util.Utilities;
 import haveno.core.btcz.BtczTradeService;
 import haveno.core.locale.Res;
 import haveno.core.offer.SignedOffer;
@@ -137,7 +136,7 @@ public class SignedOfferView extends ActivatableViewAndModel<VBox, SignedOffersV
 
         copyToClipboard.setOnAction(event -> {
             selectedSignedOffer = tableView.getSelectionModel().getSelectedItem();
-            Utilities.copyToClipboard(selectedSignedOffer.getSignedOffer().toJson());
+            GUIUtil.copyToClipboard(selectedSignedOffer.getSignedOffer().toJson());
         });
 
         makerPenalization.setOnAction(event -> {

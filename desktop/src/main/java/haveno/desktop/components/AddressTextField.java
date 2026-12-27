@@ -20,7 +20,6 @@ package haveno.desktop.components;
 import com.jfoenix.controls.JFXTextField;
 import haveno.desktop.util.GlyphsDude;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
-import haveno.common.UserThread;
 import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.desktop.main.overlays.popups.Popup;
@@ -31,7 +30,6 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
-import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.AnchorPane;
@@ -90,11 +88,7 @@ public class AddressTextField extends AnchorPane {
         copyLabel.setGraphic(GUIUtil.getCopyIcon());
         copyLabel.setOnMouseClicked(e -> {
             if (address.get() != null && address.get().length() > 0)
-                Utilities.copyToClipboard(address.get());
-                Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-                Node node = (Node) e.getSource();
-                UserThread.runAfter(() -> tp.hide(), 1);
-                tp.show(node, e.getScreenX() + Layout.PADDING, e.getScreenY() + Layout.PADDING);
+                GUIUtil.copyToClipboard(address.get(), copyLabel);
         });
         Accessibility.asButton(copyLabel, Res.get("addressTextField.copyToClipboard"));
 
