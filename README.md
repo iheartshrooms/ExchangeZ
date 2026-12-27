@@ -26,7 +26,7 @@ The code is published here. The live ExchangeZ network (its seed nodes, network 
 
 Installers for Windows, macOS (Apple Silicon and Intel) and Linux (`.deb`, `.rpm` and AppImage) are on the [releases page](https://github.com/iheartshrooms/ExchangeZ/releases). Each one comes with a signature (`.asc`) so you can check it was made by the ExchangeZ release key. The guide's [Getting started](https://iheartshrooms.github.io/ExchangeZ/getting-started.html) page says which file to choose, how to install it and how to check the signature.
 
-The installer includes everything ExchangeZ needs, including the BitcoinZ node, which the app runs for you. Your first start downloads the BitcoinZ blockchain, which takes a while.
+The installer includes everything ExchangeZ needs, including the BitcoinZ node, which the app runs for you. On your first start, ExchangeZ downloads a copy of the BitcoinZ blockchain made by the BitcoinZ community (about 6.2 GB), which the node checks block by block; this still takes a few hours, and needs about 15 GB of free disk space.
 
 ## The guide
 

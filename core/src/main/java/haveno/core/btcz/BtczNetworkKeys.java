@@ -67,7 +67,12 @@ public final class BtczNetworkKeys {
      * Arbitrator registration (Ctrl+R in Account): one key for each approved arbitrator.
      */
     public static final List<String> MAINNET_ARBITRATOR_REGISTRATION_KEYS = List.of(
-            "028ab7ecd715d7884bdd28b6089a633c79e6f3d9a5717262aba0e38e177e230fd5" // first arbitrator
+            "028ab7ecd715d7884bdd28b6089a633c79e6f3d9a5717262aba0e38e177e230fd5", // first arbitrator
+            "03b0b9237beaf8475be8cbb6838aee53dee9a1983c7f6b711ac2a9e77e6d98fe67", // spare 1, for an arbitrator still to be chosen
+            "02b1404b5bae7db2d9f208aa1030a7a26ec962255d6048e0bc8797d83291976201", // spare 2, for an arbitrator still to be chosen
+            "03f741752a3f0d4b814cc253f7ea537aa4a4e86956bc8827b8fe6e84fccdb223a8", // spare 3, for an arbitrator still to be chosen
+            "02e0ca68c56a02bdbb069c3097945ec2d4183419eadc44f182f07c376fc288f66e", // spare 4, for an arbitrator still to be chosen
+            "031b4a20c97578471272e8730ab130689d76250459024d04e5c453f8b24e574be1" // spare 5, for an arbitrator still to be chosen
     );
 
     /**
