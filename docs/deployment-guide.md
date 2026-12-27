@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **ExchangeZ:** this is Haveno's guide to running a network on Monero. A guide for running an ExchangeZ network on BitcoinZ (seed nodes, arbitrators, price and alert services) comes with launch infrastructure, PORTING.md step 23. Until then, read it as background only.
+> **ExchangeZ:** this is Haveno's guide to running a network on Monero. A guide for running an ExchangeZ network on BitcoinZ (seed nodes, arbitrators, price and alert services) is not written yet; meanwhile see [seed-nodes.md](seed-nodes.md) and [network-keys.md](network-keys.md), and read this as background only.
 
 This guide describes how to deploy a Haveno network:
 

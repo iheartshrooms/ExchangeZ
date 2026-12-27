@@ -41,7 +41,7 @@ anyone, including whoever builds the app.
 
 ## Before a release
 
-A short documentation check (PORTING.md step 21), done before every release so the words match the app. Each item is quick when nothing changed:
+A short documentation check, done before every release so the words match the app. Each item is quick when nothing changed:
 
 - **README:** the status list (what works, what's untested, what's still to do) and the preview warning still match the release.
 - **The guide:** pages and screenshots match what traders and arbitrators see in this version. Changes are meant to update the guide in the same pull request; this is the last look. Check the guide's front-page status note too.
