@@ -344,13 +344,27 @@ public class GUIUtil {
         }
     }
 
+    // ExchangeZ: save and open dialogs start in the folder used last, as other programs do
+    public static void startInLastFolder(FileChooser fileChooser) {
+        if (preferences == null) return;
+        File lastFolder = new File(preferences.getDirectoryChooserPath());
+        if (lastFolder.isDirectory()) fileChooser.setInitialDirectory(lastFolder);
+    }
+
+    public static void rememberFolder(File chosenFile) {
+        if (preferences == null || chosenFile == null || chosenFile.getParentFile() == null) return;
+        preferences.setDirectoryChooserPath(chosenFile.getParentFile().getAbsolutePath());
+    }
+
     public static <T> void exportCSV(String fileName, Function<T, String[]> headerConverter,
                                      Function<T, String[]> contentConverter, T emptyItem,
                                      List<T> list, Stage stage) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setInitialFileName(fileName);
+        startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(stage);
         if (file != null) {
+            rememberFolder(file);
             try (OutputStreamWriter outputStreamWriter = new OutputStreamWriter(new FileOutputStream(file, false), Charsets.UTF_8);
                  CSVPrinter printer = new CSVPrinter(outputStreamWriter, CSVFormat.DEFAULT)) {
                 printer.printRecord((Object[]) headerConverter.apply(emptyItem));
@@ -368,8 +382,10 @@ public class GUIUtil {
     public static void exportJSON(String fileName, JsonElement data, Stage stage) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setInitialFileName(fileName);
+        startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(stage);
         if (file != null) {
+            rememberFolder(file);
             try (OutputStreamWriter outputStreamWriter = new OutputStreamWriter(new FileOutputStream(file, false), Charsets.UTF_8)) {
                 Gson gson = new GsonBuilder().setPrettyPrinting().create();
                 outputStreamWriter.write(gson.toJson(data));
