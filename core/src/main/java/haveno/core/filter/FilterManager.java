@@ -21,6 +21,8 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import haveno.common.Timer;
+import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.app.Version;
 import haveno.common.config.Config;
@@ -38,6 +40,7 @@ import haveno.network.p2p.P2PService;
 import haveno.network.p2p.P2PServiceListener;
 import haveno.network.p2p.network.BanFilter;
 import haveno.network.p2p.storage.HashMapChangedListener;
+import haveno.network.p2p.storage.P2PDataStorage;
 import haveno.network.p2p.storage.payload.ProtectedStorageEntry;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
@@ -48,12 +51,12 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.concurrent.TimeUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -98,6 +101,11 @@ public class FilterManager {
     // ExchangeZ: every filter received with a listed key and a valid signature, and the newest signed with an
     // owner key (not a helper's), whose list of banned privileged keys is the one that revokes keys
     private final Set<Filter> knownFilters = ConcurrentHashMap.newKeySet();
+    // ExchangeZ: the filter lasts Filter.TTL (180 days) on the network unless its publisher renews it, which needs no
+    // filter key: only the publishing app's own network identity, which signed the network entry
+    static final long RENEW_AFTER_MS = TimeUnit.DAYS.toMillis(7);
+    private static final long RENEW_CHECK_INTERVAL_HOURS = 6;
+    private Timer renewTimer;
     private volatile Filter newestOwnerFilter;
     private Consumer<String> filterWarningHandler;
 
@@ -218,6 +226,10 @@ public class FilterManager {
                 if (filterProperty.get() == null) {
                     clearBannedNodes();
                 }
+
+                // ExchangeZ: the app that published the filter keeps it from expiring, while it runs
+                renewMyFilter();
+                if (renewTimer == null) renewTimer = UserThread.runPeriodically(FilterManager.this::renewMyFilter, RENEW_CHECK_INTERVAL_HOURS, TimeUnit.HOURS);
             }
 
             @Override
@@ -385,6 +397,33 @@ public class FilterManager {
         }
 
         return true;
+    }
+
+    /**
+     * ExchangeZ: renews the filter this app published, so it does not expire after Filter.TTL,
+     * while it is still the filter in force. Renewing restarts its time on the network without
+     * changing it or signing it again, so the filter key is not needed. A filter that has expired
+     * already is published again as it was.
+     */
+    @VisibleForTesting
+    void renewMyFilter() {
+        Filter myFilter = user.getDevelopersFilter();
+        if (myFilter == null || ignoreDevMsg || !p2PService.isBootstrapped()) return;
+        if (!keyRing.getSignatureKeyPair().getPublic().equals(myFilter.getOwnerPubKey())) return; // published from another computer
+        Filter current = getFilter();
+        if (current != null && !current.equals(myFilter)) return; // replaced by a newer filter
+        try {
+            ProtectedStorageEntry entry = p2PService.getP2PDataStorage().getMap().get(P2PDataStorage.get32ByteHashAsByteArray(myFilter));
+            if (entry == null) {
+                log.info("Publishing again the filter this app published, which had expired");
+                p2PService.addProtectedStorageEntry(myFilter);
+            } else if (System.currentTimeMillis() - entry.getCreationTimeStamp() > RENEW_AFTER_MS) {
+                log.info("Renewing the filter this app published");
+                if (!p2PService.refreshTTL(myFilter)) log.warn("Renewing the filter failed");
+            }
+        } catch (Exception e) {
+            log.warn("Could not renew the filter this app published: {}", e.toString());
+        }
     }
 
     public void removeDevFilter(String privKeyString) {

@@ -1,15 +1,23 @@
 package haveno.core.filter;
 
 import haveno.common.config.Config;
+import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.Sig;
 import haveno.core.provider.ProvidersRepository;
 import haveno.core.user.Preferences;
 import haveno.core.user.User;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.network.BanFilter;
+import haveno.network.p2p.storage.P2PDataStorage;
+import haveno.network.p2p.storage.P2PDataStorage.ByteArray;
+import haveno.network.p2p.storage.payload.ProtectedStorageEntry;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Sha256Hash;
 import org.bouncycastle.util.encoders.Base64;
@@ -21,7 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class FilterManagerTest {
 
@@ -53,7 +65,8 @@ public class FilterManagerTest {
 
     // ExchangeZ: owner and helper keys; only the newest owner-signed filter revokes keys
 
-    private static final byte[] OWNER_PUB_KEY_BYTES = Sig.getPublicKeyBytes(Sig.generateKeyPair().getPublic());
+    private static final KeyPair OWNER_KEY_PAIR = Sig.generateKeyPair(); // the publishing app's network identity
+    private static final byte[] OWNER_PUB_KEY_BYTES = Sig.getPublicKeyBytes(OWNER_KEY_PAIR.getPublic());
     private final ECKey owner = new ECKey();
     private final ECKey helper = new ECKey();
 
@@ -123,5 +136,71 @@ public class FilterManagerTest {
         manager.onFilterAddedFromNetwork(signedFilter(owner, 5000, List.of(ownerKey)));
 
         assertFalse(manager.isPrivilegedDevPubKeyBanned(ownerKey));
+    }
+
+    // ExchangeZ: the app that published the filter renews it before it expires
+
+    private final P2PService p2PService = mock(P2PService.class);
+    private final User user = mock(User.class);
+    private final Map<ByteArray, ProtectedStorageEntry> networkMap = new HashMap<>();
+
+    private FilterManager publishingManager(Filter myFilter) {
+        KeyRing keyRing = mock(KeyRing.class);
+        when(keyRing.getSignatureKeyPair()).thenReturn(OWNER_KEY_PAIR);
+        P2PDataStorage storage = mock(P2PDataStorage.class);
+        when(storage.getMap()).thenReturn(networkMap);
+        when(p2PService.getP2PDataStorage()).thenReturn(storage);
+        when(p2PService.isBootstrapped()).thenReturn(true);
+        when(user.getDevelopersFilter()).thenReturn(myFilter);
+        return new FilterManager(p2PService, keyRing, user, mock(Preferences.class), new Config(),
+                mock(ProvidersRepository.class), mock(BanFilter.class), false, false) {
+            @Override
+            protected List<String> getPubKeyList() {
+                return List.of(HEX.encode(owner.getPubKey()), HEX.encode(helper.getPubKey()));
+            }
+        };
+    }
+
+    private void putOnNetwork(Filter filter, long ageMs) {
+        ProtectedStorageEntry entry = mock(ProtectedStorageEntry.class);
+        when(entry.getCreationTimeStamp()).thenReturn(System.currentTimeMillis() - ageMs);
+        networkMap.put(P2PDataStorage.get32ByteHashAsByteArray(filter), entry);
+    }
+
+    @Test
+    public void testOldFilterIsRenewedAndFreshOneIsNot() {
+        Filter myFilter = signedFilter(owner, 1000, List.of());
+        FilterManager manager = publishingManager(myFilter);
+        manager.onFilterAddedFromNetwork(myFilter);
+
+        putOnNetwork(myFilter, TimeUnit.DAYS.toMillis(1));
+        manager.renewMyFilter();
+        verify(p2PService, never()).refreshTTL(any());
+
+        putOnNetwork(myFilter, FilterManager.RENEW_AFTER_MS + TimeUnit.DAYS.toMillis(1));
+        manager.renewMyFilter();
+        verify(p2PService).refreshTTL(myFilter);
+    }
+
+    @Test
+    public void testExpiredFilterIsPublishedAgain() {
+        Filter myFilter = signedFilter(owner, 1000, List.of());
+        FilterManager manager = publishingManager(myFilter);
+
+        manager.renewMyFilter();
+        verify(p2PService).addProtectedStorageEntry(myFilter);
+    }
+
+    @Test
+    public void testReplacedFilterIsNotRenewed() {
+        Filter myFilter = signedFilter(owner, 1000, List.of());
+        FilterManager manager = publishingManager(myFilter);
+        manager.onFilterAddedFromNetwork(myFilter);
+        manager.onFilterAddedFromNetwork(signedFilter(owner, 2000, List.of()));
+        putOnNetwork(myFilter, FilterManager.RENEW_AFTER_MS + TimeUnit.DAYS.toMillis(1));
+
+        manager.renewMyFilter();
+        verify(p2PService, never()).refreshTTL(any());
+        verify(p2PService, never()).addProtectedStorageEntry(any());
     }
 }
