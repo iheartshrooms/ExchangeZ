@@ -18,6 +18,7 @@
 package haveno.core.swap;
 
 import haveno.common.config.Config;
+import haveno.core.btcz.BtczManagedNode;
 import haveno.core.btcz.rpc.BtczRpcClient;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.locale.Res;
@@ -83,6 +84,7 @@ public class SwapManagedNode {
     private BtczRpcConfig rpcConfig;
     private Thread starter;
     private volatile boolean stopping;
+    private boolean stopRequested; // the stop request was sent
 
     /**
      * The node the app runs for a swap coin, if it should run one: only when the coin's run
@@ -422,6 +424,10 @@ public class SwapManagedNode {
 
     private synchronized void launch(File program) throws IOException {
         if (stopping) return;
+        // a node still finishing its stop from the last run holds the data folder: wait for it rather than start a second one
+        BtczManagedNode.waitWhileLocked(new File(getChainDir(), ".lock"), getCoin().getDisplayName(),
+                () -> preparing = Res.get("btczNode.waitingForEarlierStop.coin", getCoin().getDisplayName()));
+        if (stopping) return;
         preparing = Res.get("btczNode.starting");
         ProcessBuilder builder = new ProcessBuilder(buildCommand(program));
         builder.redirectErrorStream(true);
@@ -430,15 +436,24 @@ public class SwapManagedNode {
         log.info("Started the {} node of ExchangeZ: {}", getCoin().getDisplayName(), String.join(" ", buildCommand(program)));
     }
 
+    // the folder the node keeps a chain's files in: test chains have a subfolder
+    private File getChainDir() {
+        if ("regtest".equals(chain)) return new File(dataDir, "regtest");
+        if ("test".equals(chain)) return new File(dataDir, getCoin() == SwapCoin.BTC ? "testnet3" : "testnet4");
+        return dataDir;
+    }
+
     /**
-     * Asks the node to stop and waits up to 30 seconds for it to finish, ending it after that.
-     * A node left running by an earlier start is asked to stop too.
+     * Asks the node to stop, without waiting: the app asks all its nodes at once when it closes,
+     * so they save their progress side by side. Returns false if the app started no node.
      */
-    public void stop() {
+    public boolean requestStop() {
         BtczRpcConfig config;
         synchronized (this) {
-            if (starter == null) return;
+            if (starter == null) return false;
             config = rpcConfig;
+            if (stopRequested) return true;
+            stopRequested = true;
             stopping = true;
         }
         try {
@@ -446,12 +461,25 @@ public class SwapManagedNode {
         } catch (RuntimeException e) {
             log.info("The {} node of ExchangeZ did not take the stop request: {}", getCoin().getDisplayName(), e.getMessage());
         }
+        return true;
+    }
+
+    /**
+     * Asks the node to stop and waits up to BtczManagedNode.STOP_WAIT for it to finish. A node
+     * still not done is left to finish by itself rather than ended: the node saves its progress
+     * while stopping (during a sync that can take minutes), and ending it would lose everything
+     * since it last saved. A node left running by an earlier start is asked to stop too.
+     */
+    public void stop() {
+        if (!requestStop()) return;
         Process running = process;
         if (running == null) return;
         try {
-            if (!running.waitFor(30, TimeUnit.SECONDS)) {
-                log.warn("The {} node of ExchangeZ did not stop within 30 seconds, ending it", getCoin().getDisplayName());
-                running.destroy();
+            if (!running.waitFor(BtczManagedNode.STOP_WAIT.toSeconds(), TimeUnit.SECONDS)) {
+                log.warn("The {} node of ExchangeZ is still saving its progress after {} seconds; it finishes by itself",
+                        getCoin().getDisplayName(), BtczManagedNode.STOP_WAIT.toSeconds());
+            } else {
+                log.info("The {} node of ExchangeZ stopped", getCoin().getDisplayName());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

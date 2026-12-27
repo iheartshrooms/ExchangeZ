@@ -53,6 +53,10 @@ public class SwapNodes {
         for (SwapNodeService service : nodes.values()) service.start();
     }
 
+    public void requestNodeStops() {
+        for (SwapNodeService service : nodes.values()) service.requestNodeStop();
+    }
+
     public void shutDown() {
         for (SwapNodeService service : nodes.values()) service.shutDown();
     }

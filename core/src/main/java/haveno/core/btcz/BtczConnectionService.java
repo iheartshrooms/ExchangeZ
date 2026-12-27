@@ -128,6 +128,14 @@ public class BtczConnectionService {
     }
 
     /**
+     * ExchangeZ: asks the node the app runs to stop, without waiting, so it saves its progress
+     * while the app closes its other parts.
+     */
+    public void requestNodeStop() {
+        if (managedNode != null) managedNode.requestStop();
+    }
+
+    /**
      * Stops checking the node, waiting up to 5 seconds for a check in progress to end.
      */
     public synchronized void shutDown() {
