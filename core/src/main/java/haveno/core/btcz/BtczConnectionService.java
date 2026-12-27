@@ -23,6 +23,7 @@ import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.btcz.wallet.BtczWalletService;
+import haveno.core.locale.Res;
 import java.io.File;
 import java.time.Duration;
 import java.util.Objects;
@@ -162,7 +163,10 @@ public class BtczConnectionService {
                 next = new BtczNodeStatus(BtczNodeStatus.State.WRONG_NETWORK, null,
                         "BitcoinZ node is on chain '" + info.getChain() + "' but the app expects '" + walletService.getExpectedChain() + "'");
             } else {
-                next = new BtczNodeStatus(info.isSynced() ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, null);
+                // the node the app runs may be importing the chain copy of its first start
+                String importing = managedNode != null && managedNode.isImportingBootstrap() ? Res.get("btczNode.importingBootstrap") : null;
+                next = new BtczNodeStatus(info.isSynced() && importing == null ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, importing);
+                if (next.getState() == BtczNodeStatus.State.SYNCED && managedNode != null) managedNode.onSynced();
             }
         } catch (BtczRpcException e) {
             if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());

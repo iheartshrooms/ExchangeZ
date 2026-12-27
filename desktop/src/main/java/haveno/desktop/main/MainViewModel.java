@@ -773,6 +773,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 // the node ExchangeZ runs says what it is doing, e.g. how much of its first download is done
                 return status.getMessage() == null ? Res.get("mainView.footer.btczInfo.starting") : Res.get("mainView.footer.btczInfo.preparing", status.getMessage());
             case SYNCING:
+                // the node ExchangeZ runs may be reading the chain copy of its first start, which raises its header count
+                if (status.getMessage() != null) return Res.get("mainView.footer.btczInfo.importing", status.getChainInfo().getHeaders());
                 return Res.get("mainView.footer.btczInfo.syncing", status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
             case SYNCED:
                 return Res.get("mainView.footer.btczInfo.synced", status.getChainInfo().getBlocks());
