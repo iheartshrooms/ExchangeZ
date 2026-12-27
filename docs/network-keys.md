@@ -63,6 +63,16 @@ Arbitrators approved before a release can all be added in that one release.
 To remove an arbitrator at once, switch their registration key off (see below), and take it out of the
 list in the next version.
 
+## Keeping the filter alive
+
+A published filter lasts 180 days on the network. The app that published it renews it by itself
+whenever it runs (it checks every 6 hours and renews a filter more than a week old), so it never runs
+out as long as that app is opened at least once every few months. Renewing doesn't need the filter
+key: it uses the app's own network identity, which signed the filter's network entry. A filter that
+ran out while the app was closed is published again, unchanged, the next time it runs. Once a newer
+filter replaces it, the old one isn't renewed. An app with a different data folder (a new computer, or
+app data deleted) has a different identity and can't renew it: publish the filter again there with Ctrl+F.
+
 ## Switching a key off
 
 The owner's filter can switch off any network key at once, in every app, without waiting for a new app
