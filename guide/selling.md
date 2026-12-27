@@ -31,8 +31,8 @@ ExchangeZ **sets aside** the BTCZ the offer needs. Your top bar shows it under *
 Your offer appears under **Trades → My open offers**. There you can:
 
 - **Pause** it with its switch,
-- **Edit** it,
-- **Duplicate** it, to start a new offer with the same settings,
+- **Edit** its price, its payment details or its auto-pause price. The amount stays as it is: for a different amount, remove the offer and make a new one,
+- **Duplicate** it, to start a new offer with the same settings. The copy sets aside its own coins,
 - **Remove** it, which frees the set-aside coins.
 
 Your app must stay running for your offer to be taken. While ExchangeZ is closed, your offers are hidden from others.
