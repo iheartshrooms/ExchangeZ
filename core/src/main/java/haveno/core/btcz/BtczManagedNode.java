@@ -29,6 +29,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -90,6 +91,10 @@ public class BtczManagedNode {
     private final File dataDir;
     private final File paramsDir;
     private final String network;
+    // how long the app waits for the node to stop when the app closes: within the app's own 4 minute shut-down limit
+    static final Duration STOP_WAIT = Duration.ofSeconds(150);
+    // how long a start waits for a node that is still stopping
+    static final Duration LOCK_WAIT = Duration.ofMinutes(10);
     private final int prune;
     private final List<String> extraArgs;
     private final int rpcPort; // 0 for the network's usual port of the app's node
@@ -469,6 +474,7 @@ public class BtczManagedNode {
     }
 
     private synchronized void launch() throws IOException {
+        waitWhileDataDirLocked();
         preparing = Res.get("btczNode.starting");
         ProcessBuilder builder = new ProcessBuilder(buildCommand());
         builder.redirectErrorStream(true);
@@ -477,9 +483,43 @@ public class BtczManagedNode {
         log.info("Started the BitcoinZ node of ExchangeZ: {}", String.join(" ", buildCommand()));
     }
 
+    // a node still finishing its stop, e.g. one left saving its progress when the app closed, holds the data folder's
+    // lock: a second bitcoinzd would refuse to start, so the app waits for it
+    private void waitWhileDataDirLocked() throws IOException {
+        // bitcoinzd keeps a test network's files in a subfolder
+        File networkDir = Config.BTCZ_TESTNET.equals(network) ? new File(dataDir, "testnet3") : Config.BTCZ_REGTEST.equals(network) ? new File(dataDir, "regtest") : dataDir;
+        File lockFile = new File(networkDir, ".lock");
+        long until = System.currentTimeMillis() + LOCK_WAIT.toMillis();
+        while (lockFile.isFile()) {
+            try (FileChannel channel = FileChannel.open(lockFile.toPath(), StandardOpenOption.WRITE)) {
+                FileLock lock = channel.tryLock();
+                if (lock != null) {
+                    lock.release();
+                    return;
+                }
+            } catch (OverlappingFileLockException e) {
+                return; // held by this app itself, which never runs two nodes
+            }
+            if (System.currentTimeMillis() > until) {
+                log.warn("The BitcoinZ data folder is still in use by another node after {} minutes; starting anyway", LOCK_WAIT.toMinutes());
+                return;
+            }
+            preparing = Res.get("btczNode.waitingForEarlierStop");
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
     /**
-     * Asks the node to stop and waits up to 30 seconds for it to finish, ending it after that.
-     * A node left running by an earlier start is asked to stop too.
+     * Asks the node to stop and waits up to STOP_WAIT for it to finish. A node still not done is
+     * left to finish by itself rather than ended: bitcoinzd saves its progress while stopping
+     * (during a sync that can take minutes), and ending it would lose everything since it last
+     * saved, often the whole session's sync. A node left running by an earlier start is asked to
+     * stop too.
      */
     public void stop() {
         BtczRpcConfig config;
@@ -496,9 +536,8 @@ public class BtczManagedNode {
         Process running = process;
         if (running == null) return;
         try {
-            if (!running.waitFor(30, TimeUnit.SECONDS)) {
-                log.warn("The BitcoinZ node of ExchangeZ did not stop within 30 seconds, ending it");
-                running.destroy();
+            if (!running.waitFor(STOP_WAIT.toSeconds(), TimeUnit.SECONDS)) {
+                log.warn("The BitcoinZ node of ExchangeZ is still saving its progress after {} seconds; it finishes by itself", STOP_WAIT.toSeconds());
             } else {
                 log.info("The BitcoinZ node of ExchangeZ stopped");
             }
