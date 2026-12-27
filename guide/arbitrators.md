@@ -76,3 +76,7 @@ Only apply a penalty when a trader really backed out or cheated. A network probl
 - Be neutral: decide on the evidence alone.
 - **If you stop**, revoke your registration, then stay available for **15 days**: trades you serve can run up to 8 days, and disputes can take up to 7 more.
 - Back up your app data and node wallets regularly. Your keys are needed to finish every open trade you serve.
+
+## Trading as an arbitrator
+
+You can trade with the same app, like anyone else. You are just never the arbitrator of your own trade: offers you make go to another arbitrator, and offers you'd arbitrate are greyed out, and clicking one tells you why. So you can only trade once at least one other arbitrator is registered.
