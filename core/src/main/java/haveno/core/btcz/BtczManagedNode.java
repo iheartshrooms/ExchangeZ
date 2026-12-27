@@ -92,7 +92,7 @@ public class BtczManagedNode {
     private final File paramsDir;
     private final String network;
     // how long the app waits for the node to stop when the app closes: within the app's own 4 minute shut-down limit
-    static final Duration STOP_WAIT = Duration.ofSeconds(150);
+    public static final Duration STOP_WAIT = Duration.ofSeconds(150);
     // how long a start waits for a node that is still stopping
     static final Duration LOCK_WAIT = Duration.ofMinutes(10);
     private final int prune;
@@ -110,7 +110,8 @@ public class BtczManagedNode {
     private boolean reindex; // a node that was pruned must rebuild its block index to keep all blocks again
     @Nullable
     private BtczBootstrap bootstrap; // the chain copy the node gets for its first start, if it should get one
-    private volatile boolean holdPruning; // no pruning until the first sync from the chain copy is done
+    private volatile boolean holdPruning;
+    private boolean stopRequested; // the stop request was sent // no pruning until the first sync from the chain copy is done
 
     /**
      * The node the app runs, if the app should run one: only when no node password is set, the
@@ -488,7 +489,14 @@ public class BtczManagedNode {
     private void waitWhileDataDirLocked() throws IOException {
         // bitcoinzd keeps a test network's files in a subfolder
         File networkDir = Config.BTCZ_TESTNET.equals(network) ? new File(dataDir, "testnet3") : Config.BTCZ_REGTEST.equals(network) ? new File(dataDir, "regtest") : dataDir;
-        File lockFile = new File(networkDir, ".lock");
+        waitWhileLocked(new File(networkDir, ".lock"), "BitcoinZ", () -> preparing = Res.get("btczNode.waitingForEarlierStop"));
+    }
+
+    /**
+     * Waits, up to LOCK_WAIT, while another process (a node still finishing its stop) holds a
+     * node's data folder lock. Shared with the Bitcoin and Litecoin nodes the app runs.
+     */
+    public static void waitWhileLocked(File lockFile, String coinName, Runnable onWaiting) throws IOException {
         long until = System.currentTimeMillis() + LOCK_WAIT.toMillis();
         while (lockFile.isFile()) {
             try (FileChannel channel = FileChannel.open(lockFile.toPath(), StandardOpenOption.WRITE)) {
@@ -501,10 +509,10 @@ public class BtczManagedNode {
                 return; // held by this app itself, which never runs two nodes
             }
             if (System.currentTimeMillis() > until) {
-                log.warn("The BitcoinZ data folder is still in use by another node after {} minutes; starting anyway", LOCK_WAIT.toMinutes());
+                log.warn("The {} data folder is still in use by another node after {} minutes; starting anyway", coinName, LOCK_WAIT.toMinutes());
                 return;
             }
-            preparing = Res.get("btczNode.waitingForEarlierStop");
+            onWaiting.run();
             try {
                 Thread.sleep(2000);
             } catch (InterruptedException e) {
@@ -515,17 +523,16 @@ public class BtczManagedNode {
     }
 
     /**
-     * Asks the node to stop and waits up to STOP_WAIT for it to finish. A node still not done is
-     * left to finish by itself rather than ended: bitcoinzd saves its progress while stopping
-     * (during a sync that can take minutes), and ending it would lose everything since it last
-     * saved, often the whole session's sync. A node left running by an earlier start is asked to
-     * stop too.
+     * Asks the node to stop, without waiting: the app asks all its nodes at once when it closes,
+     * so they save their progress side by side. Returns false if the app started no node.
      */
-    public void stop() {
+    public boolean requestStop() {
         BtczRpcConfig config;
         synchronized (this) {
-            if (starter == null) return;
+            if (starter == null) return false;
             config = rpcConfig;
+            if (stopRequested) return true;
+            stopRequested = true;
             stopping = true;
         }
         try {
@@ -533,6 +540,18 @@ public class BtczManagedNode {
         } catch (RuntimeException e) {
             log.info("The BitcoinZ node of ExchangeZ did not take the stop request: {}", e.getMessage());
         }
+        return true;
+    }
+
+    /**
+     * Asks the node to stop and waits up to STOP_WAIT for it to finish. A node still not done is
+     * left to finish by itself rather than ended: bitcoinzd saves its progress while stopping
+     * (during a sync that can take minutes), and ending it would lose everything since it last
+     * saved, often the whole session's sync. A node left running by an earlier start is asked to
+     * stop too.
+     */
+    public void stop() {
+        if (!requestStop()) return;
         Process running = process;
         if (running == null) return;
         try {
