@@ -675,6 +675,7 @@ public abstract class Overlay<T extends Overlay<T>> {
                         return;
                     }
                     constrainToScreen(scene);
+                    GUIUtil.fireMissedFirstClicks(scene);
 
                     setupInitialFocus();
 
