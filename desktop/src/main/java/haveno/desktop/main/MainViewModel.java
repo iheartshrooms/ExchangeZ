@@ -34,6 +34,7 @@ import haveno.core.api.XmrConnectionService;
 import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.app.HavenoSetup;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.SyncEstimate;
 import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.swap.SwapCoin;
@@ -94,6 +95,11 @@ import haveno.desktop.util.GUIUtil;
 import haveno.network.p2p.BootstrapListener;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.seed.SeedNodeRepository;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
@@ -127,6 +133,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
     private boolean lowDiskSpaceWarned;
+    private final SyncEstimate btczSyncEstimate = new SyncEstimate(); // ExchangeZ
+    private final Map<SwapCoin, SyncEstimate> swapSyncEstimates = new EnumMap<>(SwapCoin.class);
     private final SwapNodes swapNodes;
     private final User user;
     private final BalancePresentation balancePresentation;
@@ -795,7 +803,7 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
      * app runs is nearly full.
      */
     String formatBtczFooter(BtczNodeStatus status) {
-        String info = formatBtczInfo(status);
+        String info = withSyncEstimate(formatBtczInfo(status), status, btczSyncEstimate);
         if (!btczConnectionService.isLowOnDiskSpace()) return info;
         return info + " · " + Res.get("mainView.footer.btczInfo.lowDisk");
     }
@@ -831,6 +839,33 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
 
     List<SwapNodeService> getConfiguredSwapNodes() {
         return BtczOfferService.isBitcoinZ() ? swapNodes.getConfigured() : List.of();
+    }
+
+    /**
+     * ExchangeZ: a swap node's status for the footer, with how far its sync is and the time left.
+     */
+    String formatSwapFooter(SwapCoin coin, BtczNodeStatus status) {
+        return withSyncEstimate(formatSwapNodeInfo(coin, status), status, swapSyncEstimates.computeIfAbsent(coin, c -> new SyncEstimate()));
+    }
+
+    // ExchangeZ: "…: syncing, block x of y" becomes "…: syncing 42%, block x of y, about 3 hours left"
+    private static String withSyncEstimate(String info, BtczNodeStatus status, SyncEstimate estimate) {
+        if (status.getState() != BtczNodeStatus.State.SYNCING || status.getMessage() != null || status.getChainInfo() == null) return info;
+        double progress = SyncEstimate.progressOf(status.getChainInfo());
+        estimate.add(System.currentTimeMillis(), progress);
+        String percent = String.format(Locale.US, "%.0f%%", Math.floor(progress * 100));
+        String withPercent = info.replaceFirst(": " + Pattern.quote(Res.get("mainView.footer.syncingWord")) + ",",
+                Matcher.quoteReplacement(": " + Res.get("mainView.footer.syncingWord") + " " + percent + ","));
+        OptionalLong left = estimate.remainingMs();
+        return left.isPresent() ? withPercent + ", " + formatTimeLeft(left.getAsLong()) : withPercent;
+    }
+
+    static String formatTimeLeft(long ms) {
+        long minutes = Math.max(1, Math.round(ms / 60_000.0));
+        if (minutes < 60) return Res.get("mainView.footer.timeLeft.minutes", Math.max(5, Math.round(minutes / 5.0) * 5));
+        long hours = Math.round(minutes / 60.0);
+        if (hours < 48) return Res.get(hours == 1 ? "mainView.footer.timeLeft.hour" : "mainView.footer.timeLeft.hours", hours);
+        return Res.get("mainView.footer.timeLeft.days", Math.round(hours / 24.0));
     }
 
     public static String formatSwapNodeInfo(SwapCoin coin, BtczNodeStatus status) {
