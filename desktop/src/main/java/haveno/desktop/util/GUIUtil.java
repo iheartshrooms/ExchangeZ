@@ -349,9 +349,15 @@ public class GUIUtil {
 
     // ExchangeZ: save and open dialogs start in the folder used last, as other programs do
     public static void startInLastFolder(FileChooser fileChooser) {
-        if (preferences == null) return;
+        File lastFolder = lastFolder();
+        if (lastFolder != null) fileChooser.setInitialDirectory(lastFolder);
+    }
+
+    @Nullable
+    public static File lastFolder() {
+        if (preferences == null) return null;
         File lastFolder = new File(preferences.getDirectoryChooserPath());
-        if (lastFolder.isDirectory()) fileChooser.setInitialDirectory(lastFolder);
+        return lastFolder.isDirectory() ? lastFolder : null;
     }
 
     public static void rememberFolder(File chosenFile) {

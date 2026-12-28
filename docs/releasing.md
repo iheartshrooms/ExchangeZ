@@ -49,6 +49,7 @@ A short documentation check, done before every release so the words match the ap
 - **docs/:** anything that says how to build, release or run ExchangeZ still works.
 - **SECURITY.md and CONTRIBUTING.md:** links and contact routes still work.
 - **Translations:** any language a translator has brought up to date can lose its "partly translated" mark (`LanguageUtil.isPartlyTranslated`).
+- **Chain copy:** if a chain copy addition was published since the last release, its lines from `chain-copy-info.txt` are in `BtczBootstrap.java` ([docs/chain-copy.md](chain-copy.md)).
 - **Release notes:** list what's new, what's fixed, and anything traders must do, in plain words.
 
 ## Each release

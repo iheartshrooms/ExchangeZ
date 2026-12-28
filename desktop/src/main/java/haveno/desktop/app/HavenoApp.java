@@ -38,6 +38,7 @@ import haveno.common.crypto.Hash;
 import haveno.common.setup.GracefulShutDownHandler;
 import haveno.common.setup.UncaughtExceptionHandler;
 import haveno.common.util.Utilities;
+import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.locale.Res;
 import haveno.core.notifications.tradealerts.TradeAlertService;
 import haveno.core.offer.OpenOfferManager;
@@ -64,6 +65,7 @@ import haveno.desktop.main.MainView;
 import haveno.desktop.main.debug.DebugView;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.main.overlays.windows.FilterWindow;
+import haveno.desktop.main.overlays.windows.ChainCopyWindow;
 import haveno.desktop.main.overlays.windows.NetworkKeyWindow;
 import haveno.desktop.main.overlays.windows.SendAlertMessageWindow;
 import haveno.desktop.main.overlays.windows.ShowWalletDataWindow;
@@ -765,6 +767,8 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
         return (MainView) viewLoader.load(MainView.class);
     }
 
+    private ChainCopyWindow chainCopyWindow;
+
     private void addSceneKeyEventHandler(Scene scene, Injector injector) {
         scene.addEventHandler(KeyEvent.KEY_RELEASED, keyEvent -> {
             if (Utilities.isCtrlPressed(KeyCode.W, keyEvent) ||
@@ -777,6 +781,12 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
                     injector.getInstance(FilterWindow.class).show();
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.K, keyEvent)) {
                     new NetworkKeyWindow().show(); // ExchangeZ: makes a key for the live network's privileged messages
+                } else if (Utilities.isAltOrCtrlPressed(KeyCode.B, keyEvent)) {
+                    // ExchangeZ: makes an addition to the app's copy of the BitcoinZ chain, for a release
+                    if (chainCopyWindow == null || !chainCopyWindow.isDisplayed()) {
+                        chainCopyWindow = new ChainCopyWindow(injector.getInstance(BtczRpcConfig.class));
+                        chainCopyWindow.show();
+                    }
                 }
 		else if (Utilities.isAltOrCtrlPressed(KeyCode.T, keyEvent)) {
                     // Toggle between show tor logs and only show warnings. Helpful in case of connection problems
