@@ -646,6 +646,7 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
         stage.setTitle(appName);
         stage.setScene(scene);
+        GUIUtil.fireMissedFirstClicks(scene);
         stage.setMinWidth(MIN_WINDOW_WIDTH);
         stage.setMinHeight(MIN_WINDOW_HEIGHT);
         stage.getIcons().add(ImageUtil.getApplicationIconImage());
