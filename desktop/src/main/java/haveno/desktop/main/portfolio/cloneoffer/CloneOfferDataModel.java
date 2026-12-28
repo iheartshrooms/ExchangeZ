@@ -23,6 +23,7 @@ import haveno.desktop.main.offer.MutableOfferDataModel;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.TradeCurrency;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.offer.CreateOfferService;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
@@ -49,6 +50,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import javax.annotation.Nullable;
 
 class CloneOfferDataModel extends MutableOfferDataModel {
 
@@ -185,6 +188,17 @@ class CloneOfferDataModel extends MutableOfferDataModel {
                 useMarketBasedPrice.get() ? marketPriceMarginPct : 0,
                 paymentAccount,
                 extraInfo.get());
+    }
+
+    // ExchangeZ: why this copy can't share the original offer's BitcoinZ funds, or null if it can
+    @Nullable
+    public String whyCantShareFunds() {
+        if (!BtczOfferService.isBitcoinZ()) return null;
+        try {
+            return BtczOfferService.whyCantShareReserve(sourceOpenOffer.getOffer(), createAndGetOffer());
+        } catch (RuntimeException e) {
+            return e.getMessage();
+        }
     }
 
     public boolean hasConflictingClone() {

@@ -42,6 +42,7 @@ import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.P2PService;
 import java.math.BigInteger;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -333,7 +334,7 @@ public class CreateOfferService {
 
         // maker fee cannot change
         double newMakerFee = HavenoUtils.getMakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit());
-        if (sourceOfferPayload.getMakerFeePct() != newMakerFee) {
+        if (sourceOfferPayload.getMakerFeePct() != newMakerFee && !BtczOfferService.isBitcoinZ()) { // ExchangeZ: BitcoinZ checks the whole amount set aside instead (whyCantShareReserve)
             throw new IllegalArgumentException("Cannot clone offer with different maker fee, source maker fee: " + sourceOfferPayload.getMakerFeePct() + ", new maker fee: " + newMakerFee);
         }
 
@@ -347,6 +348,17 @@ public class CreateOfferService {
         
         OfferPayload editedOfferPayload = editedOffer.getOfferPayload();
         long date = new Date().getTime();
+
+        // ExchangeZ: a BitcoinZ copy keeps its own payment method's deposits, so a copy whose method needs a different
+        // amount set aside is refused rather than shared, and the original's BTCZ price, so both set aside the same amount
+        boolean btcz = BtczOfferService.isBitcoinZ();
+        double buyerSecurityDepositPct = btcz ? editedOfferPayload.getBuyerSecurityDepositPct() : sourceOfferPayload.getBuyerSecurityDepositPct();
+        double sellerSecurityDepositPct = btcz ? editedOfferPayload.getSellerSecurityDepositPct() : sourceOfferPayload.getSellerSecurityDepositPct();
+        Map<String, String> extraDataMap = editedOfferPayload.getExtraDataMap();
+        if (btcz && sourceOfferPayload.getExtraDataMap() != null && sourceOfferPayload.getExtraDataMap().containsKey(BtczOfferService.REFERENCE_PRICE_KEY)) {
+            extraDataMap = new HashMap<>(extraDataMap == null ? Map.of() : extraDataMap);
+            extraDataMap.put(BtczOfferService.REFERENCE_PRICE_KEY, sourceOfferPayload.getExtraDataMap().get(BtczOfferService.REFERENCE_PRICE_KEY));
+        }
         OfferPayload clonedOfferPayload = new OfferPayload(newOfferId,
                 date,
                 sourceOfferPayload.getOwnerNodeAddress(),
@@ -360,8 +372,8 @@ public class CreateOfferService {
                 sourceOfferPayload.getMakerFeePct(),
                 HavenoUtils.getTakerFeePct(paymentAccount.getPaymentMethod().getId(), currencyCode, sourceOfferPayload.isBuyerAsTakerWithoutDeposit()),
                 sourceOfferPayload.getPenaltyFeePct(),
-                sourceOfferPayload.getBuyerSecurityDepositPct(),
-                sourceOfferPayload.getSellerSecurityDepositPct(),
+                buyerSecurityDepositPct,
+                sellerSecurityDepositPct,
                 editedOfferPayload.getBaseCurrencyCode(),
                 editedOfferPayload.getCounterCurrencyCode(),
                 editedOfferPayload.getPaymentMethodId(),
@@ -380,7 +392,7 @@ public class CreateOfferService {
                 sourceOfferPayload.getUpperClosePrice(),
                 sourceOfferPayload.isPrivateOffer(),
                 challengeHash,
-                editedOfferPayload.getExtraDataMap(),
+                extraDataMap,
                 sourceOfferPayload.getProtocolVersion(),
                 null,
                 null,
