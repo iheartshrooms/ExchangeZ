@@ -10,7 +10,7 @@ For people using ExchangeZ, the [ExchangeZ guide](https://iheartshrooms.github.i
 - [releasing.md](releasing.md) - how a release is made and signed, and the checklist before each release
 - [prerelease-review.md](prerelease-review.md) - the review before 0.1.0: what was found and what was done about it
 - [../DESIGN.md](../DESIGN.md) - the design: trades, escrow, arbitration, privacy and governance
-- [../PORTING.md](../PORTING.md) - how ExchangeZ was ported from Haveno, step by step, with the decisions made
+- [../PORTING.md](../PORTING.md) - the plan: work still to do, in order. How ExchangeZ was ported from Haveno, step by step with the decisions made, is in [PORTING.md as of 0.2.1](https://github.com/iheartshrooms/ExchangeZ/blob/v0.2.1/PORTING.md)
 - [../SECURITY.md](../SECURITY.md) - how to report a security problem privately
 - [../desktop/package/README.md](../desktop/package/README.md) - building the installers yourself
 
