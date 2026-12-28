@@ -133,7 +133,7 @@ public class BtczRpcClient {
                 if (errorObj.has("code") && errorObj.get("code").isJsonPrimitive()) code = errorObj.get("code").getAsInt();
                 if (errorObj.has("message") && errorObj.get("message").isJsonPrimitive()) message = errorObj.get("message").getAsString();
             }
-            throw new BtczRpcException(nodeName + " node error for '" + method + "': " + message + (code == null ? "" : " (code " + code + ")"), code, status);
+            throw new BtczRpcException(nodeName + " node error for '" + method + "': " + message + (code == null ? "" : " (code " + code + ")"), code, status, message);
         }
         if (status != 200) {
             throw new BtczRpcException(nodeName + " node returned HTTP " + status + " for '" + method + "'", null, status);

@@ -42,17 +42,44 @@ public class BtczRpcException extends RuntimeException {
     private final Integer rpcErrorCode;
     @Nullable
     private final Integer httpStatus;
+    @Nullable
+    private final String nodeMessage; // ExchangeZ: the node's own words, e.g. "Rewinding blocks if needed..."
 
     public BtczRpcException(String message, @Nullable Integer rpcErrorCode, @Nullable Integer httpStatus) {
+        this(message, rpcErrorCode, httpStatus, null);
+    }
+
+    public BtczRpcException(String message, @Nullable Integer rpcErrorCode, @Nullable Integer httpStatus, @Nullable String nodeMessage) {
         super(message);
         this.rpcErrorCode = rpcErrorCode;
         this.httpStatus = httpStatus;
+        this.nodeMessage = nodeMessage;
     }
 
     public BtczRpcException(String message, Throwable cause) {
         super(message, cause);
         this.rpcErrorCode = null;
         this.httpStatus = null;
+        this.nodeMessage = null;
+    }
+
+    /**
+     * ExchangeZ: the message from the node's JSON-RPC error object, without the method or code,
+     * or null if the node did not return one.
+     */
+    @Nullable
+    public String getNodeMessage() {
+        return nodeMessage;
+    }
+
+    /**
+     * ExchangeZ: what a node still starting up is doing, in its own words without the trailing
+     * dots (e.g. "Rewinding blocks if needed"), or null if it said nothing.
+     */
+    @Nullable
+    public String getWarmUpStep() {
+        if (!isWarmingUp() || nodeMessage == null || nodeMessage.isBlank()) return null;
+        return nodeMessage.trim().replaceAll("\\.+$", "");
     }
 
     /**
