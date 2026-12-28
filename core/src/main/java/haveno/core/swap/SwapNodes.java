@@ -50,7 +50,19 @@ public class SwapNodes {
     }
 
     public void start() {
-        for (SwapNodeService service : nodes.values()) service.start();
+        start(false);
+    }
+
+    /**
+     * ExchangeZ: starts checking the nodes; with holdNodes, the nodes the app runs wait for
+     * releaseNodes(), so they don't sync alongside the BitcoinZ node's sync.
+     */
+    public void start(boolean holdNodes) {
+        for (SwapNodeService service : nodes.values()) service.start(holdNodes);
+    }
+
+    public void releaseNodes() {
+        for (SwapNodeService service : nodes.values()) service.releaseNode();
     }
 
     public void requestNodeStops() {

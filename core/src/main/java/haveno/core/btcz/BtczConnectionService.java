@@ -27,6 +27,7 @@ import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.locale.Res;
 import java.io.File;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -193,7 +194,8 @@ public class BtczConnectionService {
                 if (managedNode != null && importing == null) recheckIfStuck(info);
             }
         } catch (BtczRpcException e) {
-            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            // a node still loading its blocks answers "warming up" (code -28): show the step it is on, not an error
+            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, warmUpMessage(e));
             else if (e.isConnectionError() && managedNode != null && managedNode.isRunning()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, null);
             else if (e.isConnectionError() && managedNode != null && managedNode.hasExited()) next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, managedNode.getExitMessage());
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
@@ -247,6 +249,12 @@ public class BtczConnectionService {
         } catch (RuntimeException e) {
             log.warn("Could not ask the BitcoinZ node to check its refused blocks again: {}", e.toString());
         }
+    }
+
+    // e.g. "starting, rewinding blocks if needed (this can take a few minutes)"
+    public static String warmUpMessage(BtczRpcException e) {
+        String step = e.getWarmUpStep();
+        return step == null ? Res.get("btczNode.warmingUp") : Res.get("btczNode.warmingUpStep", step.substring(0, 1).toLowerCase(Locale.ROOT) + step.substring(1));
     }
 
     @VisibleForTesting

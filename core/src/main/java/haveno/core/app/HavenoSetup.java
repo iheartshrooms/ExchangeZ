@@ -114,6 +114,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ListChangeListener;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -365,7 +366,7 @@ public class HavenoSetup {
         maybeInstallDependencies();
         practiceNetwork.start(); // ExchangeZ: in practice mode only
         btczConnectionService.start();
-        if (BtczOfferService.isBitcoinZ()) swapNodes.start();
+        if (BtczOfferService.isBitcoinZ()) startSwapNodes();
         if (BtczOfferService.isBitcoinZ()) keepAwakeWhileSyncing();
         btczReservedFundsService.start();
         if (BtczOfferService.isBitcoinZ()) watchBtczReservedOutputs();
@@ -384,6 +385,26 @@ public class HavenoSetup {
                 .anyMatch(status -> status != null && (status.getState() == BtczNodeStatus.State.SYNCING || status.getState() == BtczNodeStatus.State.STARTING)));
         for (ReadOnlyObjectProperty<BtczNodeStatus> status : managed) status.addListener((observable, oldValue, newValue) -> update.run());
         update.run();
+    }
+
+    // ExchangeZ: the Bitcoin and Litecoin nodes the app runs (only needed for swaps) wait until the BitcoinZ node it runs
+    // is synced, so a first start doesn't run three syncs on one disk at once
+    private void startSwapNodes() {
+        if (!btczConnectionService.isRunningOwnNode()) {
+            swapNodes.start();
+            return;
+        }
+        swapNodes.start(true);
+        ChangeListener<BtczNodeStatus> releaseWhenSynced = new ChangeListener<>() {
+            @Override
+            public void changed(ObservableValue<? extends BtczNodeStatus> observable, BtczNodeStatus oldValue, BtczNodeStatus status) {
+                if (status == null || status.getState() != BtczNodeStatus.State.SYNCED) return;
+                btczConnectionService.statusProperty().removeListener(this);
+                swapNodes.releaseNodes();
+            }
+        };
+        btczConnectionService.statusProperty().addListener(releaseWhenSynced);
+        releaseWhenSynced.changed(null, null, btczConnectionService.statusProperty().get());
     }
 
     // offers on BitcoinZ networks list their reserved outputs where Monero offers list key images,

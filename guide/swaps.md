@@ -20,6 +20,7 @@ The arbitrator never touches the coins being swapped. It only holds the two trad
 - **A node for the other coin.** To swap BTCZ for BTC you need a Bitcoin node; for LTC, a Litecoin node. ExchangeZ uses that node's wallet to lock and claim coins. The easy way: tick **Let ExchangeZ run a pruned Bitcoin node for me** (or Litecoin) under **Settings → Network info → Your nodes**, or press **Run a Bitcoin node for me** when you add a swap payment method, then restart ExchangeZ.
   - ExchangeZ then downloads the official Bitcoin Core (from bitcoincore.org) or Litecoin Core (from download.litecoin.org) once, checks it against a fingerprint built into the app, and runs it while ExchangeZ is open. The bottom of the window shows the download and the node catching up.
   - The first time, the node downloads the coin's whole block history: from several hours to a few days. It keeps only recent blocks, so it needs about 15 GB of disk space for Bitcoin and about 5 GB for Litecoin.
+  - It starts once your BitcoinZ node is synced, so the two don't slow each other down; until then the bottom of the window says it is waiting for BitcoinZ.
   - If you already run your own node, enter its RPC user and password in the same place instead.
 
 ![A pruned Bitcoin node run by ExchangeZ](images/swap-node-settings.png)

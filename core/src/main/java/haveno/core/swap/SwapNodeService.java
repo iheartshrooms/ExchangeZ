@@ -22,6 +22,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import haveno.common.UserThread;
 import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczChainInfo;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
@@ -95,6 +96,7 @@ public class SwapNodeService implements ReserveWallet {
     private ScheduledExecutorService executor;
     @Nullable
     private SwapManagedNode managedNode; // the node the app runs for the user, if it runs one
+    private volatile boolean nodeOnHold; // ExchangeZ: the node the app runs waits for the BitcoinZ node's sync
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
         this(coin, rpcConfig, btczNetwork, pollInterval, null);
@@ -165,13 +167,23 @@ public class SwapNodeService implements ReserveWallet {
      * Starts checking the node. Calling it again has no effect.
      */
     public synchronized void start() {
+        start(false);
+    }
+
+    /**
+     * ExchangeZ: starts checking the node; with holdNode, a node the app runs is not started until
+     * releaseNode() (so it doesn't sync alongside the BitcoinZ node's first sync).
+     */
+    public synchronized void start(boolean holdNode) {
         if (executor != null) return;
+        nodeOnHold = holdNode && managedNode != null;
         if (!isConfigured()) {
             log.info("No {} node configured", coin.getDisplayName());
             update(BtczNodeStatus.NOT_CONFIGURED);
             return;
         }
-        if (managedNode != null) managedNode.startInBackground();
+        if (managedNode != null && !nodeOnHold) managedNode.startInBackground();
+        if (nodeOnHold) log.info("The {} node waits until the BitcoinZ node is synced", coin.getDisplayName());
         log.info("Checking {} node at {} every {} seconds", coin.getDisplayName(), rpcConfig.getUrl(), pollInterval.toSeconds());
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "SwapNodeService-" + coin);
@@ -179,6 +191,16 @@ public class SwapNodeService implements ReserveWallet {
             return thread;
         });
         executor.scheduleWithFixedDelay(this::poll, 0, pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * ExchangeZ: starts the node the app runs, if it was held back by start(true).
+     */
+    public synchronized void releaseNode() {
+        if (!nodeOnHold) return;
+        nodeOnHold = false;
+        log.info("The BitcoinZ node is synced: starting the {} node", coin.getDisplayName());
+        managedNode.startInBackground();
     }
 
     /**
@@ -230,6 +252,10 @@ public class SwapNodeService implements ReserveWallet {
      */
     public BtczNodeStatus poll() {
         BtczNodeStatus next;
+        if (nodeOnHold) {
+            update(new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, Res.get("swapNode.waitingForBtcz")));
+            return lastStatus;
+        }
         try {
             BtczChainInfo info = getChainInfo();
             if (!expectedChain.equals(info.getChain())) {
@@ -247,7 +273,8 @@ public class SwapNodeService implements ReserveWallet {
                 if (problem != null) next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, info, problem);
             }
         } catch (BtczRpcException e) {
-            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            // a node still loading its blocks answers "warming up" (code -28): show the step it is on, not an error
+            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, BtczConnectionService.warmUpMessage(e));
             else if (e.isConnectionError() && managedNode != null) next = managedNodeStatus();
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
             else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());
