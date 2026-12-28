@@ -96,6 +96,7 @@ public class SwapNodeService implements ReserveWallet {
     private ScheduledExecutorService executor;
     @Nullable
     private SwapManagedNode managedNode; // the node the app runs for the user, if it runs one
+    private volatile boolean nodeOnHold; // ExchangeZ: the node the app runs waits for the BitcoinZ node's sync
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
         this(coin, rpcConfig, btczNetwork, pollInterval, null);
@@ -166,13 +167,23 @@ public class SwapNodeService implements ReserveWallet {
      * Starts checking the node. Calling it again has no effect.
      */
     public synchronized void start() {
+        start(false);
+    }
+
+    /**
+     * ExchangeZ: starts checking the node; with holdNode, a node the app runs is not started until
+     * releaseNode() (so it doesn't sync alongside the BitcoinZ node's first sync).
+     */
+    public synchronized void start(boolean holdNode) {
         if (executor != null) return;
+        nodeOnHold = holdNode && managedNode != null;
         if (!isConfigured()) {
             log.info("No {} node configured", coin.getDisplayName());
             update(BtczNodeStatus.NOT_CONFIGURED);
             return;
         }
-        if (managedNode != null) managedNode.startInBackground();
+        if (managedNode != null && !nodeOnHold) managedNode.startInBackground();
+        if (nodeOnHold) log.info("The {} node waits until the BitcoinZ node is synced", coin.getDisplayName());
         log.info("Checking {} node at {} every {} seconds", coin.getDisplayName(), rpcConfig.getUrl(), pollInterval.toSeconds());
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "SwapNodeService-" + coin);
@@ -180,6 +191,16 @@ public class SwapNodeService implements ReserveWallet {
             return thread;
         });
         executor.scheduleWithFixedDelay(this::poll, 0, pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * ExchangeZ: starts the node the app runs, if it was held back by start(true).
+     */
+    public synchronized void releaseNode() {
+        if (!nodeOnHold) return;
+        nodeOnHold = false;
+        log.info("The BitcoinZ node is synced: starting the {} node", coin.getDisplayName());
+        managedNode.startInBackground();
     }
 
     /**
@@ -231,6 +252,10 @@ public class SwapNodeService implements ReserveWallet {
      */
     public BtczNodeStatus poll() {
         BtczNodeStatus next;
+        if (nodeOnHold) {
+            update(new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, Res.get("swapNode.waitingForBtcz")));
+            return lastStatus;
+        }
         try {
             BtczChainInfo info = getChainInfo();
             if (!expectedChain.equals(info.getChain())) {
