@@ -21,7 +21,6 @@ import com.google.inject.Inject;
 import java.util.function.Function;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.UserThread;
-import haveno.core.btcz.BtczOfferService;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OpenOffer;
@@ -181,8 +180,6 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
         editItemColumn.setGraphic(new AutoTooltipLabel(""));
         duplicateItemColumn.setText("");
         cloneItemColumn.setText("");
-        // ExchangeZ: BitcoinZ offers each reserve their own funds, so there are no clones sharing funds; "Offer like this" makes a copy
-        cloneItemColumn.setVisible(!BtczOfferService.isBitcoinZ());
         removeItemColumn.setGraphic(new AutoTooltipLabel(""));
 
         setOfferIdColumnCellFactory();
@@ -241,11 +238,9 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
                     duplicateOfferMenuItem.setOnAction((event) -> onDuplicateOffer(row.getItem()));
                     rowMenu.getItems().add(duplicateOfferMenuItem);
 
-                    if (!BtczOfferService.isBitcoinZ()) {
-                        MenuItem cloneOfferMenuItem = new MenuItem(Res.get("offerbook.cloneOffer"));
-                        cloneOfferMenuItem.setOnAction((event) -> onCloneOffer(row.getItem()));
-                        rowMenu.getItems().add(cloneOfferMenuItem);
-                    }
+                    MenuItem cloneOfferMenuItem = new MenuItem(Res.get("offerbook.cloneOffer"));
+                    cloneOfferMenuItem.setOnAction((event) -> onCloneOffer(row.getItem()));
+                    rowMenu.getItems().add(cloneOfferMenuItem);
                     row.contextMenuProperty().bind(
                             Bindings.when(Bindings.isNotNull(row.itemProperty()))
                                     .then(rowMenu)

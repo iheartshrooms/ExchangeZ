@@ -640,10 +640,6 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // check source offer and clone limit
             OpenOffer sourceOffer = null;
-            if (sourceOfferId != null && !isMoneroNetwork()) {
-                errorMessageHandler.handleErrorMessage("Offers that share funds are not supported for BitcoinZ yet.");
-                return;
-            }
             if (sourceOfferId != null) {
 
                 // get source offer
@@ -653,6 +649,17 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     return;
                 }
                 sourceOffer = sourceOfferOptional.get();
+
+                // a BitcoinZ copy must be able to use the same reserve transaction
+                if (!isMoneroNetwork()) {
+                    String whyNot = sourceOffer.getReserveTxHash() == null ? "the original offer has no funds set aside yet"
+                            : !btczOfferService.hasReservedFunds(sourceOfferId) ? "the original offer's funds are not set aside in this wallet"
+                            : BtczOfferService.whyCantShareReserve(sourceOffer.getOffer(), offer);
+                    if (whyNot != null) {
+                        errorMessageHandler.handleErrorMessage("This offer can't share the original offer's funds: " + whyNot + ". Post it as a separate offer instead.");
+                        return;
+                    }
+                }
 
                 // check clone limit
                 int numClones = getOpenOfferGroup(sourceOffer.getGroupId()).size();
@@ -695,6 +702,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                             openOffer.setSplitOutputTxFee(sourceOffer.getSplitOutputTxFee());
                             openOffer.setScheduledTxHashes(sourceOffer.getScheduledTxHashes());
                             openOffer.setScheduledAmount(sourceOffer.getScheduledAmount());
+                            if (!isMoneroNetwork()) btczOfferService.shareReserve(sourceOfferId, openOffer.getId());
                         }
                         doAddOpenOffer(openOffer);
                     }
@@ -1112,7 +1120,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (!hasClonedOffer) closedTradableManager.add(openOffer); // do not add clones to closed trades TODO: don't add canceled offers to closed tradables?
         if (resetAddressEntries) xmrWalletService.resetAddressEntriesForOpenOffer(offer.getId());
         requestPersistence();
-        if (thawOutputs && !hasClonedOffer && !isMoneroNetwork()) btczOfferService.release(offer.getId());
+        if (thawOutputs && !isMoneroNetwork()) btczOfferService.release(offer.getId()); // outputs another offer shares stay locked
         else if (thawOutputs && !hasClonedOffer) { // clones share the reserve and split output txs
             synchronized (xmrWalletService.getWalletLock()) { // read key images after any in-flight assignment or reserve tx creation
                 xmrWalletService.thawOutputs(offer.getOfferPayload().getReserveTxKeyImages());
@@ -1148,6 +1156,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     public boolean reserveOpenOffer(OpenOffer openOffer) {
         synchronized (openOffers.getList()) {
             if (getOpenOffer(openOffer.getId()).orElse(null) != openOffer || !openOffer.isAvailable()) return false;
+            // ExchangeZ: offers sharing BitcoinZ funds are taken one at a time, since a trade spends the shared funds
+            if (!isMoneroNetwork() && openOffer.getGroupId() != null
+                    && getOpenOfferGroup(openOffers.getList(), openOffer.getGroupId()).stream().anyMatch(OpenOffer::isReserved)) return false;
             openOffer.setState(OpenOffer.State.RESERVED);
         }
         requestPersistence();

@@ -33,6 +33,7 @@ Your offer appears under **Trades → My open offers**. There you can:
 - **Pause** it with its switch,
 - **Edit** its price, its payment details or its auto-pause price. The amount stays as it is: for a different amount, remove the offer and make a new one,
 - **Duplicate** it, to start a new offer with the same settings. The copy sets aside its own coins,
+- **Add another payment method** (right-click the offer): a linked copy of the offer with another of your payment methods, for example Cash App next to Zelle, or an LTC swap next to a BTC swap. The copies share the same set-aside coins, each shows in its own payment method's list, and when someone takes one, the others close. The other method must be of the same kind, so the same amount is set aside: two bank or app payments, or two swaps when you sell BTCZ. A bank payment and a crypto payment need separate offers, and so do a BTC and an LTC swap when you buy BTCZ, since your trade bond is then in BTC or LTC,
 - **Remove** it, which frees the set-aside coins.
 
 Your app must stay running for your offer to be taken. While ExchangeZ is closed, your offers are hidden from others.
