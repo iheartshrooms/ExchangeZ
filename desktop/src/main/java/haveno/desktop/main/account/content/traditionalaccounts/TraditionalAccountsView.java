@@ -22,7 +22,6 @@ import com.google.inject.name.Named;
 import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
-import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.app.AppInfo;
 import haveno.core.btcz.BtczOfferService;
@@ -901,7 +900,7 @@ public class TraditionalAccountsView extends PaymentAccountsView<GridPane, Tradi
         if (selectedAccount == null) {
             return;
         }
-        Utilities.copyToClipboard(accountAgeWitnessService.getSignInfoFromAccount(selectedAccount));
+        GUIUtil.copyToClipboard(accountAgeWitnessService.getSignInfoFromAccount(selectedAccount));
     }
 
     @Override

@@ -22,7 +22,7 @@ Alerts only come while ExchangeZ is running. In practice mode, alerts come on th
 
 You need an **alert code** from the ExchangeZ alert bot. The code tells the alert service which Telegram or Discord account to message. It never learns your trades, amounts, payment details or IP address.
 
-**On Telegram:** open a chat with the ExchangeZ alert bot and send `/start`. It answers with your code.
+**On Telegram:** open a chat with the ExchangeZ alert bot, [@ExchangeZAlert_bot](https://t.me/ExchangeZAlert_bot) (search for `ExchangeZAlert_bot` in Telegram), and send `/start`. It answers with your code. Check the name: the real bot is spelled exactly that way.
 
 **On Discord:** in the BitcoinZ Discord server, type `/alerts code`. Only you see the answer, with your code. The bot sends alerts as direct messages, so stay in the BitcoinZ server and keep direct messages from its members allowed (Discord's default).
 

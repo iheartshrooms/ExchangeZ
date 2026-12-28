@@ -20,7 +20,6 @@ package haveno.desktop.components;
 import com.jfoenix.controls.JFXTextField;
 import haveno.desktop.util.GlyphsDude;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.user.Preferences;
 import haveno.desktop.util.Accessibility;
@@ -90,7 +89,7 @@ public class ExplorerAddressTextField extends AnchorPane {
         }
 
         textField.setText(address);
-        copyLabel.setOnMouseClicked(e -> Utilities.copyToClipboard(address));
+        copyLabel.setOnMouseClicked(e -> GUIUtil.copyToClipboard(address, copyLabel));
     }
 
     public void cleanup() {

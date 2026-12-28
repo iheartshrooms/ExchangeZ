@@ -74,6 +74,7 @@ import haveno.desktop.main.account.content.traditionalaccounts.TraditionalAccoun
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.network.p2p.P2PService;
 import javafx.animation.AnimationTimer;
+import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
@@ -91,6 +92,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleRole;
@@ -132,6 +134,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.scene.robot.Robot;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
 import javafx.stage.DirectoryChooser;
@@ -344,13 +347,27 @@ public class GUIUtil {
         }
     }
 
+    // ExchangeZ: save and open dialogs start in the folder used last, as other programs do
+    public static void startInLastFolder(FileChooser fileChooser) {
+        if (preferences == null) return;
+        File lastFolder = new File(preferences.getDirectoryChooserPath());
+        if (lastFolder.isDirectory()) fileChooser.setInitialDirectory(lastFolder);
+    }
+
+    public static void rememberFolder(File chosenFile) {
+        if (preferences == null || chosenFile == null || chosenFile.getParentFile() == null) return;
+        preferences.setDirectoryChooserPath(chosenFile.getParentFile().getAbsolutePath());
+    }
+
     public static <T> void exportCSV(String fileName, Function<T, String[]> headerConverter,
                                      Function<T, String[]> contentConverter, T emptyItem,
                                      List<T> list, Stage stage) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setInitialFileName(fileName);
+        startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(stage);
         if (file != null) {
+            rememberFolder(file);
             try (OutputStreamWriter outputStreamWriter = new OutputStreamWriter(new FileOutputStream(file, false), Charsets.UTF_8);
                  CSVPrinter printer = new CSVPrinter(outputStreamWriter, CSVFormat.DEFAULT)) {
                 printer.printRecord((Object[]) headerConverter.apply(emptyItem));
@@ -368,8 +385,10 @@ public class GUIUtil {
     public static void exportJSON(String fileName, JsonElement data, Stage stage) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setInitialFileName(fileName);
+        startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(stage);
         if (file != null) {
+            rememberFolder(file);
             try (OutputStreamWriter outputStreamWriter = new OutputStreamWriter(new FileOutputStream(file, false), Charsets.UTF_8)) {
                 Gson gson = new GsonBuilder().setPrettyPrinting().create();
                 outputStreamWriter.write(gson.toJson(data));
@@ -811,7 +830,7 @@ public class GUIUtil {
                     })
                     .closeButtonText(Res.get("guiUtil.openWebBrowser.copyUrl"))
                     .onClose(() -> {
-                        Utilities.copyToClipboard(finalTarget);
+                        copyToClipboard(finalTarget);
                         if (closeHandler != null) {
                             closeHandler.run();
                         }
@@ -2408,32 +2427,66 @@ public class GUIUtil {
         return copyIcon;
     }
 
+    /**
+     * ExchangeZ: copies text to the clipboard and says so with a green "Copied to clipboard!"
+     * beside the control that copied it (or the mouse pointer), fading out after about 3 seconds.
+     */
+    public static void copyToClipboard(String text, @Nullable Node near) {
+        Utilities.copyToClipboard(text);
+        showCopiedNotice(near);
+    }
+
+    public static void copyToClipboard(String text) {
+        copyToClipboard(text, null);
+    }
+
+    public static void showCopiedNotice(@Nullable Node near) {
+        if (!Platform.isFxApplicationThread()) {
+            try {
+                Platform.runLater(() -> showCopiedNotice(near));
+            } catch (IllegalStateException e) {
+                // no JavaFX screen running (e.g. in tests): the text is copied, there is just nowhere to say so
+            }
+            return;
+        }
+        Window owner = near != null && near.getScene() != null ? near.getScene().getWindow()
+                : Window.getWindows().stream().filter(Window::isFocused).findFirst().orElse(null);
+        if (owner == null || !owner.isShowing()) return;
+        Point2D at = null;
+        if (near != null) {
+            Bounds bounds = near.localToScreen(near.getBoundsInLocal());
+            if (bounds != null) at = new Point2D(bounds.getMinX(), bounds.getMaxY() + 4); // just below it, where a window edge can't cut it off
+        }
+        if (at == null) {
+            Point2D mouse = new Robot().getMousePosition();
+            at = new Point2D(mouse.getX() + 14, mouse.getY() + 10);
+        }
+        boolean dark = preferences != null && preferences.getCssTheme() == 1;
+        Label notice = new Label(Res.get("shared.copiedToClipboard"));
+        notice.setStyle("-fx-font-weight: bold; -fx-padding: 5 10 5 10; -fx-background-radius: 6; -fx-border-radius: 6;"
+                + (dark ? "-fx-text-fill: #4ade80; -fx-background-color: #13261a; -fx-border-color: #22c55e;"
+                        : "-fx-text-fill: #15803d; -fx-background-color: #f0fdf4; -fx-border-color: #86efac;"));
+        javafx.stage.Popup popup = new javafx.stage.Popup();
+        popup.getContent().add(notice);
+        popup.show(owner, at.getX(), at.getY());
+        FadeTransition fade = new FadeTransition(Duration.millis(700), notice);
+        fade.setDelay(Duration.millis(2300));
+        fade.setFromValue(1);
+        fade.setToValue(0);
+        fade.setOnFinished(event -> popup.hide());
+        fade.play();
+    }
+
     public static void configureCopyIcon(Labeled control, Supplier<String> contents) {
         control.setGraphic(getCopyIcon());
         Tooltip hover = new Tooltip(Res.get("shared.copyToClipboard"));
-        Tooltip feedback = new Tooltip(Res.get("shared.copiedToClipboard"));
         control.setTooltip(hover);
-        PauseTransition timeout = new PauseTransition(Duration.seconds(1));
-        Runnable reset = () -> {
-            timeout.stop();
-            feedback.hide();
-            control.setTooltip(hover);
-        };
-        timeout.setOnFinished(event -> reset.run());
-        control.sceneProperty().addListener((observable, oldScene, newScene) -> reset.run());
         Runnable copy = () -> {
             String text = contents.get();
             if (text == null || text.isEmpty()) return;
-            Utilities.copyToClipboard(text);
-            // anchor feedback to the glyph even when the copy label stretches to fit a field
-            Node graphic = control.getGraphic();
-            Bounds bounds = graphic.localToScreen(graphic.getBoundsInLocal());
-            if (bounds != null) {
-                control.setTooltip(null);
-                hover.hide();
-                feedback.show(control, bounds.getCenterX() + Layout.PADDING, bounds.getCenterY() + Layout.PADDING);
-                timeout.playFromStart();
-            }
+            hover.hide();
+            // anchor the notice to the glyph even when the copy label stretches to fit a field
+            copyToClipboard(text, control.getGraphic());
         };
         if (control instanceof ButtonBase button) {
             button.setAccessibleText(Res.get("shared.copyToClipboard"));

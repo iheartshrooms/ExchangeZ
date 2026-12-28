@@ -60,7 +60,6 @@ import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Cursor;
-import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -1145,11 +1144,7 @@ public abstract class Overlay<T extends Overlay<T>> {
                 copyLabel.setCursor(Cursor.HAND);
                 copyLabel.addEventHandler(MOUSE_CLICKED, mouseEvent -> {
                     if (message != null) {
-                        Utilities.copyToClipboard(getClipboardText());
-                        Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-                        Node node = (Node) mouseEvent.getSource();
-                        UserThread.runAfter(() -> tp.hide(), 1);
-                        tp.show(node, mouseEvent.getScreenX() + Layout.PADDING, mouseEvent.getScreenY() + Layout.PADDING);
+                        GUIUtil.copyToClipboard(getClipboardText(), copyLabel);
                     }
                 });
                 Accessibility.asButton(copyLabel, Res.get("shared.copyToClipboard"));
@@ -1322,7 +1317,7 @@ public abstract class Overlay<T extends Overlay<T>> {
         gridPane.getChildren().add(gitHubButton);
         gitHubButton.setOnAction(event -> {
             if (message != null)
-                Utilities.copyToClipboard(message);
+                GUIUtil.copyToClipboard(message);
             GUIUtil.openWebPage(AppInfo.ISSUES);
             hide();
         });

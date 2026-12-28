@@ -965,9 +965,9 @@ public abstract class DisputeView extends ActivatableView<VBox, Void> implements
                 .information(message)
                 .width(1200)
                 .actionButtonText("Copy to clipboard")
-                .onAction(() -> Utilities.copyToClipboard(message))
+                .onAction(() -> GUIUtil.copyToClipboard(message))
                 .secondaryActionButtonText("Copy as csv data")
-                .onSecondaryAction(() -> Utilities.copyToClipboard(csvStringBuilder.toString()))
+                .onSecondaryAction(() -> GUIUtil.copyToClipboard(csvStringBuilder.toString()))
                 .show();
     }
 
@@ -1031,7 +1031,7 @@ public abstract class DisputeView extends ActivatableView<VBox, Void> implements
                 .information(message)
                 .width(1200)
                 .actionButtonText("Copy to clipboard")
-                .onAction(() -> Utilities.copyToClipboard(message))
+                .onAction(() -> GUIUtil.copyToClipboard(message))
                 .show();
     }
 

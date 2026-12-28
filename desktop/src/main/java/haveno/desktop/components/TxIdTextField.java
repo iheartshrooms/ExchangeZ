@@ -21,7 +21,6 @@ import com.jfoenix.controls.JFXTextField;
 import haveno.desktop.util.GlyphsDude;
 import de.jensd.fx.glyphs.fontawesome.FontAwesomeIcon;
 import haveno.common.UserThread;
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.trade.Trade;
 import haveno.core.user.BlockChainExplorer;
@@ -33,7 +32,6 @@ import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Layout;
 import javafx.beans.value.ChangeListener;
 import javafx.scene.Cursor;
-import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -167,11 +165,7 @@ public class TxIdTextField extends AnchorPane {
         textField.setOnMouseClicked(mouseEvent -> openBlockExplorer(txId));
         blockExplorerIcon.setOnMouseClicked(mouseEvent -> openBlockExplorer(txId));
         copyLabel.setOnMouseClicked(e -> {
-            Utilities.copyToClipboard(txId);
-            Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-            Node node = (Node) e.getSource();
-            UserThread.runAfter(() -> tp.hide(), 1);
-            tp.show(node, e.getScreenX() + Layout.PADDING, e.getScreenY() + Layout.PADDING);
+            GUIUtil.copyToClipboard(txId, copyLabel);
         });
         txConfidenceIndicator.setVisible(true);
 

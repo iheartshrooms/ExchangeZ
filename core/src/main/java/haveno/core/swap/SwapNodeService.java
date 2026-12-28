@@ -182,6 +182,13 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
+     * ExchangeZ: asks the node the app runs to stop, without waiting.
+     */
+    public void requestNodeStop() {
+        if (managedNode != null) managedNode.requestStop();
+    }
+
+    /**
      * Stops checking the node, waiting up to 5 seconds for a check in progress to end.
      */
     public synchronized void shutDown() {

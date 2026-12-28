@@ -22,7 +22,6 @@ import com.google.inject.name.Named;
 import haveno.common.config.Config;
 import haveno.common.util.Tuple2;
 import haveno.common.util.Tuple3;
-import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.locale.Res;
 import haveno.core.payment.payload.PaymentMethod;
@@ -44,6 +43,7 @@ import static haveno.desktop.util.FormBuilder.addMultilineLabel;
 import static haveno.desktop.util.FormBuilder.addTopLabelDatePicker;
 import static haveno.desktop.util.FormBuilder.addTopLabelListView;
 import static haveno.desktop.util.FormBuilder.removeRowsFromGridPane;
+import haveno.desktop.util.GUIUtil;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -234,7 +234,7 @@ public class SignPaymentAccountsWindow extends Overlay<SignPaymentAccountsWindow
             });
         }
         log.info(sb.toString());
-        Utilities.copyToClipboard(sb.toString());
+        GUIUtil.copyToClipboard(sb.toString());
 
         selectedPaymentAccountsList.setItems(FXCollections.observableArrayList(traderDataItemList));
 

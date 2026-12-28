@@ -495,6 +495,11 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
 
     private void shutDownWalletsAndP2P() {
         log.info("Shutting down trade and wallet services");
+        // ExchangeZ: ask every node the app runs to stop first, so they all save their progress while the rest closes
+        runShutDownTask("NodeStopRequests", () -> {
+            injector.getInstance(BtczConnectionService.class).requestNodeStop();
+            injector.getInstance(SwapNodes.class).requestNodeStops();
+        });
         runShutDownTask("OfferBookService", () -> injector.getInstance(OfferBookService.class).shutDown());
         runShutDownTask("TradeManager", () -> injector.getInstance(TradeManager.class).shutDown());
         runShutDownTask("BtcWalletService", () -> injector.getInstance(BtcWalletService.class).shutDown());

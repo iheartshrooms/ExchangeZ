@@ -21,12 +21,10 @@ import haveno.desktop.components.AutoTooltipButton;
 import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.components.HavenoTextArea;
 import haveno.desktop.components.TableGroupHeadline;
-import haveno.desktop.main.overlays.notifications.Notification;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.DisplayUtils;
 import haveno.desktop.util.GUIUtil;
-import haveno.desktop.util.Layout;
 import haveno.core.locale.Res;
 import haveno.core.support.SupportManager;
 import haveno.core.support.SupportSession;
@@ -401,11 +399,7 @@ public class ChatView extends AnchorPane {
                             observeMsgState(null);
                             if (message != null && !empty) {
                                 copyLabel.setOnMouseClicked(e -> {
-                                    Utilities.copyToClipboard(messageTextArea.getText());
-                                    Tooltip tp = new Tooltip(Res.get("shared.copiedToClipboard"));
-                                    Node node = (Node) e.getSource();
-                                    UserThread.runAfter(() -> tp.hide(), 1);
-                                    tp.show(node, e.getScreenX() + Layout.PADDING, e.getScreenY() + Layout.PADDING);
+                                    GUIUtil.copyToClipboard(messageTextArea.getText(), copyLabel);
                                 });
     
                                 boolean senderIsTrader = message.isSenderIsTrader();
@@ -677,8 +671,10 @@ public class ChatView extends AnchorPane {
             fileChooser.setTitle(Res.get("support.openFile", maxSizeInKB));
         /* if (Utilities.isUnix())
                 fileChooser.setInitialDirectory(new File(System.getProperty("user.home")));*/
+            GUIUtil.startInLastFolder(fileChooser);
             File result = fileChooser.showOpenDialog(getScene().getWindow());
             if (result != null) {
+                GUIUtil.rememberFolder(result);
                 try {
                     URL url = result.toURI().toURL();
                     try (InputStream inputStream = url.openStream()) {
@@ -739,12 +735,7 @@ public class ChatView extends AnchorPane {
                         (i.isSenderIsTrader() ? " (from Trader)" : " (from Agent)"));
                 stringBuilder.append(metaData).append("\n").append(i.getMessage()).append("\n\n");
             });
-            Utilities.copyToClipboard(stringBuilder.toString());
-            new Notification()
-                    .notification(Res.get("shared.copiedToClipboard"))
-                    .hideCloseButton()
-                    .autoClose()
-                    .show();
+            GUIUtil.copyToClipboard(stringBuilder.toString());
         });
     }
 
@@ -758,8 +749,10 @@ public class ChatView extends AnchorPane {
         fileChooser.setInitialFileName(bareFileName(attachment.getFileName()));
     /* if (Utilities.isUnix())
             fileChooser.setInitialDirectory(new File(System.getProperty("user.home")));*/
+        GUIUtil.startInLastFolder(fileChooser);
         File file = fileChooser.showSaveDialog(getScene().getWindow());
         if (file != null) {
+            GUIUtil.rememberFolder(file);
             try (FileOutputStream fileOutputStream = new FileOutputStream(file.getAbsolutePath())) {
                 fileOutputStream.write(attachment.getBytes());
             } catch (IOException e) {

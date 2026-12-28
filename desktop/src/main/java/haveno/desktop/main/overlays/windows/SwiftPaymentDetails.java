@@ -23,6 +23,7 @@ import haveno.core.payment.payload.SwiftAccountPayload;
 import haveno.core.trade.Trade;
 import haveno.core.util.VolumeUtil;
 import haveno.desktop.main.overlays.Overlay;
+import haveno.desktop.util.GUIUtil;
 import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 
@@ -30,7 +31,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static haveno.common.util.Utilities.cleanString;
-import static haveno.common.util.Utilities.copyToClipboard;
 import static haveno.core.payment.payload.SwiftAccountPayload.ADDRESS;
 import static haveno.core.payment.payload.SwiftAccountPayload.BANKPOSTFIX;
 import static haveno.core.payment.payload.SwiftAccountPayload.BENEFICIARYPOSTFIX;
@@ -113,7 +113,7 @@ public class SwiftPaymentDetails extends Overlay<SwiftPaymentDetails> {
             for (String s : copyToClipboardData) {
                 work.append(s).append(System.lineSeparator());
             }
-            copyToClipboard(work.toString());
+            GUIUtil.copyToClipboard(work.toString());
         });
     }
 
