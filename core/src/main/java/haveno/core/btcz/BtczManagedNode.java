@@ -92,6 +92,7 @@ public class BtczManagedNode {
     private final File paramsDir;
     private final String network;
     // how long the app waits for the node to stop when the app closes: within the app's own 4 minute shut-down limit
+    static final int DB_CACHE_MB = 200;
     public static final Duration STOP_WAIT = Duration.ofSeconds(150);
     // how long a start waits for a node that is still stopping
     static final Duration LOCK_WAIT = Duration.ofMinutes(10);
@@ -250,6 +251,9 @@ public class BtczManagedNode {
         settings.append("showmetrics=0\n");
         settings.append("exportdir=").append(getBackupDir().getAbsolutePath()).append('\n'); // where the wallet backups of Account → Backup go
         if (getPrune() > 0) settings.append("prune=").append(getPrune()).append('\n');
+        // bitcoinzd saves its sync progress only when this cache fills (or once a day, or when it stops), so a crash or a
+        // power cut loses everything since: a cache smaller than the default 450 MB keeps that to minutes, at a small cost in speed
+        settings.append("dbcache=").append(DB_CACHE_MB).append('\n');
         return settings.toString();
     }
 
