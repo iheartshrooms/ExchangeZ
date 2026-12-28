@@ -22,6 +22,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import haveno.common.UserThread;
 import haveno.core.btcz.BtczAmounts;
+import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczChainInfo;
 import haveno.core.btcz.model.BtczOutpoint;
 import haveno.core.btcz.model.BtczReserveTx;
@@ -272,7 +273,8 @@ public class SwapNodeService implements ReserveWallet {
                 if (problem != null) next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, info, problem);
             }
         } catch (BtczRpcException e) {
-            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, e.getMessage());
+            // a node still loading its blocks answers "warming up" (code -28): show the step it is on, not an error
+            if (e.isWarmingUp()) next = new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, BtczConnectionService.warmUpMessage(e));
             else if (e.isConnectionError() && managedNode != null) next = managedNodeStatus();
             else if (e.isConnectionError()) next = new BtczNodeStatus(BtczNodeStatus.State.OFFLINE, null, e.getMessage());
             else next = new BtczNodeStatus(BtczNodeStatus.State.ERROR, null, e.getMessage());

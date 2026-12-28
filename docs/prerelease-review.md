@@ -2,7 +2,7 @@
 
 Before the first preview release, five reviewers each read one part of ExchangeZ on their own, without seeing the others' notes or the earlier work: swaps, escrow trades, updates and releases, the PHP services (trade alerts and prices), and practice mode with the BitcoinZ node. This page lists what they found and what was done about it, so later reviews can start from here.
 
-This was a review by AI reviewers working on the code, not the independent security review planned before launch (PORTING step 22).
+This was a review by AI reviewers working on the code, not the independent security review planned before launch (step 9 of the plan in PORTING.md).
 
 ## Fixed
 
