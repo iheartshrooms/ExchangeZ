@@ -766,6 +766,11 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
         return (MainView) viewLoader.load(MainView.class);
     }
 
+    // ExchangeZ: the shortcut windows, so a shortcut opens each only once (it also works from inside a popup now)
+    private NetworkKeyWindow networkKeyWindow;
+    private FilterWindow filterWindow;
+    private SendAlertMessageWindow alertWindow;
+
     private void addSceneKeyEventHandler(Scene scene, Injector injector) {
         scene.addEventHandler(KeyEvent.KEY_RELEASED, keyEvent -> {
             if (Utilities.isCtrlPressed(KeyCode.W, keyEvent) ||
@@ -773,11 +778,21 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
                 shutDownByUser();
             } else {
                 if (Utilities.isAltOrCtrlPressed(KeyCode.M, keyEvent)) {
-                    injector.getInstance(SendAlertMessageWindow.class).show();
+                    if (alertWindow == null || !alertWindow.isDisplayed()) {
+                        alertWindow = injector.getInstance(SendAlertMessageWindow.class);
+                        alertWindow.show();
+                    }
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.F, keyEvent)) {
-                    injector.getInstance(FilterWindow.class).show();
+                    if (filterWindow == null || !filterWindow.isDisplayed()) {
+                        filterWindow = injector.getInstance(FilterWindow.class);
+                        filterWindow.show();
+                    }
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.K, keyEvent)) {
-                    new NetworkKeyWindow().show(); // ExchangeZ: makes a key for the live network's privileged messages
+                    // ExchangeZ: makes a key for the live network's privileged messages
+                    if (networkKeyWindow == null || !networkKeyWindow.isDisplayed()) {
+                        networkKeyWindow = new NetworkKeyWindow();
+                        networkKeyWindow.show();
+                    }
                 }
 		else if (Utilities.isAltOrCtrlPressed(KeyCode.T, keyEvent)) {
                     // Toggle between show tor logs and only show warnings. Helpful in case of connection problems
