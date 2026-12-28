@@ -1415,7 +1415,7 @@ public class OverlayTest {
         void paymentActionsUseTheReviewedTradeAfterSelectionChanges() {
             TradeManager manager = mock(TradeManager.class);
             PendingTradesDataModel dataModel = spy(new PendingTradesDataModel(manager, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null));
+                    null, null, null, null, null, null, null, null, null, null, null));
             BuyerTrade buyer = mock(BuyerTrade.class);
             SellerTrade seller = mock(SellerTrade.class);
             BuyerProtocol buyerProtocol = mock(BuyerProtocol.class);
@@ -2436,7 +2436,7 @@ public class OverlayTest {
             when(trade.getSeller().getPaymentAccountPayload()).thenReturn(null);
             when(trade.getTradePeer()).thenReturn(peer);
             PendingTradesDataModel dataModel = new PendingTradesDataModel(null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null);
             var earlyPayment = PendingTradesDataModel.class.getDeclaredField("showPaymentDetailsEarly");
             earlyPayment.setAccessible(true);
             showPaymentDetailsEarly = (ObservableMap<String, Boolean>) earlyPayment.get(dataModel);

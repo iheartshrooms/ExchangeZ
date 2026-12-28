@@ -54,6 +54,7 @@ When the buyer clicks "Payment sent", ExchangeZ tells you. Now check your bank o
 - A screenshot or email from the buyer is **not** proof. Only your own account counts.
 - For bank payments that can be reversed (chargebacks), make sure the money has really settled before you confirm.
 - For crypto, ExchangeZ shows the buyer's transaction ID with a link to check it on a block explorer.
+- For BTC and LTC, ExchangeZ can confirm for you: switch it on in **Settings → Preferences → Automatic confirmation of crypto payments**. Once your own Bitcoin or Litecoin node shows the buyer's payment (at least the trade's amount, to your address in the trade, with the transaction ID the buyer gave) with enough confirmations, ExchangeZ confirms receipt by itself. You choose how many confirmations to wait for (at least 2 for BTC and 6 for LTC) and the largest trade it confirms. The trade screen shows what the check found. If anything doesn't match, it leaves the decision to you. Switch it on before your trades start: a Litecoin node only finds payments to your address from when it starts watching it.
 
 Only then click to confirm receipt. **This can't be undone:** it releases your BTCZ to the buyer.
 

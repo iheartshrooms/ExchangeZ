@@ -56,7 +56,7 @@ When the payment details appear, send exactly the amount shown, using exactly th
 
 - Send the payment **from an account in your own name**, the one in your payment method.
 - **Leave the payment's note or reference empty.** Don't write the trade ID or anything about BitcoinZ, crypto or ExchangeZ: some banks block such payments. If you both want a reference, agree on one in trader chat.
-- If you pay with crypto, copy the payment's **transaction ID**. ExchangeZ asks for it as proof of payment. Without it, you are likely to lose a dispute.
+- If you pay with crypto, copy the payment's **transaction ID**. ExchangeZ asks for it as proof of payment. Without it, you are likely to lose a dispute, and a seller who has ExchangeZ confirm BTC and LTC payments automatically has to check yours by hand.
 
 Then click **Payment sent** and confirm.
 

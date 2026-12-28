@@ -392,6 +392,12 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
                         getAutoConfirmSettingsList().add(xmrAutoConfirmSettings);
                     });
         }
+        // ExchangeZ: automatic confirmation of BTC and LTC payments, added for existing users too
+        for (String currencyCode : List.of("BTC", "LTC")) {
+            if (findAutoConfirmSettings(currencyCode).isEmpty()) {
+                AutoConfirmSettings.getDefault(new ArrayList<>(), currencyCode).ifPresent(settings -> getAutoConfirmSettingsList().add(settings));
+            }
+        }
 
         // enable sounds by default for existing clients (protobuf does not express that new field is unset)
         if (!prefPayload.isUseSoundForNotificationsInitialized()) {

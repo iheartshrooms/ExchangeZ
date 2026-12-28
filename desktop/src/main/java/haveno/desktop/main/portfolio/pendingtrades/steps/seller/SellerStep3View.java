@@ -33,6 +33,7 @@ import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.SepaAccountPayload;
 import haveno.core.payment.payload.SepaInstantAccountPayload;
 import haveno.core.payment.payload.ZelleAccountPayload;
+import haveno.core.swap.PaymentAutoConfirmService;
 import haveno.core.trade.Contract;
 import haveno.core.trade.Trade;
 import haveno.core.user.DontShowAgainLookup;
@@ -53,6 +54,8 @@ import haveno.desktop.main.portfolio.pendingtrades.TradeFormPane;
 import haveno.desktop.main.portfolio.pendingtrades.steps.TradeStepView;
 import haveno.desktop.util.GUIUtil;
 import javafx.beans.value.ChangeListener;
+import javafx.collections.MapChangeListener;
+import javafx.collections.ObservableMap;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -93,6 +96,8 @@ public class SellerStep3View extends TradeStepView {
     public SellerStep3View(PendingTradesViewModel model) {
         super(model);
     }
+
+    private MapChangeListener<String, String> autoConfirmListener;
 
     @Override
     public void activate() {
@@ -157,6 +162,11 @@ public class SellerStep3View extends TradeStepView {
     @Override
     public void deactivate() {
         super.deactivate();
+
+        if (autoConfirmListener != null) {
+            model.dataModel.getPaymentAutoConfirmService().getStatuses().removeListener(autoConfirmListener);
+            autoConfirmListener = null;
+        }
 
         if (tradeStatePropertySubscription != null) {
             tradeStatePropertySubscription.unsubscribe();
@@ -304,6 +314,28 @@ public class SellerStep3View extends TradeStepView {
         } else if (model.isBlockChainMethod() && trade.isPaymentSent()) {
             addCompactTopLabelTextFieldWithCopyIcon(details, ++detailsRow, 0, Res.get("disputeSummaryWindow.paymentProof"),
                     Res.get("portfolio.pending.paymentProof.none"));
+        }
+
+        // ExchangeZ: what the automatic check of a BTC or LTC payment found, if it is on
+        if (PaymentAutoConfirmService.getCoin(trade.getOffer()).isPresent()) {
+            ObservableMap<String, String> statuses = model.dataModel.getPaymentAutoConfirmService().getStatuses();
+            Label autoCheckLabel = new Label();
+            autoCheckLabel.setWrapText(true);
+            Runnable showStatus = () -> {
+                String status = statuses.get(trade.getId());
+                autoCheckLabel.setText(status == null ? "" : Res.getWithCol("autoConfirm.title") + " " + status);
+                autoCheckLabel.setVisible(status != null);
+                autoCheckLabel.setManaged(status != null);
+            };
+            autoConfirmListener = change -> {
+                if (trade.getId().equals(change.getKey())) showStatus.run();
+            };
+            statuses.addListener(autoConfirmListener);
+            showStatus.run();
+            GridPane.setRowIndex(autoCheckLabel, ++detailsRow);
+            GridPane.setColumnIndex(autoCheckLabel, 0);
+            GridPane.setColumnSpan(autoCheckLabel, 2);
+            details.getChildren().add(autoCheckLabel);
         }
 
         details.finish(model.isBlockChainMethod());

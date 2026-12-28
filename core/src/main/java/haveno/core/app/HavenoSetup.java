@@ -64,6 +64,7 @@ import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.KeepAwake;
 import haveno.core.practice.PracticeNetwork;
 import haveno.core.swap.SwapNodeService;
+import haveno.core.swap.PaymentAutoConfirmService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczReservedFundsService;
@@ -143,6 +144,7 @@ public class HavenoSetup {
     private final KeepAwake keepAwake = new KeepAwake(); // ExchangeZ
     private final PracticeNetwork practiceNetwork;
     private final SwapNodes swapNodes;
+    private final PaymentAutoConfirmService paymentAutoConfirmService;
     private final BtczReservedFundsService btczReservedFundsService;
     private final BtczOfferService btczOfferService;
     @Getter
@@ -251,6 +253,7 @@ public class HavenoSetup {
                        BtczConnectionService btczConnectionService,
                        PracticeNetwork practiceNetwork,
                        SwapNodes swapNodes,
+                       PaymentAutoConfirmService paymentAutoConfirmService,
                        BtczReservedFundsService btczReservedFundsService,
                        BtczOfferService btczOfferService,
                        P2PService p2PService,
@@ -281,6 +284,7 @@ public class HavenoSetup {
         this.btczConnectionService = btczConnectionService;
         this.practiceNetwork = practiceNetwork;
         this.swapNodes = swapNodes;
+        this.paymentAutoConfirmService = paymentAutoConfirmService;
         this.btczReservedFundsService = btczReservedFundsService;
         this.btczOfferService = btczOfferService;
         this.p2PService = p2PService;
@@ -368,6 +372,7 @@ public class HavenoSetup {
         btczConnectionService.start();
         if (BtczOfferService.isBitcoinZ()) startSwapNodes();
         if (BtczOfferService.isBitcoinZ()) keepAwakeWhileSyncing();
+        if (BtczOfferService.isBitcoinZ()) paymentAutoConfirmService.start(); // ExchangeZ: confirms BTC and LTC payments the seller's node sees
         btczReservedFundsService.start();
         if (BtczOfferService.isBitcoinZ()) watchBtczReservedOutputs();
         startP2pNetworkAndWallet(this::step4);

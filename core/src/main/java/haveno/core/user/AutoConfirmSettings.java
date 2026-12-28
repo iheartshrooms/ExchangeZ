@@ -42,9 +42,11 @@ public final class AutoConfirmSettings implements PersistablePayload {
     private String currencyCode;
     private List<Listener> listeners = new CopyOnWriteArrayList<>();
 
+    // ExchangeZ: the largest BTCZ trade confirmed automatically, until the seller sets their own (about 50 US dollars at the end of 2026)
+    public static final long DEFAULT_BTCZ_TRADE_LIMIT = 2_000_000L * 100_000_000L;
+
     @SuppressWarnings("SameParameterValue")
     static Optional<AutoConfirmSettings> getDefault(List<String> serviceAddresses, String currencyCode) {
-        //noinspection SwitchStatementWithTooFewBranches
         switch (currencyCode) {
             case "XMR":
                 return Optional.of(new AutoConfirmSettings(
@@ -53,6 +55,12 @@ public final class AutoConfirmSettings implements PersistablePayload {
                         Coin.COIN.value,
                         serviceAddresses,
                         "XMR"));
+            // ExchangeZ: BTC and LTC paid to the seller in a BTCZ trade, checked with the seller's own node; off until the
+            // seller switches it on, waiting for at least the confirmations swaps wait for
+            case "BTC":
+                return Optional.of(new AutoConfirmSettings(false, 2, DEFAULT_BTCZ_TRADE_LIMIT, new ArrayList<>(), "BTC"));
+            case "LTC":
+                return Optional.of(new AutoConfirmSettings(false, 6, DEFAULT_BTCZ_TRADE_LIMIT, new ArrayList<>(), "LTC"));
             default:
                 log.error("No AutoConfirmSettings supported yet for currency {}", currencyCode);
                 return Optional.empty();
