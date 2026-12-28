@@ -946,7 +946,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         List<Label> swapInfoLabels = new ArrayList<>();
         for (SwapNodeService swapNode : model.getConfiguredSwapNodes()) {
             Label swapInfoLabel = new Label();
-            bindNodeStatusLabel(swapInfoLabel, swapNode.statusProperty(), status -> MainViewModel.formatSwapNodeInfo(swapNode.getCoin(), status),
+            bindNodeStatusLabel(swapInfoLabel, swapNode.statusProperty(), status -> model.formatSwapFooter(swapNode.getCoin(), status),
                     status -> model.getSwapNodeInfoTooltip(swapNode.getCoin(), status));
             swapInfoLabels.add(swapInfoLabel);
         }
