@@ -61,7 +61,9 @@ import haveno.core.api.XmrConnectionService.XmrConnectionFallbackType;
 import haveno.core.api.XmrKeyImagePoller;
 import haveno.core.api.XmrLocalNode;
 import haveno.core.btcz.BtczConnectionService;
+import haveno.core.btcz.KeepAwake;
 import haveno.core.practice.PracticeNetwork;
+import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.btcz.BtczOfferService;
 import haveno.core.btcz.BtczReservedFundsService;
@@ -107,6 +109,7 @@ import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -136,6 +139,7 @@ public class HavenoSetup {
     private final WalletsSetup walletsSetup;
     private final XmrConnectionService xmrConnectionService;
     private final BtczConnectionService btczConnectionService;
+    private final KeepAwake keepAwake = new KeepAwake(); // ExchangeZ
     private final PracticeNetwork practiceNetwork;
     private final SwapNodes swapNodes;
     private final BtczReservedFundsService btczReservedFundsService;
@@ -362,9 +366,24 @@ public class HavenoSetup {
         practiceNetwork.start(); // ExchangeZ: in practice mode only
         btczConnectionService.start();
         if (BtczOfferService.isBitcoinZ()) swapNodes.start();
+        if (BtczOfferService.isBitcoinZ()) keepAwakeWhileSyncing();
         btczReservedFundsService.start();
         if (BtczOfferService.isBitcoinZ()) watchBtczReservedOutputs();
         startP2pNetworkAndWallet(this::step4);
+    }
+
+    // ExchangeZ: the computer stays awake while a node the app runs is starting or syncing, since sleep stops the sync
+    private void keepAwakeWhileSyncing() {
+        List<ReadOnlyObjectProperty<BtczNodeStatus>> managed = new ArrayList<>();
+        if (btczConnectionService.isRunningOwnNode()) managed.add(btczConnectionService.statusProperty());
+        for (SwapNodeService service : swapNodes.getConfigured()) {
+            if (service.getManagedNode() != null) managed.add(service.statusProperty());
+        }
+        if (managed.isEmpty()) return;
+        Runnable update = () -> keepAwake.set(managed.stream().map(ReadOnlyObjectProperty::get)
+                .anyMatch(status -> status != null && (status.getState() == BtczNodeStatus.State.SYNCING || status.getState() == BtczNodeStatus.State.STARTING)));
+        for (ReadOnlyObjectProperty<BtczNodeStatus> status : managed) status.addListener((observable, oldValue, newValue) -> update.run());
+        update.run();
     }
 
     // offers on BitcoinZ networks list their reserved outputs where Monero offers list key images,
