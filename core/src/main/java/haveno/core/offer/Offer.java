@@ -335,6 +335,12 @@ public class Offer implements NetworkPayload, PersistablePayload {
     // amount reserved for offer
     public BigInteger getReservedAmount() {
         if (offerPayload.getReserveTxKeyImages() == null) return null;
+        // ExchangeZ: a BitcoinZ offer's coins are locked in the node's wallet, not in the Monero wallet; what it sets aside
+        // in BTCZ, or nothing to show when its trade bond is in BTC or LTC
+        if (BtczOfferService.isBitcoinZ()) {
+            if (!BtczOfferService.BTCZ.equals(BtczOfferService.getMakerReserveCoin(this))) return null;
+            return BtczOfferService.getMakerReserveAmount(this).add(BtczOfferService.getMakerReservePenalty(this)); // returned, or paid as the penalty
+        }
         return HavenoUtils.xmrWalletService.getOutputsAmount(offerPayload.getReserveTxKeyImages());
     }
 
