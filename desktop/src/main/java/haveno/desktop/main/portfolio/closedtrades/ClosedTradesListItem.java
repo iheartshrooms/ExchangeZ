@@ -57,7 +57,8 @@ public class ClosedTradesListItem implements FilterableListItem {
     }
 
     public BigInteger getAmount() {
-        return tradable.getOptionalAmount().orElse(null);
+        if (tradable.getOptionalAmount().isPresent()) return tradable.getOptionalAmount().get();
+        return tradable.getOffer() != null ? tradable.getOffer().getAmount() : null; // offer closed without a trade
     }
 
     public String getAmountAsString() {

@@ -20,6 +20,7 @@ package haveno.core.offer.placeoffer.tasks;
 import haveno.common.taskrunner.Task;
 import haveno.common.taskrunner.TaskRunner;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.btcz.BtczOfferService;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
 import haveno.core.offer.Offer;
@@ -130,12 +131,19 @@ public class ValidateOffer extends Task<PlaceOfferModel> {
         PaymentAccount paymentAccount = user.getPaymentAccount(offer.getMakerPaymentAccountId());
         checkArgument(paymentAccount != null, "Payment account is null. makerPaymentAccountId=" + offer.getMakerPaymentAccountId());
 
-        long maxAmount = accountAgeWitnessService.getMyTradeLimit(user.getPaymentAccount(offer.getMakerPaymentAccountId()), offer.getCounterCurrencyCode(), offer.getDirection(), offer.hasBuyerAsTakerWithoutDeposit());
-        checkArgument(offer.getAmount().longValueExact() <= maxAmount,
-                "Amount must be below maximum amount of " + HavenoUtils.atomicUnitsToXmr(maxAmount) + " XMR");
-        long minAmount = Restrictions.getMinTradeAmount().longValue();
-        checkArgument(offer.getMinAmount().longValueExact() >= minAmount,
-                "Amount must be above minimum amount of " + HavenoUtils.atomicUnitsToXmr(minAmount) + " XMR");
+        if (BtczOfferService.isBitcoinZ() && BtczOfferService.getReferencePrice(offer.getOfferPayload()) != null) {
+
+            // ExchangeZ: check the dollar limits at the BTCZ price saved in the offer, as the arbitrator did when signing it,
+            // so a posted offer isn't cancelled when the BTCZ price moves and $1 or the maximum becomes a different BTCZ amount
+            BtczOfferService.checkOfferLimits(offer.getOfferPayload());
+        } else {
+            long maxAmount = accountAgeWitnessService.getMyTradeLimit(user.getPaymentAccount(offer.getMakerPaymentAccountId()), offer.getCounterCurrencyCode(), offer.getDirection(), offer.hasBuyerAsTakerWithoutDeposit());
+            checkArgument(offer.getAmount().longValueExact() <= maxAmount,
+                    "Amount must be below maximum amount of " + HavenoUtils.formatXmr(maxAmount, true));
+            long minAmount = Restrictions.getMinTradeAmount().longValue();
+            checkArgument(offer.getMinAmount().longValueExact() >= minAmount,
+                    "Amount must be above minimum amount of " + HavenoUtils.formatXmr(minAmount, true));
+        }
         checkArgument(offer.getAmount().compareTo(offer.getMinAmount()) >= 0, "Minimum amount is larger than amount");
 
         if (!offer.isUseMarketBasedPrice()) checkArgument(offer.getPrice().isPositive(),
