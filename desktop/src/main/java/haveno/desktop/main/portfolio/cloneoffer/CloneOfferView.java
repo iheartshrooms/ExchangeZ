@@ -204,7 +204,10 @@ public class CloneOfferView extends MutableOfferView<CloneOfferViewModel> {
     }
 
     private void onClone() {
-        if (model.dataModel.hasConflictingClone()) {
+        String whyCantShare = model.dataModel.whyCantShareFunds();
+        if (whyCantShare != null) {
+            new Popup().warning(Res.get("cloneOffer.cantShare", whyCantShare)).show();
+        } else if (model.dataModel.hasConflictingClone()) {
             new Popup().warning(Res.get("cloneOffer.hasConflictingClone"))
                     .actionButtonText(Res.get("shared.yes"))
                     .onAction(this::doClone)

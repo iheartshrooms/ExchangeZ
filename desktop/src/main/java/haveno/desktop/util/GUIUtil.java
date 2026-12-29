@@ -123,6 +123,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.AnchorPane;
@@ -2444,6 +2445,44 @@ public class GUIUtil {
 
     public static void copyToClipboard(String text) {
         copyToClipboard(text, null);
+    }
+
+    static final long FIRST_CLICK_WINDOW_MS = 1500;
+
+    // Windows sometimes swallows the mouse press of the click that brings the app back from another window or monitor,
+    // so only the release arrives and the button under the pointer does nothing. Within a moment of the window getting
+    // focus back, a release over an enabled button that never saw its press clicks that button. The button's own arming
+    // means a press that did arrive is never doubled
+    public static void fireMissedFirstClicks(Scene scene) {
+        Window window = scene.getWindow();
+        if (window == null) return;
+        long[] focusedAt = {0};
+        boolean[] pressSeen = {true};
+        window.focusedProperty().addListener((observable, wasFocused, focused) -> {
+            if (focused) {
+                focusedAt[0] = System.currentTimeMillis();
+                pressSeen[0] = false;
+            }
+        });
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> pressSeen[0] = true);
+        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            boolean missed = !pressSeen[0] && System.currentTimeMillis() - focusedAt[0] < FIRST_CLICK_WINDOW_MS;
+            pressSeen[0] = true;
+            if (!missed || event.getButton() != MouseButton.PRIMARY) return;
+            ButtonBase button = buttonAt(event.getPickResult().getIntersectedNode());
+            if (button == null || button.isArmed() || button.isDisabled() || !button.isVisible()) return;
+            log.info("Clicking {} for a first click that lost its mouse press", button.getClass().getSimpleName());
+            event.consume();
+            button.fire();
+        });
+    }
+
+    @Nullable
+    static ButtonBase buttonAt(@Nullable Node node) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof ButtonBase) return (ButtonBase) n;
+        }
+        return null;
     }
 
     public static void showCopiedNotice(@Nullable Node near) {

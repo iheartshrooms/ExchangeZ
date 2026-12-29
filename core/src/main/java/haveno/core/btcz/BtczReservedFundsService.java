@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -205,6 +206,22 @@ public class BtczReservedFundsService {
     }
 
     /**
+     * Lets another offer share the funds reserved for an offer (offers that share funds, one per
+     * payment method): it gets the same reserve transaction, and the outputs stay locked until the
+     * last offer sharing them is released.
+     */
+    public synchronized BtczReservedFunds share(String sourceOfferId, String offerId) {
+        if (offerId == null || offerId.isEmpty()) throw new IllegalArgumentException("No offer id given");
+        BtczReservedFunds source = reservedFundsList.get(sourceOfferId)
+                .orElseThrow(() -> new IllegalArgumentException("No funds are reserved for offer " + sourceOfferId));
+        BtczReservedFunds shared = new BtczReservedFunds(offerId, source.getReserveTxId(), source.getReserveTxHex(), source.getInputs(), source.getDate(), source.getCoin());
+        reservedFundsList.add(shared);
+        offerIdsWithSpentFunds.remove(offerId);
+        log.info("Offer {} shares the {} funds reserved for offer {} (reserve tx {})", offerId, source.getCoin(), sourceOfferId, source.getReserveTxId());
+        return shared;
+    }
+
+    /**
      * Releases the funds reserved for an offer, e.g. when it is cancelled, so the wallet can
      * spend them again. If the node cannot be reached, the outputs are unlocked at the next
      * check instead.
@@ -215,12 +232,20 @@ public class BtczReservedFundsService {
         Optional<BtczReservedFunds> removed = reservedFundsList.remove(offerId);
         offerIdsWithSpentFunds.remove(offerId);
         removed.ifPresent(funds -> {
+            // outputs still shared with another offer stay locked for it
+            Set<BtczOutpoint> stillShared = new HashSet<>(reservedFundsList.getAllReservedOutputs());
+            List<BtczOutpoint> unlock = new ArrayList<>(funds.getInputs());
+            unlock.removeAll(stillShared);
+            if (unlock.isEmpty()) {
+                log.info("Released offer {}, whose {} funds stay reserved for the offers sharing them", offerId, funds.getCoin());
+                return;
+            }
             try {
-                getWallet(funds.getCoin()).unlockOutputs(funds.getInputs());
+                getWallet(funds.getCoin()).unlockOutputs(unlock);
                 log.info("Released {} funds reserved for offer {}", funds.getCoin(), offerId);
             } catch (RuntimeException e) {
                 log.warn("Could not unlock {} funds of offer {} now, will retry: {}", funds.getCoin(), offerId, e.toString());
-                pendingUnlocks.computeIfAbsent(funds.getCoin(), coin -> ConcurrentHashMap.newKeySet()).addAll(funds.getInputs());
+                pendingUnlocks.computeIfAbsent(funds.getCoin(), coin -> ConcurrentHashMap.newKeySet()).addAll(unlock);
             }
         });
         return removed;
@@ -299,8 +324,9 @@ public class BtczReservedFundsService {
         }
         if ((coinFunds.isEmpty() && pending.isEmpty()) || !wallet.isUsable()) return 0;
 
-        List<BtczOutpoint> reserved = new ArrayList<>();
-        coinFunds.forEach(funds -> reserved.addAll(funds.getInputs()));
+        Set<BtczOutpoint> reservedOnce = new LinkedHashSet<>(); // offers that share funds list the same outputs
+        coinFunds.forEach(funds -> reservedOnce.addAll(funds.getInputs()));
+        List<BtczOutpoint> reserved = new ArrayList<>(reservedOnce);
         if (!pending.isEmpty()) {
             List<BtczOutpoint> unlock = new ArrayList<>(pending);
             unlock.removeAll(reserved);

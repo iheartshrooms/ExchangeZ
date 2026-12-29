@@ -658,6 +658,32 @@ public class BtczOfferService {
      *
      * @see BtczReservedFundsService#signAgainIfStale(String)
      */
+    /**
+     * Lets a copy of an offer, with another payment method, share the funds reserved for the offer.
+     */
+    public void shareReserve(String sourceOfferId, String offerId) {
+        reservedFundsService.share(sourceOfferId, offerId);
+    }
+
+    /**
+     * Why an offer can't share the funds reserved for another offer, or null if it can: both must
+     * set aside the same amount in the same coin, with the same penalty, so one reserve
+     * transaction is valid for both (e.g. Zelle and Cash App, or a BTC and an LTC swap selling
+     * BTCZ; not a bank transfer and a crypto payment, whose deposits differ).
+     */
+    @Nullable
+    public static String whyCantShareReserve(Offer sourceOffer, Offer offer) {
+        if (sourceOffer.getDirection() != offer.getDirection()) return "it buys where the other sells";
+        if (!getMakerReserveCoin(sourceOffer).equals(getMakerReserveCoin(offer))) {
+            return "its trade bond is in " + getMakerReserveCoin(offer) + " instead of " + getMakerReserveCoin(sourceOffer);
+        }
+        if (!getMakerReserveAmount(sourceOffer).equals(getMakerReserveAmount(offer))
+                || !getMakerReservePenalty(sourceOffer).equals(getMakerReservePenalty(offer))) {
+            return "it needs a different trade bond or trade fee, so a different amount set aside";
+        }
+        return null;
+    }
+
     public Optional<BtczReservedFunds> signReserveAgainIfStale(String offerId) {
         return reservedFundsService.signAgainIfStale(offerId);
     }

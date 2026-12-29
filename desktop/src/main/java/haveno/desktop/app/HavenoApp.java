@@ -648,6 +648,7 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
         stage.setTitle(appName);
         stage.setScene(scene);
+        GUIUtil.fireMissedFirstClicks(scene);
         stage.setMinWidth(MIN_WINDOW_WIDTH);
         stage.setMinHeight(MIN_WINDOW_HEIGHT);
         stage.getIcons().add(ImageUtil.getApplicationIconImage());
@@ -767,6 +768,10 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
         return (MainView) viewLoader.load(MainView.class);
     }
 
+    // ExchangeZ: the shortcut windows, so a shortcut opens each only once (it also works from inside a popup now)
+    private NetworkKeyWindow networkKeyWindow;
+    private FilterWindow filterWindow;
+    private SendAlertMessageWindow alertWindow;
     private ChainCopyWindow chainCopyWindow;
 
     private void addSceneKeyEventHandler(Scene scene, Injector injector) {
@@ -776,11 +781,21 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
                 shutDownByUser();
             } else {
                 if (Utilities.isAltOrCtrlPressed(KeyCode.M, keyEvent)) {
-                    injector.getInstance(SendAlertMessageWindow.class).show();
+                    if (alertWindow == null || !alertWindow.isDisplayed()) {
+                        alertWindow = injector.getInstance(SendAlertMessageWindow.class);
+                        alertWindow.show();
+                    }
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.F, keyEvent)) {
-                    injector.getInstance(FilterWindow.class).show();
+                    if (filterWindow == null || !filterWindow.isDisplayed()) {
+                        filterWindow = injector.getInstance(FilterWindow.class);
+                        filterWindow.show();
+                    }
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.K, keyEvent)) {
-                    new NetworkKeyWindow().show(); // ExchangeZ: makes a key for the live network's privileged messages
+                    // ExchangeZ: makes a key for the live network's privileged messages
+                    if (networkKeyWindow == null || !networkKeyWindow.isDisplayed()) {
+                        networkKeyWindow = new NetworkKeyWindow();
+                        networkKeyWindow.show();
+                    }
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.B, keyEvent)) {
                     // ExchangeZ: makes an addition to the app's copy of the BitcoinZ chain, for a release
                     if (chainCopyWindow == null || !chainCopyWindow.isDisplayed()) {

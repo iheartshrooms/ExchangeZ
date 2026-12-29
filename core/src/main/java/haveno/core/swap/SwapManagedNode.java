@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.management.ManagementFactory;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -154,6 +155,20 @@ public class SwapManagedNode {
         return new File(dataDir, program.substring(0, program.length() - 1) + ".conf"); // bitcoin.conf or litecoin.conf
     }
 
+    // the cache for a node's first sync, in MB, or 0 for the node's default (450 MB)
+    static int dbCacheMb(SwapCoin coin, long totalMemoryBytes) {
+        if (coin != SwapCoin.BTC) return 0;
+        long gigabytes = totalMemoryBytes / 1_000_000_000L;
+        if (gigabytes >= 16) return 2000;
+        if (gigabytes >= 8) return 1000;
+        return 0;
+    }
+
+    private static long totalMemoryBytes() {
+        java.lang.management.OperatingSystemMXBean os = ManagementFactory.getOperatingSystemMXBean();
+        return os instanceof com.sun.management.OperatingSystemMXBean ? ((com.sun.management.OperatingSystemMXBean) os).getTotalMemorySize() : 0;
+    }
+
     // RPC only from this computer, no incoming connections, pruned; the port and address go in the chain's own section,
     // since Bitcoin Core and Litecoin Core ignore them elsewhere for test chains
     String buildSettings(String password) {
@@ -164,6 +179,10 @@ public class SwapManagedNode {
         settings.append("server=1\n");
         settings.append("listen=0\n");
         settings.append("prune=").append(PRUNE_MB).append('\n');
+        // a bigger cache makes a Bitcoin first sync much faster; since Bitcoin Core 28 a pruned node keeps it when it prunes.
+        // Only on computers with room to spare, and not for Litecoin Core 0.21, which empties it at every prune anyway
+        int dbCache = dbCacheMb(getCoin(), totalMemoryBytes());
+        if (dbCache > 0) settings.append("dbcache=").append(dbCache).append('\n');
         // a node that has just caught up has no fee estimates for a while; without a fallback it refuses to pay anything
         settings.append("fallbackfee=").append(getCoin() == SwapCoin.BTC ? "0.0002" : "0.0001").append('\n');
         settings.append("rpcuser=").append(RPC_USER).append('\n');

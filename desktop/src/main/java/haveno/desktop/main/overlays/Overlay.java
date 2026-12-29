@@ -51,6 +51,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
+import javafx.event.Event;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.HPos;
@@ -73,6 +74,7 @@ import javafx.scene.control.ScrollPane.ScrollBarPolicy;
 import javafx.scene.input.InputEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.ColumnConstraints;
@@ -319,7 +321,10 @@ public abstract class Overlay<T extends Overlay<T>> {
             if (stage != null && stage.isShowing()) {
                 if (isCentered()) numCenterOverlays--;
                 removeEffectFromBackground();
+                boolean hadFocus = stage.isFocused();
                 stage.hide();
+                SHOWING_STAGES.remove(stage);
+                if (hadFocus) giveFocusBack();
             }
             isDisplayed = false;
 
@@ -653,6 +658,7 @@ public abstract class Overlay<T extends Overlay<T>> {
                     scene.setFill(Utilities.isLinux() ? null : Color.TRANSPARENT);
 
                     setupKeyHandler(scene);
+                    forwardShortcuts(scene, rootScene);
 
                     Window window = rootScene.getWindow();
                     stage.setOnCloseRequest(event -> {
@@ -669,12 +675,15 @@ public abstract class Overlay<T extends Overlay<T>> {
                     stage.setOpacity(0);
                     stage.sizeToScene();
                     stage.show();
+                    SHOWING_STAGES.remove(stage);
+                    SHOWING_STAGES.add(stage);
                     scene.setFill(Color.TRANSPARENT); // clear transparent pixels normally once the native window exists
                     if (!stage.isShowing()) {
                         hide();
                         return;
                     }
                     constrainToScreen(scene);
+                    GUIUtil.fireMissedFirstClicks(scene);
 
                     setupInitialFocus();
 
@@ -940,6 +949,34 @@ public abstract class Overlay<T extends Overlay<T>> {
     }
 
 
+    // ExchangeZ: popup windows still showing, oldest first, so the focus goes back to the right one
+    private static final List<Stage> SHOWING_STAGES = new ArrayList<>();
+    private static boolean forwardingShortcut;
+
+    // the window keys went to closed, so they go to the popup still showing on top, or else the main window,
+    // instead of another app or nowhere (a shortcut would otherwise need a click first)
+    private void giveFocusBack() {
+        SHOWING_STAGES.removeIf(s -> !s.isShowing());
+        Window next = !SHOWING_STAGES.isEmpty() ? SHOWING_STAGES.get(SHOWING_STAGES.size() - 1) : null;
+        if (next == null && owner != null && owner.getScene() != null) next = owner.getScene().getWindow();
+        if (next != null && next.isShowing()) next.requestFocus();
+    }
+
+    // ExchangeZ: Ctrl or Alt with a letter typed while a popup has the keyboard does what it does in the main window
+    // (Ctrl+F, Ctrl+K, Ctrl+M, Ctrl+R...), so a shortcut doesn't need the popup closed first. Number shortcuts,
+    // which switch screens behind the popup, are left out
+    private static void forwardShortcuts(Scene popupScene, Scene mainScene) {
+        popupScene.addEventHandler(KeyEvent.KEY_RELEASED, event -> {
+            if (event.isConsumed() || !event.getCode().isLetterKey() || !(event.isShortcutDown() || event.isAltDown())) return;
+            forwardingShortcut = true;
+            try {
+                Event.fireEvent(mainScene, event.copyFor(mainScene, mainScene));
+            } finally {
+                forwardingShortcut = false;
+            }
+        });
+    }
+
     protected void setupKeyHandler(Scene scene) {
         // let default buttons handle Enter, retaining dismissal for windows without one
         if (!hideCloseButton) {
@@ -1185,6 +1222,8 @@ public abstract class Overlay<T extends Overlay<T>> {
         ownerInputFilter = event -> {
             // let nodes clear hover and tooltips when the pointer leaves behind a popup
             if (event.getEventType() == MOUSE_EXITED || event.getEventType() == MOUSE_EXITED_TARGET) return;
+            if (forwardingShortcut) return; // a shortcut typed in a popup, passed on to the main window
+
             event.consume();
             if (event.getEventType() == MOUSE_PRESSED && stage != null) stage.requestFocus();
         };
