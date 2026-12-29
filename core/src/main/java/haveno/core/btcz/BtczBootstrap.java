@@ -59,16 +59,26 @@ import lombok.extern.slf4j.Slf4j;
 public class BtczBootstrap {
 
     // the April 2026 release of github.com/DADzCore/bitcoinz-bootstrap-march-2026: a raw bootstrap.dat cut into parts
-    static final String BASE_URL = "https://github.com/DADzCore/bitcoinz-bootstrap-march-2026/releases/download/April-2026/";
+    static final String DADZ_URL = "https://github.com/DADzCore/bitcoinz-bootstrap-march-2026/releases/download/April-2026/";
 
-    // each part's size and SHA-256 hash, from the release's SHA256SUMS.txt; a changed release is refused
+    // ExchangeZ's own additions, made with the chain copy maker (BtczChainCopyMaker): the blocks after the copy above,
+    // each addition in a release of this repository; a bootstrap.dat is just blocks one after another, so the parts join
+    static final String EXCHANGEZ_URL = "https://github.com/iheartshrooms/ExchangeZ/releases/download/";
+
+    // each part's address, size and SHA-256 hash; a changed part is refused
     static final List<Part> PARTS = List.of(
-            new Part("bootstrap.dat.001", 1073741824L, "4e88247cd731191e534951252fc2ae200a5244aaebea638365be0dbe3eb9a831"),
-            new Part("bootstrap.dat.002", 1073741824L, "62becb1aaa7921b71f9fa74c399986d39d39ed3c1c76562f69e1ea2a7dafe761"),
-            new Part("bootstrap.dat.003", 1073741824L, "9a6739d7e033277adfd0e0ac5a02a331b2bffb1eb45dc4c5ef1fa611dcdb5835"),
-            new Part("bootstrap.dat.004", 1073741824L, "866366a9b5561bad8b97f541b9f0e416b1fcca09f141aee2b16ab2d3ce59babf"),
-            new Part("bootstrap.dat.005", 1073741824L, "2072d1cb3aba6e09e855dcaa1c87e1b30d7f5701773a8cfaa0c0aca1a101a309"),
-            new Part("bootstrap.dat.006", 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"));
+            // from the DADzCore release's SHA256SUMS.txt
+            new Part("bootstrap.dat.001", DADZ_URL + "bootstrap.dat.001", 1073741824L, "4e88247cd731191e534951252fc2ae200a5244aaebea638365be0dbe3eb9a831"),
+            new Part("bootstrap.dat.002", DADZ_URL + "bootstrap.dat.002", 1073741824L, "62becb1aaa7921b71f9fa74c399986d39d39ed3c1c76562f69e1ea2a7dafe761"),
+            new Part("bootstrap.dat.003", DADZ_URL + "bootstrap.dat.003", 1073741824L, "9a6739d7e033277adfd0e0ac5a02a331b2bffb1eb45dc4c5ef1fa611dcdb5835"),
+            new Part("bootstrap.dat.004", DADZ_URL + "bootstrap.dat.004", 1073741824L, "866366a9b5561bad8b97f541b9f0e416b1fcca09f141aee2b16ab2d3ce59babf"),
+            new Part("bootstrap.dat.005", DADZ_URL + "bootstrap.dat.005", 1073741824L, "2072d1cb3aba6e09e855dcaa1c87e1b30d7f5701773a8cfaa0c0aca1a101a309"),
+            new Part("bootstrap.dat.006", DADZ_URL + "bootstrap.dat.006", 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"));
+            // ExchangeZ additions go at the end of the list above, as the chain copy maker writes them
+
+    // the hash of the copy's last block (the DADzCore copy ends with the block of 2 April 2026, 17:38 UTC); the chain copy
+    // maker adds the blocks after it, and writes the new value with the new parts
+    public static final String LAST_BLOCK_HASH = "000002faebe22d2ffdaed480c0feeb0e49211c8d6706b2e1e93cd56ae8021f5a";
 
     static final String FILE_NAME = "bootstrap.dat";            // the name bitcoinzd imports
     static final String IMPORTED_NAME = "bootstrap.dat.old";    // the name bitcoinzd gives it once imported
@@ -80,23 +90,22 @@ public class BtczBootstrap {
     private static final int TRIES = 5;
 
     @Value
-    static class Part {
+    public static class Part {
         String name;
+        String url;
         long size;
         String sha256;
     }
 
     private final File dataDir;
-    private final String baseUrl;
     private final List<Part> parts;
 
     public BtczBootstrap(File dataDir) {
-        this(dataDir, BASE_URL, PARTS);
+        this(dataDir, PARTS);
     }
 
-    BtczBootstrap(File dataDir, String baseUrl, List<Part> parts) {
+    BtczBootstrap(File dataDir, List<Part> parts) {
         this.dataDir = dataDir;
-        this.baseUrl = baseUrl;
         this.parts = List.copyOf(parts);
     }
 
@@ -185,7 +194,7 @@ public class BtczBootstrap {
             }
             Files.move(partial.toPath(), new File(dataDir, FILE_NAME).toPath(), StandardCopyOption.REPLACE_EXISTING);
             Files.deleteIfExists(new File(dataDir, CHECKED_NAME).toPath());
-            Files.writeString(new File(dataDir, DONE_NAME).toPath(), baseUrl + "\n", StandardCharsets.UTF_8);
+            Files.writeString(new File(dataDir, DONE_NAME).toPath(), "chain copy up to block " + LAST_BLOCK_HASH + "\n", StandardCharsets.UTF_8);
             log.info("Downloaded the BitcoinZ chain copy; the node imports it at its start");
             return true;
         } catch (IOException e) {
@@ -233,7 +242,7 @@ public class BtczBootstrap {
             have = 0;
         }
         if (have == part.getSize()) return;
-        HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + part.getName()).openConnection();
+        HttpURLConnection connection = (HttpURLConnection) new URL(part.getUrl()).openConnection();
         connection.setConnectTimeout((int) Duration.ofSeconds(30).toMillis());
         connection.setReadTimeout((int) Duration.ofSeconds(60).toMillis());
         if (have > 0) connection.setRequestProperty("Range", "bytes=" + have + "-");
