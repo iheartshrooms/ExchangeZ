@@ -30,14 +30,17 @@ import haveno.common.util.Utilities;
 import haveno.core.alert.PrivateNotificationManager;
 import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
+import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OfferPayload;
 import haveno.core.offer.OpenOffer;
 import haveno.core.support.traderchat.TradeChatSession;
 import haveno.core.support.traderchat.TraderChatManager;
+import haveno.core.trade.ArbitratorTrade;
 import haveno.core.trade.Tradable;
 import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
 import haveno.core.user.Preferences;
+import haveno.core.util.FormattingUtils;
 import haveno.desktop.Navigation;
 import haveno.desktop.common.view.ActivatableViewAndModel;
 import haveno.desktop.common.view.FxmlView;
@@ -241,7 +244,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
         paymentMethodColumn.setComparator(Comparator.comparing(ClosedTradesListItem::getPaymentMethod));
         priceColumn.setComparator(Comparator.comparing(ClosedTradesListItem::getPrice, Comparator.nullsFirst(Comparator.naturalOrder())));
         deviationColumn.setComparator(Comparator.comparing(o ->
-                        o.getTradable().getOffer().isUseMarketBasedPrice() ? o.getTradable().getOffer().getMarketPriceMarginPct() : 1,
+                        o.getTradable().getOffer().isUseMarketBasedPrice() ? FormattingUtils.getAboveMarket(o.getTradable().getOffer(), o.getTradable().getOffer().getMarketPriceMarginPct()) : null,
                 Comparator.nullsFirst(Comparator.naturalOrder())));
         volumeColumn.setComparator(nullsFirstComparingAsTrade(Trade::getVolume));
         amountColumn.setComparator(Comparator.comparing(ClosedTradesListItem::getAmount, Comparator.nullsFirst(Comparator.naturalOrder())));
@@ -755,6 +758,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
                                 super.updateItem(item, empty);
                                 if (item != null && !empty) {
                                     AutoTooltipLabel directionLabel = new AutoTooltipLabel(item.getDirectionLabel());
+                                    if (!(item.getTradable() instanceof ArbitratorTrade)) GUIUtil.styleDirectionLabel(directionLabel, item.getDirection() == OfferDirection.BUY);
                                     if (item.isPrivateOffer()) GUIUtil.addCompactPrivateOfferLockIcon(directionLabel);
                                     setGraphic(directionLabel);
                                 } else {

@@ -34,7 +34,6 @@ import static haveno.core.trade.Trade.DisputeState.DISPUTE_CLOSED;
 import static haveno.core.trade.Trade.DisputeState.MEDIATION_CLOSED;
 import static haveno.core.trade.Trade.DisputeState.REFUND_REQUEST_CLOSED;
 import haveno.core.util.FormattingUtils;
-import static haveno.core.util.FormattingUtils.formatPercentagePrice;
 import static haveno.core.util.FormattingUtils.formatToPercentWithSymbol;
 import static haveno.core.util.VolumeUtil.formatVolume;
 import static haveno.core.util.VolumeUtil.formatVolumeWithCode;
@@ -112,7 +111,7 @@ public class ClosedTradableFormatter {
 
     public String getPriceDeviationAsString(Tradable tradable) {
         if (tradable.getOffer().isUseMarketBasedPrice()) {
-            return formatPercentagePrice(tradable.getOffer().getMarketPriceMarginPct());
+            return FormattingUtils.formatPriceVsMarket(FormattingUtils.getAboveMarket(tradable.getOffer(), tradable.getOffer().getMarketPriceMarginPct()));
         } else {
             return Res.get("shared.na");
         }

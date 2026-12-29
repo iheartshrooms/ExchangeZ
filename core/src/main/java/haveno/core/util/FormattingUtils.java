@@ -9,6 +9,8 @@ import haveno.core.locale.Res;
 import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.TraditionalMoney;
+import haveno.core.offer.Offer;
+import haveno.core.offer.OfferDirection;
 import haveno.core.trade.HavenoUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -249,6 +251,25 @@ public class FormattingUtils {
 
     public static String formatPercentagePrice(double value) {
         return formatToPercentWithSymbol(value);
+    }
+
+    /**
+     * ExchangeZ: an offer's price as "2.50% above market", "2.50% below market" or "At market price".
+     *
+     * @param aboveMarket how far the price is above the market price, as a fraction (negative is below)
+     */
+    public static String formatPriceVsMarket(double aboveMarket) {
+        String percent = formatToPercentWithSymbol(Math.abs(aboveMarket));
+        if (percent.equals(formatToPercentWithSymbol(0))) return Res.get("shared.vsMarket.at");
+        return Res.get(aboveMarket > 0 ? "shared.vsMarket.above" : "shared.vsMarket.below", percent);
+    }
+
+    /**
+     * ExchangeZ: how far an offer's margin puts its price above the market price. A buy offer's margin
+     * counts down from the market price and a sell offer's counts up, so the same price has opposite signs.
+     */
+    public static double getAboveMarket(Offer offer, double marginPct) {
+        return offer.getDirection() == OfferDirection.BUY ? -marginPct : marginPct;
     }
 
     public static String formatToPercent(double value) {
