@@ -202,7 +202,7 @@
     -fx-background-color: -bs-combo-popup-hover;
 }
 
-#price-feed-combo > .arrow-button > .arrow {
+#price-feed-combo > .arrow-button > .arrow, #header-wallet-combo > .arrow-button > .arrow {
     -fx-border-color: -bs-rd-font-balance-label;
 }
 

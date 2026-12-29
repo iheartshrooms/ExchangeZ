@@ -17,6 +17,8 @@
 
 package haveno.desktop.main;
 
+import javax.annotation.Nullable;
+import java.math.BigDecimal;
 import com.google.inject.Inject;
 
 import haveno.common.ThreadUtils;
@@ -835,6 +837,12 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 ? Res.get("mainView.footer.btczInfo.tooltip.managed", config.btczNetwork, btczConnectionService.getManagedNodeDataDir().getAbsolutePath()) : Res.get("mainView.footer.btczInfo.tooltip", config.btczNodeHost, String.valueOf(config.btczNodePort), config.btczNetwork);
         if (btczConnectionService.isLowOnDiskSpace()) node += "\n" + Res.get("mainView.footer.btczInfo.tooltip.lowDisk", formatGigabytes(btczConnectionService.getFreeDiskSpace()));
         return status.getMessage() == null ? node : node + "\n" + status.getMessage();
+    }
+
+    // ExchangeZ: a swap coin's US dollar price, for the header
+    @Nullable
+    BigDecimal getUsdPerCoin(String coinCode) {
+        return priceFeedService.getUsdPerCoin(coinCode);
     }
 
     List<SwapNodeService> getConfiguredSwapNodes() {
