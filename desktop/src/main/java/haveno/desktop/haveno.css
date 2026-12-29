@@ -4595,8 +4595,27 @@ textfield */
     -fx-fill: -fx-accent;
 }
 
-#price-feed-combo {
+#price-feed-combo, #header-wallet-combo {
     -fx-background-color: none;
+}
+
+/* ExchangeZ: the header's wallet choice, a coin logo and code like the price pulldown */
+#header-wallet-combo > .arrow-button {
+    -fx-background-color: none;
+}
+
+#header-wallet-combo > .list-cell {
+    -fx-text-fill: -bs-rd-font-balance;
+    -fx-font-family: "IBM Plex Sans";
+    -fx-font-size: 1.04em;
+}
+
+#header-wallet-combo:disabled {
+    -fx-opacity: 1;
+}
+
+#header-wallet-combo:disabled > .arrow-button {
+    visibility: hidden;
 }
 
 /* keep the arrow button unpainted too, or the themes' :focused fill shows as a patch around the caret */

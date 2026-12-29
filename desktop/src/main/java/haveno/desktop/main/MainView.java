@@ -17,6 +17,14 @@
 
 package haveno.desktop.main;
 
+import javafx.collections.FXCollections;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.math.RoundingMode;
+import java.math.BigDecimal;
+import haveno.desktop.main.funds.swapcoin.LtcWalletView;
+import haveno.desktop.main.funds.swapcoin.BtcWalletView;
+import haveno.core.swap.SwapCoin;
 import com.google.inject.Inject;
 import com.jfoenix.controls.JFXBadge;
 import com.jfoenix.controls.JFXComboBox;
@@ -72,6 +80,7 @@ import haveno.desktop.main.settings.SettingsView;
 import haveno.desktop.main.shared.PriceFeedComboBoxItem;
 import haveno.desktop.main.support.SupportView;
 import haveno.desktop.util.Accessibility;
+import haveno.desktop.util.CoinLogos;
 import haveno.desktop.util.DisplayUtils;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Transitions;
@@ -294,6 +303,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         HBox priceAndBalance = new HBox(marketPriceBox.second, getNavigationSeparator(), availableBalanceBox.second,
                 getNavigationSeparator(), pendingBalanceBox.second, getNavigationSeparator(), reservedBalanceBox.second);
+        if (BtczOfferService.isBitcoinZ()) addWalletChoice(priceAndBalance, marketPriceBox.second, availableBalanceBox.second, pendingBalanceBox.second, reservedBalanceBox.second);
 
         priceAndBalance.setAlignment(Pos.CENTER);
         priceAndBalance.setSpacing(12);
@@ -473,6 +483,142 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
             if (newValue != null) Tooltip.install(vBox, newValue);
         });
         return new Tuple2<>(balanceDisplay, vBox);
+    }
+
+    // ExchangeZ: which wallet the header shows, BitcoinZ or a swap coin's (Bitcoin, Litecoin), chosen in a list with the
+    // coins' logos; a swap coin shows its US dollar price and its wallet's balances in place of BitcoinZ's
+    private final StringProperty coinPrice = new SimpleStringProperty("");
+    private final StringProperty coinAvailable = new SimpleStringProperty("");
+    private final StringProperty coinPending = new SimpleStringProperty("");
+    private final StringProperty coinReserved = new SimpleStringProperty("");
+    private final ExecutorService coinWalletExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "HeaderCoinWallet");
+        thread.setDaemon(true);
+        return thread;
+    });
+    @Nullable
+    private volatile SwapNodeService shownSwapNode;
+
+    private void addWalletChoice(HBox priceAndBalance, Node btczPriceBox, Node btczAvailableBox, Node btczPendingBox, Node btczReservedBox) {
+        List<String> coins = new ArrayList<>(List.of("BTCZ"));
+        for (SwapNodeService node : model.getConfiguredSwapNodes()) coins.add(node.getCoin().name());
+
+        ComboBox<String> walletComboBox = new JFXComboBox<>(FXCollections.observableArrayList(coins));
+        walletComboBox.setId("header-wallet-combo");
+        walletComboBox.setPrefWidth(118); // as wide as a logo and a coin code, not stretched
+        walletComboBox.setMaxWidth(118);
+        walletComboBox.setCellFactory(list -> getCoinListCell());
+        walletComboBox.setButtonCell(getCoinListCell());
+        walletComboBox.getSelectionModel().select(0);
+        walletComboBox.setDisable(coins.size() == 1); // only BitcoinZ: the logo shows which wallet, with nothing to choose
+        Tooltip.install(walletComboBox, new Tooltip(Res.get("mainView.wallet.choose")));
+
+        VBox coinPriceBox = getCoinInfoBox(coinPrice, Res.get("mainView.wallet.coinPrice"), null);
+        VBox coinAvailableBox = getCoinInfoBox(coinAvailable, Res.get("mainView.balance.available"), this::openShownCoinWallet);
+        VBox coinPendingBox = getCoinInfoBox(coinPending, Res.get("mainView.balance.pending.short"), this::openShownCoinWallet);
+        VBox coinReservedBox = getCoinInfoBox(coinReserved, Res.get("mainView.balance.reserved.short"), this::openShownCoinWallet);
+        List<Node> btczBoxes = List.of(btczPriceBox, btczAvailableBox, btczPendingBox, btczReservedBox);
+        List<Node> coinBoxes = List.of(coinPriceBox, coinAvailableBox, coinPendingBox, coinReservedBox);
+        for (int i = 0; i < btczBoxes.size(); i++) {
+            int index = priceAndBalance.getChildren().indexOf(btczBoxes.get(i));
+            priceAndBalance.getChildren().add(index + 1, coinBoxes.get(i));
+            showNode(coinBoxes.get(i), false);
+        }
+        priceAndBalance.getChildren().add(0, walletComboBox);
+        priceAndBalance.getChildren().add(1, getNavigationSeparator());
+
+        walletComboBox.valueProperty().addListener((observable, oldValue, coin) -> {
+            boolean btcz = coin == null || "BTCZ".equals(coin);
+            btczBoxes.forEach(node -> showNode(node, btcz));
+            coinBoxes.forEach(node -> showNode(node, !btcz));
+            shownSwapNode = btcz ? null : model.getConfiguredSwapNodes().stream().filter(node -> node.getCoin().name().equals(coin)).findFirst().orElse(null);
+            coinPrice.set("");
+            coinAvailable.set("");
+            coinPending.set("");
+            coinReserved.set("");
+            refreshCoinWallet();
+        });
+        UserThread.runPeriodically(this::refreshCoinWallet, 10);
+    }
+
+    private static void showNode(Node node, boolean shown) {
+        node.setVisible(shown);
+        node.setManaged(shown);
+    }
+
+    private ListCell<String> getCoinListCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(String coin, boolean empty) {
+                super.updateItem(coin, empty);
+                if (empty || coin == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    setText(coin);
+                    setGraphic(CoinLogos.logo(coin, 22));
+                    setGraphicTextGap(8);
+                }
+            }
+        };
+    }
+
+    private VBox getCoinInfoBox(StringProperty value, String caption, @Nullable Runnable onClick) {
+        Label valueLabel = new Label();
+        valueLabel.getStyleClass().add("nav-balance-display");
+        valueLabel.setMinWidth(Region.USE_PREF_SIZE);
+        valueLabel.textProperty().bind(value);
+        Label captionLabel = new Label(caption);
+        captionLabel.getStyleClass().add("nav-balance-label");
+        VBox box = new VBox(valueLabel, captionLabel);
+        box.getStyleClass().add("nav-balance-box");
+        box.setAlignment(Pos.CENTER_LEFT);
+        if (onClick != null) {
+            box.getStyleClass().add("nav-balance-box-clickable");
+            box.setPickOnBounds(true);
+            box.setOnMouseClicked(e -> onClick.run());
+        }
+        return box;
+    }
+
+    private void openShownCoinWallet() {
+        SwapNodeService node = shownSwapNode;
+        if (node == null) return;
+        navigation.navigateTo(MainView.class, FundsView.class, node.getCoin() == SwapCoin.BTC ? BtcWalletView.class : LtcWalletView.class);
+    }
+
+    // the shown swap coin's price and balances, asked for off the user thread
+    private void refreshCoinWallet() {
+        SwapNodeService node = shownSwapNode;
+        if (node == null) return;
+        String code = node.getCoin().name();
+        BigDecimal usd = model.getUsdPerCoin(code);
+        coinPrice.set(code + "/USD: " + (usd == null ? Res.get("shared.na") : usd.toPlainString()));
+        coinWalletExecutor.execute(() -> {
+            String available, pending, reserved;
+            try {
+                if (!node.isReady()) {
+                    available = pending = reserved = Res.get("mainView.wallet.notSynced");
+                } else {
+                    available = formatCoin(node.getSendableBalance(), code);
+                    pending = formatCoin(node.getPendingBalance(), code);
+                    reserved = formatCoin(node.getReservedBalance(), code);
+                }
+            } catch (RuntimeException e) {
+                available = pending = reserved = Res.get("shared.na");
+            }
+            String a = available, p = pending, r = reserved;
+            UserThread.execute(() -> {
+                if (shownSwapNode != node) return;
+                coinAvailable.set(a);
+                coinPending.set(p);
+                coinReserved.set(r);
+            });
+        });
+    }
+
+    private static String formatCoin(long satoshis, String code) {
+        return new BigDecimal(satoshis).movePointLeft(8).setScale(8, RoundingMode.DOWN).stripTrailingZeros().toPlainString() + " " + code;
     }
 
     private static boolean isDescendantOf(EventTarget target, Node ancestor) {
@@ -788,13 +934,19 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
     }
 
 
-    // shows a node's status in a footer label, in the error style while the node has a problem
+    // shows a node's status in a footer label, in the error style while the node has a problem, after the coin's logo
+    // in a ring coloured by the status (green synced, yellow starting or syncing, red unavailable)
     private void bindNodeStatusLabel(Label label,
+                                     String coinCode,
                                      ReadOnlyObjectProperty<BtczNodeStatus> statusProperty,
                                      Function<BtczNodeStatus, String> text,
                                      Function<BtczNodeStatus, String> tooltip) {
         label.setId("footer-pane");
+        CoinLogos.StatusLogo statusLogo = new CoinLogos.StatusLogo(coinCode, 14);
+        label.setGraphic(statusLogo);
+        label.setGraphicTextGap(6);
         Consumer<BtczNodeStatus> showStatus = status -> {
+            statusLogo.show(status);
             label.setText(text.apply(status));
             label.setTooltip(new Tooltip(tooltip.apply(status)));
             boolean problem = status.getState() == BtczNodeStatus.State.WRONG_NETWORK
@@ -940,13 +1092,13 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         // BTCZ node status, with the node, network and any problem in a tooltip
         Label btczInfoLabel = new Label();
-        bindNodeStatusLabel(btczInfoLabel, model.getBtczNodeStatus(), model::formatBtczFooter, model::getBtczInfoTooltip);
+        bindNodeStatusLabel(btczInfoLabel, "BTCZ", model.getBtczNodeStatus(), model::formatBtczFooter, model::getBtczInfoTooltip);
 
         // the nodes of the coins the user has set up for atomic swaps, the same way
         List<Label> swapInfoLabels = new ArrayList<>();
         for (SwapNodeService swapNode : model.getConfiguredSwapNodes()) {
             Label swapInfoLabel = new Label();
-            bindNodeStatusLabel(swapInfoLabel, swapNode.statusProperty(), status -> model.formatSwapFooter(swapNode.getCoin(), status),
+            bindNodeStatusLabel(swapInfoLabel, swapNode.getCoin().name(), swapNode.statusProperty(), status -> model.formatSwapFooter(swapNode.getCoin(), status),
                     status -> model.getSwapNodeInfoTooltip(swapNode.getCoin(), status));
             swapInfoLabels.add(swapInfoLabel);
         }

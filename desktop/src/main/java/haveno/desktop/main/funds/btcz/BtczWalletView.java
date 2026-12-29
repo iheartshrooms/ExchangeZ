@@ -299,7 +299,8 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
         if ("send".equals(tx.getCategory()) && isEscrowDeposit(tx)) return Res.get("funds.btcz.tx.escrowDeposit");
         switch (tx.getCategory()) {
             case "receive":
-                return Res.get("funds.btcz.tx.received");
+                // not in the balance until a block holds it
+                return tx.getConfirmations() > 0 ? Res.get("funds.btcz.tx.received") : Res.get("funds.btcz.tx.incoming");
             case "send":
                 return Res.get("funds.btcz.tx.sent");
             case "generate":

@@ -48,6 +48,7 @@ import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
@@ -342,6 +343,20 @@ public class PriceFeedService {
         }
         httpClient.cancelPendingRequest();
         requestInProgress.set(false);
+    }
+
+    /**
+     * ExchangeZ: what one coin (e.g. "BTC" or "LTC") costs in US dollars, worked out from the BTCZ
+     * prices (the US dollar price of BTCZ over its price in that coin), or null without recent
+     * prices for both.
+     */
+    @Nullable
+    public BigDecimal getUsdPerCoin(String coinCode) {
+        BigDecimal usdPerBtcz = getBtczUsdPrice();
+        MarketPrice coinPrice = cache.get(coinCode);
+        if (usdPerBtcz == null || coinPrice == null || !coinPrice.isExternallyProvidedPrice() || !coinPrice.isPriceAvailable() || coinPrice.getPrice() <= 0) return null;
+        if (coinPrice.getTimestampMs() < Instant.now().toEpochMilli() - BtczOfferService.MAX_USD_PRICE_AGE_MS) return null;
+        return usdPerBtcz.divide(BigDecimal.valueOf(coinPrice.getPrice()), 2, RoundingMode.HALF_UP);
     }
 
     // the BTCZ price in US dollars from the price servers, if not older than BitcoinZ offers allow

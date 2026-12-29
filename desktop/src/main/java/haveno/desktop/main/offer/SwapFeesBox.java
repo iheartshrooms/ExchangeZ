@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
@@ -72,7 +73,7 @@ public class SwapFeesBox extends VBox {
     private final SwapNodes swapNodes;
     private final Consumer<AtomicSwapAccount> onBondCoinChanged;
     private final ComboBox<String> bondCoinComboBox;
-    private final Label feesLabel, warningLabel;
+    private final Label feesLabel, warningLabel, balanceLabel;
     private final Hyperlink useBtczLink;
     private final HBox warningBox;
     private final Map<SwapCoin, Long> spendFees = new ConcurrentHashMap<>();
@@ -107,6 +108,13 @@ public class SwapFeesBox extends VBox {
         });
         bondCoinComboBox.setOnAction(e -> onBondCoinSelected(bondCoinComboBox.getSelectionModel().getSelectedItem()));
 
+        // ExchangeZ: the swap coin's wallet in this app, so a trader sees what they can lock without opening the wallet
+        balanceLabel = new Label();
+        balanceLabel.setWrapText(true);
+        balanceLabel.setMaxWidth(800);
+        balanceLabel.setMinHeight(Region.USE_PREF_SIZE);
+        balanceLabel.getStyleClass().add("swap-wallet-balance");
+
         feesLabel = new Label();
         feesLabel.setWrapText(true);
         feesLabel.setMaxWidth(800);
@@ -125,7 +133,7 @@ public class SwapFeesBox extends VBox {
         });
         warningBox = new HBox(12, warningLabel, useBtczLink);
 
-        getChildren().addAll(title, bondCoinBox.first, feesLabel, warningBox);
+        getChildren().addAll(title, balanceLabel, bondCoinBox.first, feesLabel, warningBox);
         show(false);
     }
 
@@ -181,6 +189,7 @@ public class SwapFeesBox extends VBox {
     private void refresh() {
         if (account == null) return;
         SwapCoin coin = SwapCoin.valueOf(account.getSingleTradeCurrency().getCode());
+        loadBalance(coin);
         BigDecimal usdPerBtcz = BtczOfferService.getCurrentUsdPrice();
         Long spendFee = spendFees.get(coin);
         if (spendFee == null) {
@@ -236,6 +245,37 @@ public class SwapFeesBox extends VBox {
 
     private static String format(BigInteger amount) {
         return BtczAmounts.format(amount);
+    }
+
+    // the wallet's balance, asked for off the user thread (at most one request waiting)
+    private final AtomicBoolean balanceQueued = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void loadBalance(SwapCoin coin) {
+        SwapNodeService node = swapNodes.get(coin);
+        if (node == null) {
+            balanceLabel.setText(Res.get("offer.swap.balance.noNode", coin.getDisplayName()));
+            return;
+        }
+        if (!balanceQueued.compareAndSet(false, true)) return;
+        EXECUTOR.execute(() -> {
+            balanceQueued.set(false);
+            String text;
+            try {
+                if (!node.isReady()) {
+                    text = Res.get("offer.swap.balance.noNode", coin.getDisplayName());
+                } else {
+                    long sendable = node.getSendableBalance();
+                    long pending = node.getPendingBalance();
+                    text = Res.get("offer.swap.balance", coin.getDisplayName(), SwapCoin.toCoinString(sendable) + " " + coin.name());
+                    if (pending > 0) text += " " + Res.get("offer.swap.balance.incoming", SwapCoin.toCoinString(pending) + " " + coin.name());
+                }
+            } catch (RuntimeException e) {
+                log.warn("Could not get the {} wallet's balance: {}", coin.getDisplayName(), e.getMessage());
+                text = Res.get("offer.swap.balance.noNode", coin.getDisplayName());
+            }
+            String shown = text;
+            UserThread.execute(() -> balanceLabel.setText(shown));
+        });
     }
 
     // the node's fee estimate, asked for off the user thread
