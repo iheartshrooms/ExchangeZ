@@ -43,10 +43,12 @@ import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.AtomicSwapAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.validation.XmrValidator;
+import haveno.core.swap.PaymentAutoConfirmService;
 import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.user.AutoConfirmSettings;
 import haveno.core.user.Cookie;
 import haveno.core.user.CookieKey;
 import haveno.core.user.DontShowAgainLookup;
@@ -505,6 +507,55 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         displayCurrenciesGridRowIndex = row + 1;
     }
 
+    // ExchangeZ: automatic confirmation of BTC and LTC payments, for each coin whose node is set up
+    private void addAutoConfirmCryptoOptions(GridPane grid) {
+        List<SwapCoin> coins = new ArrayList<>();
+        for (SwapNodeService node : swapNodes.getConfigured()) {
+            if (preferences.findAutoConfirmSettings(node.getCoin().name()).isPresent()) coins.add(node.getCoin());
+        }
+        if (coins.isEmpty()) return;
+        int row = displayCurrenciesGridRowIndex;
+        TitledGroupBg titledGroupBg = addTitledGroupBg(grid, row, 1 + 2 * coins.size(), Res.get("setting.preferences.autoConfirmCrypto"), Layout.GROUP_DISTANCE);
+        GridPane.setColumnSpan(titledGroupBg, 2);
+        Label info = addMultilineLabel(grid, row, Res.get("setting.preferences.autoConfirmCrypto.info"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
+        GridPane.setColumnSpan(info, 2);
+        for (SwapCoin coin : coins) {
+            AutoConfirmSettings settings = preferences.findAutoConfirmSettings(coin.name()).get();
+            ToggleButton enabled = addSlideToggleButton(grid, ++row, Res.get("setting.preferences.autoConfirmCrypto.enabled", coin.name()));
+            GridPane.setColumnSpan(enabled, 2);
+            enabled.setSelected(settings.isEnabled());
+            enabled.setOnAction(e -> preferences.setAutoConfEnabled(coin.name(), enabled.isSelected()));
+
+            int min = PaymentAutoConfirmService.getMinConfirmations(coin);
+            InputTextField confirmations = addInputTextField(grid, ++row, Res.get("setting.preferences.autoConfirmCrypto.confirmations", coin.name(), min));
+            confirmations.setValidator(new IntegerValidator(min, 1000));
+            confirmations.setText(String.valueOf(Math.max(min, settings.getRequiredConfirmations())));
+            confirmations.focusedProperty().addListener((observable, wasFocused, focused) -> {
+                if (focused) return;
+                if (confirmations.getValidator().validate(confirmations.getText()).isValid) {
+                    preferences.setAutoConfRequiredConfirmations(coin.name(), Integer.parseInt(confirmations.getText().trim()));
+                } else {
+                    confirmations.setText(String.valueOf(Math.max(min, settings.getRequiredConfirmations())));
+                }
+            });
+
+            InputTextField limit = addInputTextField(grid, row, Res.get("setting.preferences.autoConfirmCrypto.limit"));
+            GridPane.setColumnIndex(limit, 1);
+            limit.setText(HavenoUtils.formatXmr(settings.getTradeLimit()));
+            limit.focusedProperty().addListener((observable, wasFocused, focused) -> {
+                if (focused) return;
+                try {
+                    long value = HavenoUtils.parseXmr(limit.getText().trim()).longValueExact();
+                    if (value <= 0) throw new NumberFormatException("not above zero");
+                    preferences.setAutoConfTradeLimit(coin.name(), value);
+                } catch (RuntimeException e) {
+                    limit.setText(HavenoUtils.formatXmr(settings.getTradeLimit()));
+                }
+            });
+        }
+        displayCurrenciesGridRowIndex = row + 1;
+    }
+
     // saves a payout address once its node says it is valid on this network; an empty field goes back to the app's wallet
     private void onSwapPayoutAddressEdited(String coin, InputTextField field) {
         String address = field.getText() == null ? "" : field.getText().trim();
@@ -554,6 +605,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         root.add(currenciesGridPane, 2, 0, 2, 1);
         boolean swapPayoutsShown = BtczOfferService.isBitcoinZ() && swapNodes != null && btczWallet != null;
         if (swapPayoutsShown) addSwapPayoutOptions(currenciesGridPane);
+        if (swapPayoutsShown) addAutoConfirmCryptoOptions(currenciesGridPane);
 
         TitledGroupBg titledGroupBg = addTitledGroupBg(currenciesGridPane, displayCurrenciesGridRowIndex, 8,
                 Res.get("setting.preferences.currenciesInList"), hideXmrAutoConf && !swapPayoutsShown ? 0.0 : Layout.GROUP_DISTANCE);

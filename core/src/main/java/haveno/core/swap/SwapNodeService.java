@@ -578,6 +578,57 @@ public class SwapNodeService implements ReserveWallet {
     }
 
     /**
+     * Starts watching an address, also finding payments to it since the given time (seconds since
+     * 1970) where the watch-only wallet can look back; a legacy watch-only wallet (Litecoin Core
+     * 0.21) only watches from now on, since its rescan would read the whole chain.
+     */
+    public void watchAddressSince(String address, long sinceSeconds) {
+        if (!isDescriptorWatchWallet()) {
+            watchAddress(address);
+            return;
+        }
+        String descriptor = nodeClient.call("getdescriptorinfo", "addr(" + address + ")").getAsJsonObject().get("descriptor").getAsString();
+        JsonObject request = new JsonObject();
+        request.addProperty("desc", descriptor);
+        request.addProperty("timestamp", sinceSeconds);
+        JsonArray requests = new JsonArray();
+        requests.add(request);
+        JsonObject result = watchClient.call("importdescriptors", requests).getAsJsonArray().get(0).getAsJsonObject();
+        if (!result.get("success").getAsBoolean()) throw new IllegalStateException("Could not watch " + address + ": " + result);
+    }
+
+    /**
+     * A transaction the watch-only wallet knows (it pays or spends a watched address), as the
+     * node's gettransaction result: confirmations, time first seen, hex and more.
+     */
+    public Optional<JsonObject> getWatchedTransaction(String txid) {
+        try {
+            return Optional.of(watchClient.call("gettransaction", txid, true).getAsJsonObject());
+        } catch (BtczRpcException e) {
+            if (e.getRpcErrorCode() == null || e.getRpcErrorCode() != BtczRpcException.RPC_INVALID_ADDRESS_OR_KEY) throw e;
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * What a transaction pays an address, in the coin's smallest units.
+     */
+    public long getAmountPaidTo(String txHex, String address) {
+        long total = 0;
+        for (JsonElement element : decodeTransaction(txHex).getAsJsonArray("vout")) {
+            JsonObject output = element.getAsJsonObject();
+            JsonObject script = output.getAsJsonObject("scriptPubKey");
+            boolean toAddress = script.has("address") && address.equals(script.get("address").getAsString());
+            // Litecoin Core 0.21 lists an "addresses" array, as older Bitcoin Core did
+            if (!toAddress && script.has("addresses")) {
+                for (JsonElement listed : script.getAsJsonArray("addresses")) toAddress |= address.equals(listed.getAsString());
+            }
+            if (toAddress) total += SwapCoin.toSatoshis(output.get("value"));
+        }
+        return total;
+    }
+
+    /**
      * Unspent outputs paying a watched address with at least the given confirmations.
      */
     public List<SwapOutput> getWatchedOutputs(String address, int minConfirmations) {

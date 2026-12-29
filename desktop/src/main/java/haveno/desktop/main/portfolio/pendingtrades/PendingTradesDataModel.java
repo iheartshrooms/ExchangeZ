@@ -43,6 +43,7 @@ import haveno.core.support.dispute.DisputeManager;
 import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.dispute.mediation.MediationManager;
 import haveno.core.support.traderchat.TraderChatManager;
+import haveno.core.swap.PaymentAutoConfirmService;
 import haveno.core.trade.BuyerTrade;
 import haveno.core.trade.SellerTrade;
 import haveno.core.trade.Trade;
@@ -132,6 +133,10 @@ public class PendingTradesDataModel extends ActivatableDataModel {
     // Constructor, initialization
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // ExchangeZ: what the automatic check of a BTC or LTC payment found, for the seller
+    @Getter
+    private final PaymentAutoConfirmService paymentAutoConfirmService;
+
     @Inject
     public PendingTradesDataModel(TradeManager tradeManager,
                                   XmrWalletService xmrWalletService,
@@ -147,6 +152,7 @@ public class PendingTradesDataModel extends ActivatableDataModel {
                                   WalletPasswordWindow walletPasswordWindow,
                                   OfferUtil offerUtil,
                                   CoreDisputesService disputesService,
+                                  PaymentAutoConfirmService paymentAutoConfirmService,
                                   @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter formatter) {
         this.tradeManager = tradeManager;
         this.xmrWalletService = xmrWalletService;
@@ -162,6 +168,7 @@ public class PendingTradesDataModel extends ActivatableDataModel {
         this.walletPasswordWindow = walletPasswordWindow;
         this.offerUtil = offerUtil;
         this.disputesService = disputesService;
+        this.paymentAutoConfirmService = paymentAutoConfirmService;
         this.btcFormatter = formatter;
 
         tradesListChangeListener = change -> onListChanged();
