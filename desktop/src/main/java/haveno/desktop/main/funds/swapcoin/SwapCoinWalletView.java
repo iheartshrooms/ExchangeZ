@@ -279,7 +279,8 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
     private static String typeText(BtczWalletTx tx) {
         switch (tx.getCategory()) {
             case "receive":
-                return Res.get("funds.btcz.tx.received");
+                // not in the balance until a block holds it
+                return tx.getConfirmations() > 0 ? Res.get("funds.btcz.tx.received") : Res.get("funds.btcz.tx.incoming");
             case "send":
                 return Res.get("funds.btcz.tx.sent");
             case "generate":
