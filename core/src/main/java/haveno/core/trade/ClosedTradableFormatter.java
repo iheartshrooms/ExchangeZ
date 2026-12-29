@@ -62,7 +62,14 @@ public class ClosedTradableFormatter {
     }
 
     public String getAmountAsString(Tradable tradable) {
-        return tradable.getOptionalAmount().map(HavenoUtils::formatXmr).orElse("");
+        if (tradable.getOptionalAmount().isPresent()) return HavenoUtils.formatXmr(tradable.getOptionalAmount().get());
+        // an offer closed without a trade shows the amount it offered, as a range if it had a minimum
+        if (isOpenOffer(tradable) && tradable.getOffer() != null) {
+            String amount = HavenoUtils.formatXmr(tradable.getOffer().getAmount());
+            if (!tradable.getOffer().isRange()) return amount;
+            return HavenoUtils.formatXmr(tradable.getOffer().getMinAmount()) + " - " + amount;
+        }
+        return "";
     }
 
     public String getTotalAmountWithVolumeAsString(BigInteger totalTradeAmount, Volume volume) {
