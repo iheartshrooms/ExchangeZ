@@ -2748,4 +2748,10 @@ public class GUIUtil {
 
         return new Tuple2<>(qrCodeWrapper, qrCodeImageView);
     }
+
+    // ExchangeZ: colours a buy or sell word green or red, for what the user does
+    public static void styleDirectionLabel(Label label, boolean buy) {
+        label.getStyleClass().removeAll("direction-buy", "direction-sell");
+        label.getStyleClass().add(buy ? "direction-buy" : "direction-sell");
+    }
 }

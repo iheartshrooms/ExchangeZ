@@ -5164,3 +5164,13 @@ textfield */
 .practice-banner .practice-banner-choice {
     -fx-font-size: 0.9em;
 }
+
+/* ExchangeZ: buy and sell words in the Trades tables, in the colours of the open trades badges */
+.table-view .table-row-cell .table-cell .label.direction-buy {
+    -fx-text-fill: ladder(-bs-background-color, derive(-bs-buy, 15%) 49%, #2f7a3a 50%);
+    -fx-font-weight: bold;
+}
+.table-view .table-row-cell .table-cell .label.direction-sell {
+    -fx-text-fill: ladder(-bs-background-color, derive(-bs-sell, 35%) 49%, #b23a2b 50%);
+    -fx-font-weight: bold;
+}

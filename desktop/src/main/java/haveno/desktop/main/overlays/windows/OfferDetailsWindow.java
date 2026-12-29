@@ -286,8 +286,7 @@ public class OfferDetailsWindow extends Overlay<OfferDetailsWindow> {
             Price price = offer.getPrice();
             if (offer.isUseMarketBasedPrice()) {
                 addConfirmationLabelLabel(gridPane, ++rowIndex, priceLabel, FormattingUtils.formatPrice(price) +
-                        " " + Res.get("offerDetailsWindow.distance",
-                        FormattingUtils.formatPercentagePrice(offer.getMarketPriceMarginPct())));
+                        " (" + FormattingUtils.formatPriceVsMarket(FormattingUtils.getAboveMarket(offer, offer.getMarketPriceMarginPct())) + ")");
             } else {
                 addConfirmationLabelLabel(gridPane, ++rowIndex, priceLabel, FormattingUtils.formatPrice(price));
             }

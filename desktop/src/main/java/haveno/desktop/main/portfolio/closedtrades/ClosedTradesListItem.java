@@ -102,12 +102,15 @@ public class ClosedTradesListItem implements FilterableListItem {
     }
 
     public String getDirectionLabel() {
+        String currencyCode = tradable.getOffer().getCounterCurrencyCode();
+        return DisplayUtils.getDirectionWithCode(getDirection(), currencyCode);
+    }
+
+    public OfferDirection getDirection() {
         Offer offer = tradable.getOffer();
-        OfferDirection direction = closedTradableManager.wasMyOffer(offer) || tradable instanceof ArbitratorTrade
+        return closedTradableManager.wasMyOffer(offer) || tradable instanceof ArbitratorTrade
                 ? offer.getDirection()
                 : offer.getMirroredDirection();
-        String currencyCode = tradable.getOffer().getCounterCurrencyCode();
-        return DisplayUtils.getDirectionWithCode(direction, currencyCode);
     }
 
     public boolean isPrivateOffer() {

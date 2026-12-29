@@ -811,6 +811,7 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
                                 if (item != null) {
                                     if (model.isDeactivated(item)) getStyleClass().add("offer-disabled");
                                     AutoTooltipLabel directionLabel = new AutoTooltipLabel(model.getDirectionLabel(item));
+                                    GUIUtil.styleDirectionLabel(directionLabel, item.getOffer().isBuyOffer());
                                     if (item.getOffer().isPrivateOffer()) GUIUtil.addCompactPrivateOfferLockIcon(directionLabel);
                                     setGraphic(directionLabel);
                                 } else {

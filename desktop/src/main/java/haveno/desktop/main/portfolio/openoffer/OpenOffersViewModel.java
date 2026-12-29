@@ -108,13 +108,15 @@ class OpenOffersViewModel extends ActivatableWithDataModel<OpenOffersDataModel> 
     String getPriceDeviation(OpenOfferListItem item) {
         Offer offer = item.getOffer();
         return priceUtil.getMarketBasedPrice(offer, offer.getMirroredDirection())
-                .map(FormattingUtils::formatPercentagePrice)
+                .map(margin -> FormattingUtils.formatPriceVsMarket(FormattingUtils.getAboveMarket(offer, margin)))
                 .orElse("");
     }
 
     Double getPriceDeviationAsDouble(OpenOfferListItem item) {
         Offer offer = item.getOffer();
-        return priceUtil.getMarketBasedPrice(offer, offer.getMirroredDirection()).orElse(0d);
+        return priceUtil.getMarketBasedPrice(offer, offer.getMirroredDirection())
+                .map(margin -> FormattingUtils.getAboveMarket(offer, margin))
+                .orElse(0d);
     }
 
     String getVolume(OpenOfferListItem item) {
