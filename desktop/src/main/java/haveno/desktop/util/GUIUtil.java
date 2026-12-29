@@ -73,6 +73,10 @@ import haveno.desktop.main.account.AccountView;
 import haveno.desktop.main.account.content.traditionalaccounts.TraditionalAccountsView;
 import haveno.desktop.main.overlays.popups.Popup;
 import haveno.network.p2p.P2PService;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.Hyperlink;
 import javafx.animation.AnimationTimer;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
@@ -1711,6 +1715,50 @@ public class GUIUtil {
         }
     }
 
+    /**
+     * ExchangeZ: a column of transaction IDs, each a link to the transaction on a block explorer
+     * (where one is known), shortened in the middle when the column is narrow, with the whole ID in
+     * its tooltip and "Copy" on right-click.
+     */
+    public static <S> TableColumn<S, S> transactionIdColumn(String title, Function<S, String> txId, Function<String, Optional<String>> explorerUrl) {
+        TableColumn<S, S> column = new TableColumn<>(title);
+        column.setMinWidth(140);
+        column.getProperties().put(AUTO_FIT_MAX_KEY, 520d); // a whole 64-character ID
+        column.getProperties().put(SHRINK_FIRST_KEY, true);
+        column.getProperties().put(AUTO_FIT_CONTENT_KEY, true);
+        column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
+        column.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(S item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(null);
+                setGraphic(null);
+                setContextMenu(null);
+                String id = empty || item == null ? null : txId.apply(item);
+                if (id == null || id.isEmpty()) return;
+                Optional<String> url = explorerUrl.apply(id);
+                Labeled shown;
+                if (url.isPresent()) {
+                    Hyperlink link = new Hyperlink(id);
+                    link.setOnAction(e -> openWebPage(url.get(), false));
+                    link.setTooltip(new Tooltip(Res.get("funds.tx.openInExplorer", id)));
+                    shown = link;
+                } else {
+                    shown = new Label(id);
+                    shown.setTooltip(new Tooltip(id));
+                }
+                shown.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+                shown.setMinWidth(0);
+                shown.setMaxWidth(Double.MAX_VALUE);
+                MenuItem copy = new MenuItem(Res.get("shared.copyToClipboard"));
+                copy.setOnAction(e -> copyToClipboard(id, shown));
+                setContextMenu(new ContextMenu(copy));
+                setGraphic(shown);
+            }
+        });
+        return column;
+    }
+
     public static void applyTableStyle(TableView<?> tableView) {
         applyTableStyle(tableView, true);
     }
@@ -1721,8 +1769,13 @@ public class GUIUtil {
         applyColumnAutoFit(tableView);
     }
 
-    // ExchangeZ: a column grows to fit its heading and what its rows show, up to this width
+    // ExchangeZ: a column grows to fit its heading and what its rows show, up to this width, or up to the width a
+    // column sets under AUTO_FIT_MAX_KEY in its properties (e.g. one showing whole transaction IDs)
     private static final double AUTO_FIT_MAX_COLUMN_WIDTH = 320;
+    public static final String AUTO_FIT_MAX_KEY = "exchangez.autoFitMaxWidth";
+    public static final String SHRINK_FIRST_KEY = "exchangez.autoFitShrinkFirst";
+    // a column whose cells are measured by their text or graphic, not the width the cell was laid out at
+    public static final String AUTO_FIT_CONTENT_KEY = "exchangez.autoFitContent";
     // cells stretching their content to the column (e.g. full-width buttons) ask for about this much, so they don't count
     private static final double AUTO_FIT_FILL_WIDTH = 1000;
     // the heading's side padding and room for the sort arrow
@@ -1736,6 +1789,7 @@ public class GUIUtil {
             tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         }
         AtomicBoolean fittedToRows = new AtomicBoolean(false);
+        AtomicReference<double[]> lastNeeded = new AtomicReference<>();
         Runnable fit = () -> {
             if (fittedToRows.get() || tableView.getSkin() == null || tableView.getWidth() <= 0) return;
             List<TableCell<?, ?>> cells = new ArrayList<>();
@@ -1747,21 +1801,34 @@ public class GUIUtil {
             for (int i = 0; i < columns.size(); i++) {
                 TableColumn<T, ?> column = columns.get(i);
                 double width = getColumnHeaderWidth(column);
+                double maxWidth = column.getProperties().get(AUTO_FIT_MAX_KEY) instanceof Double max ? max : AUTO_FIT_MAX_COLUMN_WIDTH;
+                boolean measureContent = Boolean.TRUE.equals(column.getProperties().get(AUTO_FIT_CONTENT_KEY));
                 for (TableCell<?, ?> cell : cells) {
                     if (cell.getTableColumn() != column) continue;
-                    double cellWidth = cell.prefWidth(-1);
-                    if (cellWidth < AUTO_FIT_FILL_WIDTH) width = Math.max(width, Math.min(cellWidth, AUTO_FIT_MAX_COLUMN_WIDTH));
+                    double cellWidth = measureContent ? getCellContentWidth(cell) : cell.prefWidth(-1);
+                    if (cellWidth < AUTO_FIT_FILL_WIDTH) width = Math.max(width, Math.min(cellWidth, maxWidth));
                 }
                 needed[i] = Math.min(column.getMaxWidth(), Math.max(column.getMinWidth(), width));
                 column.setPrefWidth(needed[i]);
             }
+            lastNeeded.set(needed.clone());
             shareTableWidth(tableView, columns, needed);
             if (!cells.isEmpty()) fittedToRows.set(true);
+        };
+        // a table sized to its values (AUTO_FIT_CONTENT_KEY) shares the width out again when the window changes size, so
+        // a wider window shows more of the values that were shortened instead of widening every column alike
+        Runnable reshare = () -> {
+            double[] needed = lastNeeded.get();
+            List<TableColumn<T, ?>> columns = new ArrayList<>(tableView.getVisibleLeafColumns());
+            if (needed == null || needed.length != columns.size() || tableView.getWidth() <= 0) return;
+            if (columns.stream().noneMatch(column -> Boolean.TRUE.equals(column.getProperties().get(AUTO_FIT_CONTENT_KEY)))) return;
+            shareTableWidth(tableView, columns, needed.clone());
         };
         InvalidationListener later = obs -> UserThread.runAfter(fit, 300, TimeUnit.MILLISECONDS);
         tableView.skinProperty().addListener(later);
         tableView.widthProperty().addListener((observable, oldWidth, newWidth) -> {
             if (oldWidth.doubleValue() <= 0 && newWidth.doubleValue() > 0) later.invalidated(null);
+            else if (Math.abs(newWidth.doubleValue() - oldWidth.doubleValue()) >= 1) UserThread.runAfter(reshare, 200, TimeUnit.MILLISECONDS);
         });
         tableView.itemsProperty().addListener((observable, oldItems, newItems) -> {
             if (newItems != null) newItems.addListener(later);
@@ -1784,6 +1851,24 @@ public class GUIUtil {
             minSum += columns.get(i).getMinWidth();
         }
         if (neededSum <= 0 || available <= minSum) return;
+        // too narrow: columns that shorten their text well (SHRINK_FIRST_KEY, e.g. addresses and transaction IDs) give
+        // up their width first, so short values like dates and amounts stay whole
+        if (neededSum > available) {
+            double spare = 0;
+            for (int i = 0; i < columns.size(); i++) {
+                if (Boolean.TRUE.equals(columns.get(i).getProperties().get(SHRINK_FIRST_KEY))) spare += needed[i] - columns.get(i).getMinWidth();
+            }
+            double cut = Math.min(spare, neededSum - available);
+            if (cut > 0) {
+                for (int i = 0; i < columns.size(); i++) {
+                    TableColumn<T, ?> column = columns.get(i);
+                    if (!Boolean.TRUE.equals(column.getProperties().get(SHRINK_FIRST_KEY))) continue;
+                    double share = (needed[i] - column.getMinWidth()) / spare;
+                    needed[i] -= cut * share;
+                    neededSum -= cut * share;
+                }
+            }
+        }
         TableView.ResizeFeatures<T> features = new TableView.ResizeFeatures<>(tableView, null, 0.0);
         for (int i = 0; i < columns.size(); i++) {
             TableColumn<T, ?> column = columns.get(i);
@@ -1796,6 +1881,19 @@ public class GUIUtil {
             }
             features.setColumnWidth(column, Math.min(column.getMaxWidth(), width));
         }
+    }
+
+    // the width a cell's text or graphic needs whole, with the cell's padding
+    private static double getCellContentWidth(TableCell<?, ?> cell) {
+        double width;
+        if (cell.getGraphic() != null) {
+            width = cell.getGraphic().prefWidth(-1);
+        } else {
+            Text text = new Text(cell.getText() == null ? "" : cell.getText());
+            text.setFont(cell.getFont());
+            width = text.getLayoutBounds().getWidth();
+        }
+        return width + cell.snappedLeftInset() + cell.snappedRightInset() + 4;
     }
 
     private static double getColumnHeaderWidth(TableColumn<?, ?> column) {

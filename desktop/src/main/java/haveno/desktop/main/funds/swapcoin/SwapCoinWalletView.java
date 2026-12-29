@@ -17,6 +17,9 @@
 
 package haveno.desktop.main.funds.swapcoin;
 
+import java.util.Optional;
+import haveno.core.btcz.BtczPaymentProof;
+import haveno.common.config.Config;
 import com.google.inject.Inject;
 import haveno.common.Timer;
 import haveno.common.UserThread;
@@ -241,19 +244,23 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
 
     private VBox createHistory() {
         TableView<BtczWalletTx> table = new TableView<>(transactions);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY); // before the style, so the columns fit their content
         GUIUtil.applyTableStyle(table);
         table.getStyleClass().add("non-interactive-table");
         table.setPlaceholder(new AutoTooltipLabel(Res.get("funds.swapCoin.tx.none", name())));
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.getColumns().add(column(Res.get("funds.btcz.tx.date"), 160,
+        table.getColumns().add(column(Res.get("funds.btcz.tx.date"), 130,
                 tx -> DisplayUtils.formatDateTime(new Date(tx.getTime() * 1000))));
         table.getColumns().add(column(Res.get("funds.btcz.tx.type"), 110, SwapCoinWalletView::typeText));
         table.getColumns().add(column(Res.get("funds.swapCoin.tx.amount", code()), 120, tx -> BtczAmounts.format(tx.getAmount())));
         table.getColumns().add(column(Res.get("funds.swapCoin.tx.fee", code()), 90,
                 tx -> tx.getFee() == null ? "" : BtczAmounts.format(tx.getFee().negate())));
         table.getColumns().add(column(Res.get("funds.btcz.tx.confirmations"), 100, tx -> String.valueOf(tx.getConfirmations())));
-        table.getColumns().add(column(Res.get("funds.btcz.tx.address"), 260, tx -> tx.getAddress() == null ? "" : tx.getAddress()));
-        table.getColumns().add(column(Res.get("funds.btcz.tx.id"), 260, BtczWalletTx::getTxid));
+        TableColumn<BtczWalletTx, String> addressColumn = column(Res.get("funds.btcz.tx.address"), 160, tx -> tx.getAddress() == null ? "" : tx.getAddress());
+        addressColumn.getProperties().put(GUIUtil.SHRINK_FIRST_KEY, true); // an address shortens well, so it gives up width first
+        table.getColumns().add(addressColumn);
+        table.getColumns().add(GUIUtil.transactionIdColumn(Res.get("funds.btcz.tx.id"), BtczWalletTx::getTxid,
+                // a public block explorer for the coin; none off the live network, where it wouldn't be found
+                txId -> Config.baseCurrencyNetwork().isMainnet() ? BtczPaymentProof.getExplorerUrl(code(), txId) : Optional.empty()));
         VBox.setVgrow(table, Priority.ALWAYS);
 
         Label title = new Label(Res.get("funds.swapCoin.tx.title", name()));
@@ -264,6 +271,7 @@ public abstract class SwapCoinWalletView extends ActivatableView<VBox, Void> {
     private static TableColumn<BtczWalletTx, String> column(String title, double minWidth, Function<BtczWalletTx, String> value) {
         TableColumn<BtczWalletTx, String> column = new TableColumn<>(title);
         column.setMinWidth(minWidth);
+        column.getProperties().put(GUIUtil.AUTO_FIT_CONTENT_KEY, true); // sized to the values, so none is cut off
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(value.apply(cell.getValue())));
         return column;
     }

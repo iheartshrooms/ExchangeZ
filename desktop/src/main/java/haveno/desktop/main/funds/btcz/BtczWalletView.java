@@ -17,6 +17,9 @@
 
 package haveno.desktop.main.funds.btcz;
 
+import java.util.Optional;
+import haveno.core.user.Preferences;
+import haveno.common.config.Config;
 import com.google.inject.Inject;
 import haveno.common.Timer;
 import haveno.common.UserThread;
@@ -64,6 +67,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -122,6 +126,7 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     private ClosedTradableManager closedTradableManager;
     private FailedTradesManager failedTradesManager;
     private final Set<String> escrowAddresses = new HashSet<>();
+    private Preferences preferences;
 
     @Inject
     public BtczWalletView(BtczWalletService walletService, BtczConnectionService connectionService) {
@@ -134,6 +139,12 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     public void setAccountPasswordCheck(CoreAccountService accountService, WalletPasswordWindow walletPasswordWindow) {
         this.accountService = accountService;
         this.walletPasswordWindow = walletPasswordWindow;
+    }
+
+    // set by Guice: the block explorer for transaction links
+    @Inject
+    public void setPreferences(Preferences preferences) {
+        this.preferences = preferences;
     }
 
     // set by Guice: the trades whose escrow addresses the history must never offer to copy
@@ -249,11 +260,11 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
 
     private VBox createHistory() {
         TableView<BtczWalletTx> table = new TableView<>(transactions);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY); // before the style, so the columns fit their content
         GUIUtil.applyTableStyle(table);
         table.getStyleClass().add("non-interactive-table");
         table.setPlaceholder(new AutoTooltipLabel(Res.get("funds.btcz.tx.none")));
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.getColumns().add(column(Res.get("funds.btcz.tx.date"), 160,
+        table.getColumns().add(column(Res.get("funds.btcz.tx.date"), 130,
                 tx -> DisplayUtils.formatDateTime(new Date(tx.getTime() * 1000))));
         table.getColumns().add(column(Res.get("funds.btcz.tx.type"), 110, this::typeText));
         table.getColumns().add(column(Res.get("funds.btcz.tx.amount"), 120, tx -> BtczAmounts.format(tx.getAmount())));
@@ -261,7 +272,7 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
                 tx -> tx.getFee() == null ? "" : BtczAmounts.format(tx.getFee().negate())));
         table.getColumns().add(column(Res.get("funds.btcz.tx.confirmations"), 100, tx -> String.valueOf(tx.getConfirmations())));
         table.getColumns().add(addressColumn());
-        table.getColumns().add(column(Res.get("funds.btcz.tx.id"), 260, BtczWalletTx::getTxid));
+        table.getColumns().add(GUIUtil.transactionIdColumn(Res.get("funds.btcz.tx.id"), BtczWalletTx::getTxid, this::explorerUrl));
         VBox.setVgrow(table, Priority.ALWAYS);
 
         Label title = new Label(Res.get("funds.btcz.tx.title"));
@@ -273,8 +284,15 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     private static TableColumn<BtczWalletTx, String> column(String title, double minWidth, Function<BtczWalletTx, String> value) {
         TableColumn<BtczWalletTx, String> column = new TableColumn<>(title);
         column.setMinWidth(minWidth);
+        column.getProperties().put(GUIUtil.AUTO_FIT_CONTENT_KEY, true); // sized to the values, so none is cut off
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(value.apply(cell.getValue())));
         return column;
+    }
+
+    // the transaction on the block explorer chosen in the settings; none off the live network, where it wouldn't be found
+    private Optional<String> explorerUrl(String txId) {
+        if (preferences == null || !Config.baseCurrencyNetwork().isMainnet() || preferences.getBlockChainExplorer() == null) return Optional.empty();
+        return Optional.of(preferences.getBlockChainExplorer().txUrl + txId);
     }
 
     private String typeText(BtczWalletTx tx) {
@@ -366,7 +384,9 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
     // an escrow address is never shown outright: it only ever takes a trade's deposits, and coins sent there later are lost
     private TableColumn<BtczWalletTx, BtczWalletTx> addressColumn() {
         TableColumn<BtczWalletTx, BtczWalletTx> column = new TableColumn<>(Res.get("funds.btcz.tx.address"));
-        column.setMinWidth(260);
+        column.setMinWidth(160);
+        column.getProperties().put(GUIUtil.SHRINK_FIRST_KEY, true); // an address shortens well, so it gives up width first
+        column.getProperties().put(GUIUtil.AUTO_FIT_CONTENT_KEY, true);
         column.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
         column.setCellFactory(col -> new TableCell<>() {
             @Override
@@ -377,6 +397,7 @@ public class BtczWalletView extends ActivatableView<VBox, Void> {
                 if (empty || tx == null || tx.getAddress() == null) return;
                 if (!isEscrowDeposit(tx)) {
                     setText(tx.getAddress());
+                    setTextOverrun(OverrunStyle.CENTER_ELLIPSIS); // the start and end of an address are what people compare
                     return;
                 }
                 Label warning = new Label(Res.get("funds.btcz.tx.escrowAddress"));
