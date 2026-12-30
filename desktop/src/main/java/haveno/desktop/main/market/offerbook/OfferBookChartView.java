@@ -1112,7 +1112,7 @@ public class OfferBookChartView extends ActivatableViewAndModel<VBox, OfferBookC
             if (!isPlotted) priceText = isAsk ? priceText + " \u25B8" : "\u25C2 " + priceText;
             priceChip = chipBox(addChip(priceText, x, plot.getMaxY() + xAxis.getTickLength(), plot));
             String percentText = offer != null ? model.getPriceAsPercentage(offer.offer)
-                    : isMarketPrice || chartMarketPrice <= 0 ? "" : FormattingUtils.formatPercentagePrice(Math.abs(price / chartMarketPrice - 1));
+                    : isMarketPrice || chartMarketPrice <= 0 ? "" : FormattingUtils.formatPriceVsMarket(price / chartMarketPrice - 1);
             if (!percentText.isEmpty()) percentChip = chipBox(addChip(percentText, x, plot.getMinY() - DEVIATION_TICK_HEIGHT - CHIP_HEIGHT, plot));
             if (offer != null) {
                 // the depth up to the offer reads on the volume axis at its height, pinned to the top past the scale

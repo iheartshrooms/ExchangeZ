@@ -60,6 +60,14 @@ Nothing you need to do. A network upgrade changes how BitcoinZ transactions are 
 
 Yes, but for now only English is fully up to date. The other languages came with the app ExchangeZ was built from: some of their texts still describe that app, and newer ones are in English. That's why ExchangeZ starts in English and marks the others "(partly translated)" under **Settings → Preferences → Language**. If anything is unclear in another language, switch back to English. If you'd like to help translate, see [Contributing](https://github.com/iheartshrooms/ExchangeZ/blob/master/docs/CONTRIBUTING.md#translations).
 
+## Can I use a public node for Bitcoin and Litecoin instead of downloading them?
+
+Not yet. Syncing your own Bitcoin and Litecoin nodes can take days, so version 0.3.0 is planned to let traders use public servers for swaps instead. Until then, version 0.2.2 gives the Bitcoin node more memory so it syncs faster on computers with 8 GB of memory or more.
+
+Arbitrators will still need their own nodes, because their app checks every offer's proof of funds and every trade bond against their own node, and a public server could give wrong answers. An arbitrator only needs a Bitcoin or Litecoin node for swaps whose trade bond is in that coin. With just the BitcoinZ node, you can arbitrate every trade whose trade bonds are in BTCZ, including all trades for money, while the other nodes keep syncing in the background.
+
 ## Where do I get help?
+
+The **Help** button at the top right of ExchangeZ has links to this guide, the community chats and bug reports, and opens your log file.
 
 Ask on [Telegram](https://t.me/bitcoinzcommunity) or [Discord](https://discord.gg/K59mxyf), or report a bug on [GitHub](https://github.com/iheartshrooms/ExchangeZ/issues).

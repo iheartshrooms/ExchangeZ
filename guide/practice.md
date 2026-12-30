@@ -66,9 +66,9 @@ The menu in the banner sets how the robots behave:
 
 A robot that behaves badly does one of the things real traders sometimes do: as a buyer, it never pays, marks the payment sent without paying, or pays too little; as a seller, it never confirms your payment; or it simply stops answering. It decides when the trade starts, so changing the setting affects new trades.
 
-When that happens, open a dispute, as in a real trade (see [Disputes](disputes.md)). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows **Open dispute**. You can also open one sooner with **Ctrl+O** (**Cmd+O** on a Mac) on the trade under **Trades → Open trades**.
+When that happens, open a dispute, as in a real trade (see [Disputes](disputes.md)). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows **Open dispute**. You can also open one sooner with **Ctrl+O** (**Cmd+O** on a Mac) on the trade under **My trades → Open trades**.
 
-The robot arbitrator greets you in the dispute chat under **Support → Arbitration**, and decides about a minute later. It explains why, and the trader who broke the rules loses their trade bond to the other, as with a real arbitrator.
+The robot arbitrator greets you in the dispute chat under **Disputes → My disputes**, and decides about a minute later. It explains why, and the trader who broke the rules loses their trade bond to the other, as with a real arbitrator.
 
 It works the other way too: if you don't do your part in time (pay, or confirm the robot's payment), a well-behaved robot opens a dispute itself, and the robot arbitrator rules for the robot.
 
@@ -88,7 +88,7 @@ Arbitrators settle disputes on ExchangeZ. To try it, choose **Practice as an arb
 
 As the arbitrator, you don't trade. Two robot traders trade with each other instead, and your app signs their offers and checks their trade bonds, as a real arbitrator's app does. Set **Robots always behave badly** in the banner to get disputes sooner: in each trade, one robot breaks a rule (as in the list above) and the other keeps to the rules.
 
-When a robot opens a dispute, it shows under **Support → Arbitrator's disputes**, once for each trader (you settle the trade once, then close the other trader's copy too). Each robot tells you its side in the dispute chat:
+When a robot opens a dispute, it shows under **Disputes → Arbitrator's disputes**, once for each trader (you settle the trade once, then close the other trader's copy too). Each robot tells you its side in the dispute chat:
 
 - The one that kept to the rules gives its evidence, such as a payment confirmation or a screenshot of its account.
 - The one that broke the rules makes vague claims without proof, or says nothing at all.

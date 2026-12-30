@@ -309,6 +309,10 @@
     -fx-image: url("../../images/settings.png");
 }
 
+#image-help {
+    -fx-image: url("../../images/help.png");
+}
+
 #image-fiat-logo {
     -fx-image: url("../../images/fiat_logo_light_mode.png");
 }

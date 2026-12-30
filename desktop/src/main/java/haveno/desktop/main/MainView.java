@@ -67,6 +67,7 @@ import haveno.desktop.main.account.AccountView;
 import haveno.desktop.main.funds.FundsView;
 import haveno.desktop.main.funds.deposit.DepositView;
 import haveno.desktop.main.funds.transactions.TransactionsView;
+import haveno.desktop.main.help.HelpView;
 import haveno.desktop.main.market.MarketView;
 import haveno.desktop.main.market.offerbook.OfferBookChartView;
 import haveno.desktop.main.offer.BuyOfferView;
@@ -234,6 +235,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         ToggleButton supportButton = new SecondaryNavButton(SupportView.class, Res.get("mainView.menu.support"), "image-support");
         ToggleButton accountButton = new SecondaryNavButton(AccountView.class, Res.get("mainView.menu.account"), "image-account");
         ToggleButton settingsButton = new SecondaryNavButton(SettingsView.class, Res.get("mainView.menu.settings"), "image-settings");
+        ToggleButton helpButton = new SecondaryNavButton(HelpView.class, Res.get("mainView.menu.help"), "image-help");
 
         StackPane portfolioButtonWithBadge = createNotificationButton(portfolioButton, model.getUnreadPortfolio(),
                 Res.get("notification.trade.unreadUpdates"), model.getOpenTradeCount());
@@ -262,6 +264,8 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
                         accountButton.fire();
                     } else if (Utilities.isAltOrCtrlPressed(KeyCode.DIGIT7, keyEvent)) {
                         settingsButton.fire();
+                    } else if (Utilities.isAltOrCtrlPressed(KeyCode.DIGIT9, keyEvent)) {
+                        helpButton.fire();
                     }
                 });
             }
@@ -319,7 +323,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         }};
         navPane.setAlignment(Pos.CENTER);
 
-        HBox secondaryNav = new HBox(supportButtonWithDot, accountButton, settingsButtonWithBadge);
+        HBox secondaryNav = new HBox(supportButtonWithDot, accountButton, settingsButtonWithBadge, helpButton);
         secondaryNav.getStyleClass().add("nav-secondary");
         secondaryNav.setAlignment(Pos.CENTER_RIGHT);
         secondaryNav.setPickOnBounds(false);

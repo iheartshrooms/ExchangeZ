@@ -385,7 +385,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         GridPane.setMargin(nrOfOffersLabel, new Insets(10, 0, 0, 0));
         root.getChildren().add(nrOfOffersLabel);
 
-        offerListListener = c -> UserThread.execute(() -> nrOfOffersLabel.setText(Res.get("offerbook.nrOffers", model.getOfferList().size())));
+        offerListListener = c -> UserThread.execute(() -> nrOfOffersLabel.setText(getNrOfOffersText()));
 
         // Fixes incorrect ordering of Available offers:
         // https://github.com/bisq-network/bisq-desktop/issues/588
@@ -396,6 +396,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     @Override
     protected void activate() {
+        tableView.refresh(); // recheck which offers can be taken, as payment methods may have changed on another screen
 
         updateCurrencyCellFactory();
         currencyComboBox.setOnShowing(e -> updateCurrencyCellFactory());
@@ -520,7 +521,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         });
 
         model.getOfferList().addListener(offerListListener);
-        nrOfOffersLabel.setText(Res.get("offerbook.nrOffers", model.getOfferList().size()));
+        nrOfOffersLabel.setText(getNrOfOffersText());
         filtersHideOffersSubscriber = EasyBind.subscribe(model.filtersHideOffers, hides ->
                 GUIUtil.updateFilterPlaceholder(tableView, hides));
 
@@ -758,6 +759,12 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     // UI actions
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // ExchangeZ: names the listed offers as their makers would, e.g. "Buy offers" on the Sell tab, for people used to exchanges
+    private String getNrOfOffersText() {
+        String key = model.getDirection() == OfferDirection.SELL ? "offerbook.nrOffers.buyOffers" : "offerbook.nrOffers.sellOffers";
+        return Res.get(key, model.getOfferList().size());
+    }
+
     private void onCreateOffer() {
         if (model.canCreateOrTakeOffer()) {
             if (!model.hasPaymentAccountForCurrency()) {
@@ -987,7 +994,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     private AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> getPriceColumn() {
         AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>("") {
             {
-                setMinWidth(130);
+                setMinWidth(250); // room for the price and "(2.50% above market)"
             }
         };
         column.getStyleClass().add("number-column");

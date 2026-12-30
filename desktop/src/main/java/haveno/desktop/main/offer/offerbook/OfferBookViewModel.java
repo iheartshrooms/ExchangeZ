@@ -79,7 +79,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigInteger;
 import java.math.RoundingMode;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -240,7 +239,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
 
             final Optional<OfferBookListItem> highestMarketPriceMarginOffer = filteredItems.stream()
                     .filter(o -> o.getOffer().isUseMarketBasedPrice())
-                    .max(Comparator.comparing(o -> new DecimalFormat("#0.00").format(o.getOffer().getMarketPriceMarginPct() * 100).length()));
+                    .max(Comparator.comparing(o -> formatMarketPriceMarginPct(o.getOffer()).length()));
 
             highestMarketPriceMarginOffer.ifPresent(offerBookListItem -> maxPlacesForMarketPriceMargin.set(formatMarketPriceMarginPct(offerBookListItem.getOffer()).length()));
         };
@@ -502,8 +501,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     }
 
     String getPriceAsPercentage(OfferBookListItem item) {
-        return getMarketBasedPrice(item.getOffer())
-                .map(price -> "(" + FormattingUtils.formatPercentagePrice(price) + ")")
+        return priceUtil.getAboveMarket(item.getOffer())
+                .map(above -> "(" + FormattingUtils.formatPriceVsMarket(above) + ")")
                 .orElse("");
     }
 
@@ -514,7 +513,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     String formatMarketPriceMarginPct(Offer offer) {
         String postFix = "";
         if (offer.isUseMarketBasedPrice()) {
-            postFix = " (" + FormattingUtils.formatPercentagePrice(offer.getMarketPriceMarginPct()) + ")";
+            postFix = " (" + FormattingUtils.formatPriceVsMarket(FormattingUtils.getAboveMarket(offer, offer.getMarketPriceMarginPct())) + ")";
         }
 
         return postFix;

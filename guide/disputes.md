@@ -14,13 +14,13 @@ Open a dispute if:
 - Your trade partner stopped answering in trader chat.
 - Something is wrong: a payment from a different name, a wrong amount, or a request to pay outside the trade.
 
-When the deadline passes, the trade screen shows an **Open dispute** button. In an emergency you can open one sooner: select the trade under **Trades → Open trades** and press **Ctrl+O** or **Alt+O** (**Cmd+O** on a Mac).
+When the deadline passes, the trade screen shows an **Open dispute** button. In an emergency you can open one sooner: select the trade under **My trades → Open trades** and press **Ctrl+O** or **Alt+O** (**Cmd+O** on a Mac).
 
 A dispute needs both trade bonds in escrow and confirmed. If a trade fails before that, the arbitrator handles it as a failed trade instead. See [Penalties](fees.md#penalties).
 
 ## What happens
 
-1. The trade stops, and the arbitrator joins. Follow the dispute under **Support → Arbitration**, where you chat with the arbitrator.
+1. The trade stops, and the arbitrator joins. Follow the dispute under **Disputes → My disputes**, where you chat with the arbitrator.
 2. The arbitrator reads the trade's details and the trader chat, and may ask you for proof, like a screenshot of your bank statement or a payment's transaction ID.
 3. The arbitrator decides how the escrow is paid out and signs that payout. A trader's app checks it against the ruling and adds its signature: two of the three keys the escrow needs.
 

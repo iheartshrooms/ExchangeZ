@@ -365,10 +365,10 @@ class OfferBookChartViewModel extends ActivatableViewModel {
                 : maxPlacesForSellPrice.get());
     }
 
-    // The offer's percent from the market price for its taker, the value of the offer book's price column.
+    // How far the offer's price is above or below the market price, as on the offer book's price column.
     public String getPriceAsPercentage(Offer offer) {
-        return priceUtil.getMarketBasedPrice(offer, offer.getMirroredDirection())
-                .map(FormattingUtils::formatPercentagePrice)
+        return priceUtil.getAboveMarket(offer)
+                .map(FormattingUtils::formatPriceVsMarket)
                 .orElse("");
     }
 

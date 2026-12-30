@@ -60,7 +60,8 @@ When ExchangeZ starts, it starts its BitcoinZ node, and stops it when you close 
 
 - The first time, the node downloads about 770 MB of files BitcoinZ needs to work (the same files every Zcash-family wallet uses). ExchangeZ checks each file's fingerprint before using it.
 - Then it downloads a copy of the BitcoinZ blockchain made by the BitcoinZ community (about 6.2 GB), which is much faster than getting it block by block from other nodes. ExchangeZ checks each piece's fingerprint, and the node checks every block in it as it reads it, so a bad copy can't slip anything past it. If you close ExchangeZ during the download, it carries on from where it stopped next time.
-- The node then reads the copy, checks every block and adds it to its chain, and syncs the newest blocks from other nodes. This still takes a few hours. You can trade once the status bar says **synced**.
+- The node then reads the copy, checks every block and adds it to its chain, and syncs the newest blocks from other nodes. This still takes a few hours, and the status bar shows roughly how long is left. You can trade once it says **synced**.
+- Each coin's logo in the status bar has a coloured ring: **green** when its node is synced, **yellow** while it starts or syncs, and **red** when it isn't running or can't be reached.
 - You need about 15 GB free for the first start, even with **Save disk space** on: the copy and the node's own blocks are both on disk for a while, and the node keeps the whole blockchain until this first sync is done. **Save disk space** then deletes the old blocks the next time you start ExchangeZ. With less room, the node skips the copy and syncs from other nodes instead.
 
 Go to **Settings → Network info** to see your nodes. Under **Your nodes** you see the BitcoinZ node and, if you set them up, the Bitcoin and Litecoin nodes, each with its status.
@@ -90,6 +91,8 @@ Go to **Wallet → BitcoinZ**. Send BTCZ to the address shown under **Your Bitco
 - The address starts with **t**. You can also send coins from a shielded (**z**) address to it.
 - Every address the wallet shows stays yours. After an address receives coins, the wallet shows a new one, for your privacy.
 - Coins show as **Incoming** until they are confirmed on the blockchain, which takes a few minutes.
+- Click a transaction ID to open it on a block explorer, or right-click it to copy it.
+- The top right of the window shows the price and your balance for one coin. Use the coin menu there to switch between BTCZ, BTC and LTC, and click a balance to open that wallet.
 
 Sellers need the BTCZ they sell plus their trade bond and fee. Buyers need BTCZ for their trade bond and fee. See [Fees and trade bonds](fees.md).
 

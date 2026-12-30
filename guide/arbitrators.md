@@ -42,7 +42,7 @@ If you run ExchangeZ as a background service (the daemon), use the `registerdisp
 
 ## Handling a dispute
 
-Disputes appear under **Support**, in your arbitrator tab.
+Disputes appear under **Disputes**, in your arbitrator tab.
 
 1. **Read the trade.** Open the dispute's contract to see the amount, price, payment method and both traders' payment details.
 2. **Read the chats.** The trader chat between the two traders, and the dispute chat with you.
@@ -60,11 +60,11 @@ Your app signs the payout. A trader's app checks it against your ruling, adds it
 
 ## Penalties
 
-When a trade fails before both trade bonds are in escrow, for example because a trader walked away during setup, your app keeps it under **Trades → Failed**.
+When a trade fails before both trade bonds are in escrow, for example because a trader walked away during setup, your app keeps it under **My trades → Failed**.
 
 Right-click it and choose **Penalize … by publishing reserve tx** for the trader at fault. This broadcasts their proof of funds: 25% of their trade bond goes as the penalty (97.5% to the float fund, 2.5% to you), and the rest goes back to them.
 
-The same menu is under **Support → Signed Offers**, for a maker who spent the coins their offer had set aside.
+The same menu is under **Disputes → Signed offers**, for a maker who spent the coins their offer had set aside.
 
 Only apply a penalty when a trader really backed out or cheated. A network problem isn't cheating.
 

@@ -18,9 +18,9 @@ The code is published here. The live ExchangeZ network (its seed nodes, network 
 
 ## Status
 
-- **Working:** the live network (from 0.2), trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac.
+- **Working:** the live network (from 0.2), trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac. New in 0.2.2: offers with several payment methods and automatic confirmation of Bitcoin and Litecoin payments (both still to be tried on the live network).
 - **Not tested yet:** the first complete trades on the live network (being done now), the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
-- **Still to do:** BTCZ ⇄ Monero trades, offers with several payment methods, swaps without your own Bitcoin or Litecoin node, swap watchers, automatic confirmation of Bitcoin and Litecoin payments, an independent security and legal review, and a phone app (after 1.0).
+- **Still to do:** BTCZ ⇄ Monero trades, swaps without your own Bitcoin or Litecoin node, swap watchers, an independent security and legal review, and a phone app (after 1.0).
 
 ## Download and install
 
