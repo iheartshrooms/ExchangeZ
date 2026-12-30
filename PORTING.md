@@ -6,7 +6,7 @@ Finished work is not listed here: each step is described in its pull request, an
 
 ## Where things stand
 
-ExchangeZ 0.2 runs on the live BitcoinZ network: trading BTCZ for money (2-of-3 escrow with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app (with the community chain copy for a fast first sync), practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. The [README](README.md) has the current status.
+ExchangeZ 0.2 runs on the live BitcoinZ network: trading BTCZ for money (2-of-3 escrow with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app (with the community chain copy for a fast first sync), practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. 0.2.2 added a faster and safer first sync (one node syncing at a time, the computer kept awake, progress with time left, more frequent saves), offers with several payment methods, automatic confirmation of BTC and LTC payments, and clearer wallet and trade screens. The [README](README.md) has the current status.
 
 ## Now, alongside the next release: live-network shakedown
 
@@ -18,21 +18,7 @@ Testing, no new features: the checks that only the live network can do, before m
 - The price server against the live CoinGecko and CoinMarketCap sites (tested so far with simulated answers and under Apache).
 - Anything these turn up is fixed in 0.2.x releases.
 
-## Next release (0.2.2): faster, safer first sync and smoother controls
-
-These came from the first long sync on a home Windows computer (December 2026), which took many hours and lost progress at each close until 0.2.1.
-
-1. **BitcoinZ start-up shown as "starting", not an error:** while `bitcoinzd` loads ("Loading block index", "Rewinding blocks if needed", "Verifying blocks") its RPC answers error -28; the status bar shows the step it is on instead of an error code.
-2. **One sync at a time:** the Bitcoin and Litecoin nodes (only needed for swaps) wait until the BitcoinZ node is synced before they start, so a first start doesn't run three syncs on one disk.
-3. **Keep the computer awake while syncing:** ExchangeZ stops the computer going to sleep (not the screen turning off) while a node it runs is syncing.
-4. **Progress and time left:** the status bar shows how far a sync is and roughly how long is left, e.g. "BitcoinZ: 42%, about 3 hours left".
-5. **BitcoinZ saves its progress more often:** `bitcoinzd` writes its sync progress only when its memory cache (450 MB by default) fills, once a day or when it stops, so a crash or power cut can lose hours; a smaller cache, or asking it to save every so often, keeps that to minutes, at some cost to speed.
-6. **More memory for a Bitcoin or Litecoin first sync:** a larger cache while catching up makes those syncs much faster, safe now that closing the app no longer cuts the nodes off (0.2.1).
-7. **Shortcuts that always open, clicks that work the first time:** the shortcut windows (Ctrl+F, Ctrl+K, Ctrl+M, Ctrl+R) sometimes don't open, and some buttons need a second click. Likely cause: a popup or notification window keeps the keyboard focus, so keys go to it and the first click only brings the main window back, and new windows wait behind an open popup. Fix: the shortcuts work while a popup is open, the admin windows open at once and in front, and the main window gets the focus back when a popup closes.
-8. **Offers with several payment methods** (requested for ExchangeZ): a maker ticks the other payment methods of the same kind they also accept (for example Zelle and Cash App, or a BTC swap and an LTC swap), and the app posts one linked copy of the offer for each. The copies share one set of reserved funds, each shows in its own method's list, and when one is taken the others are removed. This switches on, for BitcoinZ, Haveno's "offers that share funds" (cloned offers), which ExchangeZ turned off because a BitcoinZ offer reserves its own coins: the reserved coins, the arbitrator's check of them and the removal of the other copies once those coins are spent all have to work for copies sharing one reserve. Limit: a maker buying BTCZ by swap puts their bond in BTC or LTC, so a BTC swap copy and an LTC swap copy can't share one reserve.
-9. **Automatic confirmation of crypto payments** (requested for ExchangeZ): in a trade paid with BTC or LTC as a payment method (not a swap), the seller's app checks the buyer's payment with the seller's own node for that coin, and confirms "Payment received" once the transaction the buyer named pays at least the trade's amount to the seller's address in the trade, is newer than the trade, isn't the proof of another trade, and has enough confirmations. Off by default, per coin, with the confirmations to wait for (at least 2 for BTC, 6 for LTC) and a largest trade amount. Anything else is left to the seller, who is told what didn't match; bank and cash payments always stay manual, and no block explorer website is trusted for it.
-
-## After that: bigger sync improvements
+## Next: bigger sync improvements
 
 1. **The chain copy for nodes that are far behind,** not only empty ones: a node thousands of blocks behind the copy imports it instead of fetching block by block from BitcoinZ's few peers (blocks it already has are skipped).
 2. **Keep the chain copy up to date:**

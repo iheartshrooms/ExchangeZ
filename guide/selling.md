@@ -28,7 +28,7 @@ ExchangeZ **sets aside** the BTCZ the offer needs. Your top bar shows it under *
 
 ## Managing your offers
 
-Your offer appears under **Trades → My open offers**. There you can:
+Your offer appears under **Trades → My open offers**, with **Buy** in green or **Sell** in red and how far its price is above or below the market price (the same wording is used under **History** and on the market screens). There you can:
 
 - **Pause** it with its switch,
 - **Edit** its price, its payment details or its auto-pause price. The amount stays as it is: for a different amount, remove the offer and make a new one,
