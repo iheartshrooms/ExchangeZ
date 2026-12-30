@@ -55,7 +55,7 @@ Testing, no new features: the checks that only the live network can do, before m
 
 ## Ongoing
 
-- **Keep up with Haveno:** ExchangeZ merges Haveno's `master` (remote `upstream`, https://github.com/haveno-dex/haveno) rather than copying single commits, so each update brings only what is new. Check Haveno every month, and at once when Haveno announces a security fix; each update is its own pull request, noted below with the last Haveno commit reviewed. Monero-only changes come along too and do no harm, since Monero stays in the code for BTCZ ⇄ XMR (item 4 under "Later").
+- **Keep up with Haveno:** ExchangeZ merges Haveno's `master` (remote `upstream`, https://github.com/haveno-dex/haveno) rather than copying single commits, so each update brings only what is new. Check Haveno every month, and at once when Haveno announces a security fix; each update is its own pull request, noted below with the last Haveno commit reviewed. Monero-only changes come along too and do no harm, since Monero stays in the code for BTCZ ⇄ XMR (item 3 under "Later").
 
     | Date | Haveno commit reviewed | Notes |
     | --- | --- | --- |
