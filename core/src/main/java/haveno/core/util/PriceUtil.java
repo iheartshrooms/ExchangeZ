@@ -112,6 +112,11 @@ public class PriceUtil {
         return calculatePercentage(offer, marketPriceAsDouble, direction);
     }
 
+    // ExchangeZ: how far the offer's price is above the market price, as a fraction (negative is below), whatever its direction
+    public Optional<Double> getAboveMarket(Offer offer) {
+        return getMarketBasedPrice(offer, offer.getMirroredDirection()).map(margin -> FormattingUtils.getAboveMarket(offer, margin));
+    }
+
     public static Optional<Double> calculatePercentage(Offer offer,
                                                        double marketPrice,
                                                        OfferDirection direction) {

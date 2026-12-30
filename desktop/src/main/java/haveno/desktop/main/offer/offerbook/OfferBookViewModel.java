@@ -502,8 +502,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     }
 
     String getPriceAsPercentage(OfferBookListItem item) {
-        return getMarketBasedPrice(item.getOffer())
-                .map(price -> "(" + FormattingUtils.formatPercentagePrice(price) + ")")
+        return priceUtil.getAboveMarket(item.getOffer())
+                .map(above -> "(" + FormattingUtils.formatPriceVsMarket(above) + ")")
                 .orElse("");
     }
 
@@ -514,7 +514,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     String formatMarketPriceMarginPct(Offer offer) {
         String postFix = "";
         if (offer.isUseMarketBasedPrice()) {
-            postFix = " (" + FormattingUtils.formatPercentagePrice(offer.getMarketPriceMarginPct()) + ")";
+            postFix = " (" + FormattingUtils.formatPriceVsMarket(FormattingUtils.getAboveMarket(offer, offer.getMarketPriceMarginPct())) + ")";
         }
 
         return postFix;
