@@ -987,7 +987,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     private AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> getPriceColumn() {
         AutoTooltipTableColumn<OfferBookListItem, OfferBookListItem> column = new AutoTooltipTableColumn<>("") {
             {
-                setMinWidth(130);
+                setMinWidth(250); // room for the price and "(2.50% above market)"
             }
         };
         column.getStyleClass().add("number-column");
