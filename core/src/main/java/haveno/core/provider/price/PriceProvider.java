@@ -76,6 +76,14 @@ public class PriceProvider extends HttpClientProvider {
                 log.error("Error getting all prices: {}\n", t.getMessage(), t);
             }
         });
+
+        // ExchangeZ: price sources give no price in dollar stablecoins, so they take the US dollar price
+        MarketPrice usdPrice = marketPriceMap.get("USD");
+        if (usdPrice != null) {
+            for (String stablecoin : List.of("USDT", "USDC", "DAI")) {
+                marketPriceMap.putIfAbsent(stablecoin, new MarketPrice(stablecoin, usdPrice.getPrice(), usdPrice.getTimestampMs(), usdPrice.isExternallyProvidedPrice()));
+            }
+        }
         return marketPriceMap;
     }
 

@@ -396,6 +396,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     @Override
     protected void activate() {
+        tableView.refresh(); // recheck which offers can be taken, as payment methods may have changed on another screen
 
         updateCurrencyCellFactory();
         currencyComboBox.setOnShowing(e -> updateCurrencyCellFactory());

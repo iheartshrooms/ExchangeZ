@@ -66,7 +66,7 @@ The menu in the banner sets how the robots behave:
 
 A robot that behaves badly does one of the things real traders sometimes do: as a buyer, it never pays, marks the payment sent without paying, or pays too little; as a seller, it never confirms your payment; or it simply stops answering. It decides when the trade starts, so changing the setting affects new trades.
 
-When that happens, open a dispute, as in a real trade (see [Disputes](disputes.md)). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows **Open dispute**. You can also open one sooner with **Ctrl+O** (**Cmd+O** on a Mac) on the trade under **Trades → Open trades**.
+When that happens, open a dispute, as in a real trade (see [Disputes](disputes.md)). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows **Open dispute**. You can also open one sooner with **Ctrl+O** (**Cmd+O** on a Mac) on the trade under **My trades → Open trades**.
 
 The robot arbitrator greets you in the dispute chat under **Disputes → My disputes**, and decides about a minute later. It explains why, and the trader who broke the rules loses their trade bond to the other, as with a real arbitrator.
 
