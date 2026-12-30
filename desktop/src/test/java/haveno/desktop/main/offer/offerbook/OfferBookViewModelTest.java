@@ -439,11 +439,11 @@ public class OfferBookViewModelTest {
                 null, null, null, getPriceUtil(), null, coinFormatter, null);
         model.activate();
 
-        assertEquals(8, model.maxPlacesForMarketPriceMargin.intValue()); //" (1.97%)"
+        assertEquals(21, model.maxPlacesForMarketPriceMargin.intValue()); //" (1.97% below market)"
         offerBookListItems.addAll(item3);
-        assertEquals(9, model.maxPlacesForMarketPriceMargin.intValue()); //" (10.00%)"
+        assertEquals(22, model.maxPlacesForMarketPriceMargin.intValue()); //" (10.00% below market)"
         offerBookListItems.addAll(item4);
-        assertEquals(10, model.maxPlacesForMarketPriceMargin.intValue()); //" (-10.00%)"
+        assertEquals(22, model.maxPlacesForMarketPriceMargin.intValue()); //" (10.00% above market)"
     }
 
     @Test
@@ -478,13 +478,13 @@ public class OfferBookViewModelTest {
         model.activate();
 
         assertEquals("12557.2046", model.getPrice(lowItem));
-        assertEquals("(1.00%)", model.getPriceAsPercentage(lowItem));
+        assertEquals("(1.00% below market)", model.getPriceAsPercentage(lowItem));
         assertEquals("1000.0000", model.getPrice(fixedItem));
         offerBookListItems.addAll(item);
         assertEquals("14206.1304", model.getPrice(item));
-        assertEquals("(-12.00%)", model.getPriceAsPercentage(item));
+        assertEquals("(12.00% above market)", model.getPriceAsPercentage(item));
         assertEquals("12557.2046", model.getPrice(lowItem));
-        assertEquals("(1.00%)", model.getPriceAsPercentage(lowItem));
+        assertEquals("(1.00% below market)", model.getPriceAsPercentage(lowItem));
     }
 
     @Test

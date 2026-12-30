@@ -79,7 +79,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigInteger;
 import java.math.RoundingMode;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -240,7 +239,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
 
             final Optional<OfferBookListItem> highestMarketPriceMarginOffer = filteredItems.stream()
                     .filter(o -> o.getOffer().isUseMarketBasedPrice())
-                    .max(Comparator.comparing(o -> new DecimalFormat("#0.00").format(o.getOffer().getMarketPriceMarginPct() * 100).length()));
+                    .max(Comparator.comparing(o -> formatMarketPriceMarginPct(o.getOffer()).length()));
 
             highestMarketPriceMarginOffer.ifPresent(offerBookListItem -> maxPlacesForMarketPriceMargin.set(formatMarketPriceMarginPct(offerBookListItem.getOffer()).length()));
         };

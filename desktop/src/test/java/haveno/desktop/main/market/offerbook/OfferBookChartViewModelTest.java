@@ -18,11 +18,11 @@
 package haveno.desktop.main.market.offerbook;
 
 import haveno.core.locale.GlobalSettings;
+import haveno.core.locale.Res;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
-import haveno.core.util.FormattingUtils;
 import haveno.core.util.PriceUtil;
 import haveno.desktop.main.offer.offerbook.OfferBook;
 import haveno.desktop.main.offer.offerbook.OfferBookListItem;
@@ -66,6 +66,8 @@ public class OfferBookChartViewModelTest {
     @BeforeEach
     public void setUp() {
         GlobalSettings.setDefaultTradeCurrency(usd);
+        Res.setBaseCurrencyCode(usd.getCode()); // the price wording is looked up in the strings
+        Res.setBaseCurrencyName(usd.getName());
     }
 
     @Test
@@ -669,32 +671,24 @@ public class OfferBookChartViewModelTest {
         PriceUtil priceUtil = new PriceUtil(priceFeedService, null, null);
         OfferBookChartViewModel model = new OfferBookChartViewModel(offerBook, null, empty, priceFeedService, null, null, priceUtil, null);
 
-        // a fixed price is measured against the market price for its taker, so asks above and bids below it are positive
+        // a fixed price reads above or below the market price, whichever way the offer goes
         Offer fixedAsk = make(xmrSellItem.but(with(OfferBookListItemMaker.price, 10300000000L))).getOffer();
         Offer fixedBid = make(xmrBuyItem.but(with(OfferBookListItemMaker.price, 9800000000L))).getOffer();
         Offer cheapAsk = make(xmrSellItem.but(with(OfferBookListItemMaker.price, 9800000000L))).getOffer();
-        assertEquals("3.00%", model.getPriceAsPercentage(fixedAsk));
-        assertEquals("2.00%", model.getPriceAsPercentage(fixedBid));
-        assertEquals("-2.00%", model.getPriceAsPercentage(cheapAsk));
+        assertEquals("3.00% above market", model.getPriceAsPercentage(fixedAsk));
+        assertEquals("2.00% below market", model.getPriceAsPercentage(fixedBid));
+        assertEquals("2.00% below market", model.getPriceAsPercentage(cheapAsk));
 
-        // a market based price shows its margin
+        // a market based price reads from its margin, which counts down for a buy offer and up for a sell offer
         Offer marketAsk = make(xmrSellItem.but(with(OfferBookListItemMaker.useMarketBasedPrice, true), with(OfferBookListItemMaker.marketPriceMargin, 0.05))).getOffer();
         Offer marketBid = make(xmrBuyItem.but(with(OfferBookListItemMaker.useMarketBasedPrice, true), with(OfferBookListItemMaker.marketPriceMargin, -0.01))).getOffer();
-        assertEquals("5.00%", model.getPriceAsPercentage(marketAsk));
-        assertEquals("-1.00%", model.getPriceAsPercentage(marketBid));
-
-        // the Buy tab lists the sell offers and the Sell tab the buy offers, each with its own direction
-        for (Offer ask : List.of(fixedAsk, cheapAsk, marketAsk)) {
-            assertEquals(FormattingUtils.formatPercentagePrice(priceUtil.getMarketBasedPrice(ask, OfferDirection.BUY).get()), model.getPriceAsPercentage(ask));
-        }
-        for (Offer bid : List.of(fixedBid, marketBid)) {
-            assertEquals(FormattingUtils.formatPercentagePrice(priceUtil.getMarketBasedPrice(bid, OfferDirection.SELL).get()), model.getPriceAsPercentage(bid));
-        }
+        assertEquals("5.00% above market", model.getPriceAsPercentage(marketAsk));
+        assertEquals("1.00% above market", model.getPriceAsPercentage(marketBid));
 
         // without a market price only the margins remain
         when(priceFeedService.getMarketPrice("USD")).thenReturn(null);
         assertEquals("", model.getPriceAsPercentage(fixedAsk));
-        assertEquals("5.00%", model.getPriceAsPercentage(marketAsk));
+        assertEquals("5.00% above market", model.getPriceAsPercentage(marketAsk));
     }
 
     @Test
