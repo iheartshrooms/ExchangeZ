@@ -20,7 +20,7 @@ A dispute needs both trade bonds in escrow and confirmed. If a trade fails befor
 
 ## What happens
 
-1. The trade stops, and the arbitrator joins. Follow the dispute under **Support → Arbitration**, where you chat with the arbitrator.
+1. The trade stops, and the arbitrator joins. Follow the dispute under **Disputes → My disputes**, where you chat with the arbitrator.
 2. The arbitrator reads the trade's details and the trader chat, and may ask you for proof, like a screenshot of your bank statement or a payment's transaction ID.
 3. The arbitrator decides how the escrow is paid out and signs that payout. A trader's app checks it against the ruling and adds its signature: two of the three keys the escrow needs.
 
