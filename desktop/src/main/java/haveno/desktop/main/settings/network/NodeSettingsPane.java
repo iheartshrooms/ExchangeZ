@@ -22,17 +22,22 @@ import haveno.common.config.Config;
 import haveno.common.config.ConfigFileEditor;
 import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczNodeStatus;
+import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.locale.Res;
 import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapFundsMove;
+import haveno.core.swap.SwapNodeMode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.desktop.main.MainViewModel;
 import haveno.desktop.main.overlays.popups.Popup;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -86,7 +91,8 @@ class NodeSettingsPane extends VBox {
 
         int openTrades(SwapCoin coin);
 
-        boolean isArbitrator();
+        // open swap offers in the coin this app signed as an arbitrator, whose trades it must check
+        int signedOpenOffers(SwapCoin coin);
     }
 
     NodeSettingsPane(Config config, BtczConnectionService btczConnection, SwapNodes swapNodes, SwitchCheck switchCheck) {
@@ -233,22 +239,37 @@ class NodeSettingsPane extends VBox {
                 new Popup().warning(mistake).show();
                 return;
             }
-            SwapNodeChoice.Mode next = choice.getEffective(typedPassword(choice));
+            SwapNodeMode next = choice.getEffective(typedPassword(choice));
             if (next == choice.current()) continue;
             String name = choice.getCoin().getDisplayName();
-            if (next == SwapNodeChoice.Mode.PUBLIC && switchCheck.isArbitrator()) {
-                new Popup().warning(Res.get("settings.nodes.swap.arbitrator", name)).show();
-                return;
-            }
             int offers = switchCheck.openOffers(choice.getCoin());
             int trades = switchCheck.openTrades(choice.getCoin());
             if (offers > 0 || trades > 0) {
                 new Popup().warning(Res.get("settings.nodes.swap.busy", name, offers, trades)).show();
                 return;
             }
-            if (choice.current() != SwapNodeChoice.Mode.NONE) switching.add(choice);
+            if (choice.current() != SwapNodeMode.NONE) switching.add(choice);
         }
-        checkFunds(switching, 0);
+        checkSignedOffers(switching, 0);
+    }
+
+    // an arbitrator moving a coin to public servers is told about the open offers it signed in it, one coin at a time
+    private void checkSignedOffers(List<SwapNodeChoice> switching, int index) {
+        if (index >= switching.size()) {
+            checkFunds(switching, 0);
+            return;
+        }
+        SwapNodeChoice choice = switching.get(index);
+        int signed = choice.getSelected() == SwapNodeMode.PUBLIC ? switchCheck.signedOpenOffers(choice.getCoin()) : 0;
+        if (signed == 0) {
+            checkSignedOffers(switching, index + 1);
+            return;
+        }
+        new Popup().warning(Res.get("settings.nodes.swap.arbitrator.signed", choice.getCoin().getDisplayName(), signed))
+                .actionButtonText(Res.get("settings.nodes.swap.funds.switch"))
+                .onAction(() -> checkSignedOffers(switching, index + 1))
+                .closeButtonText(Res.get("shared.cancel"))
+                .show();
     }
 
     // coins left in a wallet the app stops using are pointed out first, one coin at a time
@@ -258,6 +279,7 @@ class NodeSettingsPane extends VBox {
             return;
         }
         SwapCoin coin = switching.get(index).getCoin();
+        String whereTheyStay = Res.get(switching.get(index).current() == SwapNodeMode.PUBLIC ? "settings.nodes.swap.funds.public" : "settings.nodes.swap.funds.node");
         SwapNodeService node = swapNodes.get(coin);
         if (node == null || node.statusProperty().get().getState() != BtczNodeStatus.State.SYNCED) {
             checkFunds(switching, index + 1);
@@ -274,12 +296,82 @@ class NodeSettingsPane extends VBox {
                 checkFunds(switching, index + 1);
                 return;
             }
-            new Popup().warning(Res.get("settings.nodes.swap.funds", coin.getDisplayName(), SwapCoin.toCoinString(total) + " " + coin.name()))
+            // between public servers and the trader's own node both wallets are there now, so the coins can go across first
+            SwapNodeChoice choice = switching.get(index);
+            boolean canMove = SwapFundsMove.canMove(choice.current(), choice.getEffective(typedPassword(choice)));
+            Popup warning = new Popup().warning(Res.get(canMove ? "settings.nodes.swap.funds.canMove" : "settings.nodes.swap.funds",
+                            coin.getDisplayName(), SwapCoin.toCoinString(total) + " " + coin.name(), whereTheyStay))
                     .actionButtonText(Res.get("settings.nodes.swap.funds.switch"))
                     .onAction(() -> checkFunds(switching, index + 1))
+                    .closeButtonText(Res.get("shared.cancel"));
+            if (canMove) warning.secondaryActionButtonText(Res.get("settings.nodes.swap.funds.move")).onSecondaryAction(() -> moveFunds(switching, index));
+            warning.show();
+        }));
+    }
+
+    // sends the coins the app can spend in the wallet it stops using to a new address of the one it switches to, then goes on switching
+    private void moveFunds(List<SwapNodeChoice> switching, int index) {
+        SwapNodeChoice choice = switching.get(index);
+        SwapCoin coin = choice.getCoin();
+        String name = coin.getDisplayName();
+        boolean btc = coin == SwapCoin.BTC;
+        SwapNodeService from = swapNodes.get(coin);
+        SwapNodeMode to = choice.getEffective(typedPassword(choice));
+        String portText = typedText(btc ? Config.BTC_NODE_PORT : Config.LTC_NODE_PORT);
+        int port;
+        try {
+            port = portText.isEmpty() ? Config.defaultSwapNodePort(config.btczNetwork, coin.name()) : Integer.parseInt(portText);
+        } catch (NumberFormatException e) {
+            new Popup().warning(Res.get("settings.nodes.swap.move.failed", e.getMessage())).show();
+            return;
+        }
+        BtczRpcConfig typedNode = new BtczRpcConfig(typedText(btc ? Config.BTC_NODE_HOST : Config.LTC_NODE_HOST), port,
+                typedText(btc ? Config.BTC_NODE_USERNAME : Config.LTC_NODE_USERNAME), typedPassword(choice));
+        String typedWallet = typedText(btc ? Config.BTC_NODE_WALLET : Config.LTC_NODE_WALLET);
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                String address = SwapFundsMove.getNewWalletAddress(config, coin, to, typedNode, typedWallet.isEmpty() ? null : typedWallet);
+                return from.prepareSend(address, 0, true);
+            } catch (IOException e) {
+                throw new CompletionException(e);
+            }
+        }).whenComplete((payment, error) -> UserThread.execute(() -> {
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                new Popup().warning(Res.get("settings.nodes.swap.move.failed", cause.getMessage())).show();
+                return;
+            }
+            new Popup().headLine(Res.get("settings.nodes.swap.move.headline", name))
+                    .confirmation(Res.get("settings.nodes.swap.move.confirm", name, SwapCoin.toCoinString(payment.getAmount() + payment.getFee()),
+                            payment.getAddress(), SwapCoin.toCoinString(payment.getFee()), SwapCoin.toCoinString(payment.getAmount())))
+                    .actionButtonText(Res.get("settings.nodes.swap.move.yes"))
+                    .onAction(() -> sendMove(switching, index, from, payment, to))
                     .closeButtonText(Res.get("shared.cancel"))
                     .show();
         }));
+    }
+
+    private void sendMove(List<SwapNodeChoice> switching, int index, SwapNodeService from, SwapNodeService.PreparedSend payment, SwapNodeMode to) {
+        String name = from.getCoin().getDisplayName();
+        CompletableFuture.supplyAsync(() -> from.send(payment)).whenComplete((txid, error) -> UserThread.execute(() -> {
+            if (error != null) {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                new Popup().warning(Res.get("settings.nodes.swap.move.failed", cause.getMessage())).show();
+                return;
+            }
+            String next = to == SwapNodeMode.PUBLIC ? Res.get("settings.nodes.swap.move.sent.public") : "";
+            new Popup().feedback(Res.get("settings.nodes.swap.move.sent", name, txid, next))
+                    .onClose(() -> checkFunds(switching, index + 1))
+                    .show();
+        }));
+    }
+
+    private String typedText(String option) {
+        for (NodeRow row : rows) {
+            TextField field = row.fields.get(option);
+            if (field != null) return field.getText() == null ? "" : field.getText().trim();
+        }
+        return "";
     }
 
     private String typedPassword(SwapNodeChoice choice) {

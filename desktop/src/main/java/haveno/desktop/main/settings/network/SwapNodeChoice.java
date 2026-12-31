@@ -21,6 +21,7 @@ import haveno.common.config.Config;
 import haveno.common.config.ConfigFileEditor;
 import haveno.core.locale.Res;
 import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeMode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.electrum.ElectrumSwapNode;
 import haveno.core.swap.electrum.PublicServers;
@@ -44,10 +45,6 @@ import javafx.scene.layout.VBox;
  * node the app runs, or the trader's own node (whose RPC fields are only used then).
  */
 class SwapNodeChoice extends VBox {
-
-    enum Mode {
-        PUBLIC, RUN, OWN, NONE
-    }
 
     private final Config config;
     private final SwapCoin coin;
@@ -75,7 +72,7 @@ class SwapNodeChoice extends VBox {
         own = new RadioButton(Res.get("settings.nodes.swap.own", name));
         for (RadioButton button : new RadioButton[]{publicServers, run, own}) button.setToggleGroup(group);
         boolean available = PublicServers.isAvailable(coin, config.btczNetwork);
-        publicServers.setDisable(!available && current() != Mode.PUBLIC);
+        publicServers.setDisable(!available && current() != SwapNodeMode.PUBLIC);
 
         // the server list and the seed words, shown with public servers
         Label serversLabel = new Label(Res.get("settings.nodes.swap.servers", PublicServers.getBuiltIn(coin).size()));
@@ -108,21 +105,23 @@ class SwapNodeChoice extends VBox {
         getChildren().addAll(publicServers, run, own, help, publicBox);
 
         group.selectedToggleProperty().addListener((observable, oldValue, selected) -> {
-            Mode mode = getSelected();
-            ownNodeFields.forEach(field -> field.setDisable(mode != Mode.OWN));
-            publicBox.setVisible(mode == Mode.PUBLIC);
-            publicBox.setManaged(mode == Mode.PUBLIC);
-            if (mode == Mode.PUBLIC) help.setText(Res.get("settings.nodes.swap.public.help", name));
-            else if (mode == Mode.RUN) help.setText(node != null && node.getManagedNode() != null
+            SwapNodeMode mode = getSelected();
+            // picked by the trader (not shown at the start): arbitrators need a node
+            if (selected == publicServers && oldValue != null) new Popup().information(Res.get("settings.nodes.swap.arbitrator", name)).show();
+            ownNodeFields.forEach(field -> field.setDisable(mode != SwapNodeMode.OWN));
+            publicBox.setVisible(mode == SwapNodeMode.PUBLIC);
+            publicBox.setManaged(mode == SwapNodeMode.PUBLIC);
+            if (mode == SwapNodeMode.PUBLIC) help.setText(Res.get("settings.nodes.swap.public.help", name));
+            else if (mode == SwapNodeMode.RUN) help.setText(node != null && node.getManagedNode() != null
                     ? Res.get("settings.nodes.runSwapNode.running", name, node.getManagedNode().getDataDir().getAbsolutePath())
                     : RunSwapNode.explain(coin));
-            else if (mode == Mode.OWN) help.setText(Res.get("settings.nodes.swap.own.help"));
+            else if (mode == SwapNodeMode.OWN) help.setText(Res.get("settings.nodes.swap.own.help"));
             else help.setText(available ? "" : Res.get("settings.nodes.swap.public.unavailable", name));
         });
-        Mode current = current();
+        SwapNodeMode current = current();
         // a node choice without a password yet still shows the fields to fill in
-        group.selectToggle(current == Mode.PUBLIC ? publicServers : current == Mode.RUN ? run : current == Mode.OWN ? own : null);
-        if (current == Mode.NONE) {
+        group.selectToggle(current == SwapNodeMode.PUBLIC ? publicServers : current == SwapNodeMode.RUN ? run : current == SwapNodeMode.OWN ? own : null);
+        if (current == SwapNodeMode.NONE) {
             ownNodeFields.forEach(field -> field.setDisable(true));
             publicBox.setVisible(false);
             publicBox.setManaged(false);
@@ -137,28 +136,24 @@ class SwapNodeChoice extends VBox {
     /**
      * How the app reaches the coin since it started, from its settings.
      */
-    Mode current() {
-        boolean btc = coin == SwapCoin.BTC;
-        if (!(btc ? config.btcNodePassword : config.ltcNodePassword).isEmpty()) return Mode.OWN;
-        if (btc ? config.btcPublicServers : config.ltcPublicServers) return Mode.PUBLIC;
-        if (btc ? config.btcRunNode : config.ltcRunNode) return Mode.RUN;
-        return Mode.NONE;
+    SwapNodeMode current() {
+        return SwapNodeMode.of(config, coin);
     }
 
-    Mode getSelected() {
-        if (group.getSelectedToggle() == publicServers) return Mode.PUBLIC;
-        if (group.getSelectedToggle() == run) return Mode.RUN;
-        if (group.getSelectedToggle() == own) return Mode.OWN;
-        return Mode.NONE;
+    SwapNodeMode getSelected() {
+        if (group.getSelectedToggle() == publicServers) return SwapNodeMode.PUBLIC;
+        if (group.getSelectedToggle() == run) return SwapNodeMode.RUN;
+        if (group.getSelectedToggle() == own) return SwapNodeMode.OWN;
+        return SwapNodeMode.NONE;
     }
 
     /**
      * The mode the saved settings give, with the RPC password typed now (a node choice without
      * one sets nothing up).
      */
-    Mode getEffective(String typedPassword) {
-        Mode selected = getSelected();
-        return selected == Mode.OWN && typedPassword.isEmpty() ? Mode.NONE : selected;
+    SwapNodeMode getEffective(String typedPassword) {
+        SwapNodeMode selected = getSelected();
+        return selected == SwapNodeMode.OWN && typedPassword.isEmpty() ? SwapNodeMode.NONE : selected;
     }
 
     String getPasswordOption() {
@@ -169,7 +164,7 @@ class SwapNodeChoice extends VBox {
      * Checks the server list, returning the mistake or null.
      */
     String checkServers() {
-        if (getSelected() != Mode.PUBLIC || servers.getText() == null || servers.getText().isBlank()) return null;
+        if (getSelected() != SwapNodeMode.PUBLIC || servers.getText() == null || servers.getText().isBlank()) return null;
         try {
             PublicServers.parse(servers.getText());
             return null;
@@ -179,20 +174,23 @@ class SwapNodeChoice extends VBox {
     }
 
     /**
-     * Saves the choice; written after the RPC fields, since only the trader's own node keeps its
-     * password.
+     * Saves the choice. The node's RPC fields stay saved whatever is chosen, so switching back to
+     * the trader's own node needs no retyping.
      */
     void write(ConfigFileEditor editor) {
         boolean btc = coin == SwapCoin.BTC;
+        String modeOption = btc ? Config.BTC_SWAP_NODE : Config.LTC_SWAP_NODE;
         String publicOption = btc ? Config.BTC_PUBLIC_SERVERS : Config.LTC_PUBLIC_SERVERS;
         String runOption = btc ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE;
         String serversOption = btc ? Config.BTC_ELECTRUM_SERVERS : Config.LTC_ELECTRUM_SERVERS;
-        Mode mode = getSelected();
-        if (mode == Mode.PUBLIC) editor.setOption(publicOption, "true");
+        SwapNodeMode mode = getSelected();
+        if (mode == SwapNodeMode.NONE) editor.clearOption(modeOption);
+        else editor.setOption(modeOption, mode.getOption());
+        // the older switches too, for a version that doesn't know the saved choice
+        if (mode == SwapNodeMode.PUBLIC) editor.setOption(publicOption, "true");
         else editor.clearOption(publicOption);
-        if (mode == Mode.RUN) editor.setOption(runOption, "true");
+        if (mode == SwapNodeMode.RUN) editor.setOption(runOption, "true");
         else editor.clearOption(runOption);
-        if (mode == Mode.PUBLIC || mode == Mode.RUN) editor.clearOption(passwordOption);
         String list = servers.getText() == null ? "" : servers.getText().trim();
         if (list.isEmpty()) editor.clearOption(serversOption);
         else editor.setOption(serversOption, list);
