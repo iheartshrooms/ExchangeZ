@@ -33,6 +33,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -162,6 +164,63 @@ public class ElectrumClient implements AutoCloseable {
             throw new ElectrumException("Interrupted while asking " + server, e);
         } finally {
             pending.remove(id);
+        }
+    }
+
+    /**
+     * Calls one method several times, sending every request before waiting for the answers, so
+     * a server that slows each request down answers them side by side instead of one by one.
+     * Answers come in the order of {@code paramsList}.
+     */
+    public List<JsonElement> callAll(String method, List<Object[]> paramsList) throws ElectrumException {
+        if (paramsList.isEmpty()) return List.of();
+        if (closed) throw new ElectrumException("The connection to " + server + " is closed");
+        List<Integer> ids = new ArrayList<>();
+        List<CompletableFuture<JsonObject>> answers = new ArrayList<>();
+        try {
+            StringBuilder requests = new StringBuilder();
+            for (Object[] params : paramsList) {
+                int id = nextId.getAndIncrement();
+                JsonObject request = new JsonObject();
+                request.addProperty("jsonrpc", "2.0");
+                request.addProperty("id", id);
+                request.addProperty("method", method);
+                request.add("params", new Gson().toJsonTree(params));
+                CompletableFuture<JsonObject> answer = new CompletableFuture<>();
+                pending.put(id, answer);
+                ids.add(id);
+                answers.add(answer);
+                requests.append(request).append('\n');
+            }
+            synchronized (out) {
+                out.write(requests.toString().getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+            // a busy server may take about a second for each request past its allowance
+            long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(CALL_TIMEOUT_SECONDS + paramsList.size());
+            List<JsonElement> results = new ArrayList<>();
+            for (CompletableFuture<JsonObject> answer : answers) {
+                JsonObject response = answer.get(Math.max(1, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+                JsonElement error = response.get("error");
+                if (error != null && !error.isJsonNull()) {
+                    String message = error.isJsonObject() && error.getAsJsonObject().has("message") ? error.getAsJsonObject().get("message").getAsString() : error.toString();
+                    throw new ElectrumException(server + " refused " + method + ": " + message);
+                }
+                JsonElement result = response.get("result");
+                if (result == null) throw new ElectrumException(server + " gave no result for " + method);
+                results.add(result);
+            }
+            return results;
+        } catch (TimeoutException e) {
+            throw new ElectrumException(server + " didn't answer " + method + " in time");
+        } catch (ExecutionException | IOException e) {
+            close();
+            throw new ElectrumException("The connection to " + server + " broke: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ElectrumException("Interrupted while asking " + server, e);
+        } finally {
+            ids.forEach(pending::remove);
         }
     }
 

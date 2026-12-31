@@ -21,7 +21,9 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Value;
 import org.bitcoinj.core.ECKey;
@@ -45,7 +47,9 @@ public final class ElectrumTx {
     public static class Input {
         String prevTxid;
         int prevVout;
+        byte[] scriptSig; // empty for SegWit inputs
         long sequence;
+        List<byte[]> witness; // empty until signed
     }
 
     @Value
@@ -59,43 +63,63 @@ public final class ElectrumTx {
     @Getter
     private final String hex;
     @Getter
+    private final long version;
+    @Getter
     private final List<Input> inputs;
     @Getter
     private final List<Output> outputs;
+    @Getter
+    private final long lockTime;
 
-    private ElectrumTx(String txid, String hex, List<Input> inputs, List<Output> outputs) {
+    private ElectrumTx(String txid, String hex, long version, List<Input> inputs, List<Output> outputs, long lockTime) {
         this.txid = txid;
         this.hex = hex;
+        this.version = version;
         this.inputs = Collections.unmodifiableList(inputs);
         this.outputs = Collections.unmodifiableList(outputs);
+        this.lockTime = lockTime;
     }
 
     /**
-     * Reads a raw transaction.
+     * Reads a raw transaction, signed or not.
      *
      * @throws IllegalArgumentException if it isn't a transaction this wallet can read
      */
     public static ElectrumTx parse(String hex) {
         byte[] raw = Utils.HEX.decode(hex);
-        Reader in = new Reader(raw);
-        ByteArrayOutputStream stripped = new ByteArrayOutputStream(); // the serialization without witnesses, which the id is the hash of
-        stripped.write(raw, 0, 4);
-        in.skip(4);
-        boolean segwit = false;
-        if (in.peek() == 0) {
-            in.skip(1);
-            int flag = in.readByte();
-            if (flag != 1) throw new IllegalArgumentException("unsupported transaction flag " + flag + " (MWEB?)");
-            segwit = true;
+        // a transaction without inputs (as createrawtransaction makes before funding) starts like the SegWit marker, so
+        // like Bitcoin Core, read it as SegWit first and, if that fails, without witnesses
+        if (raw.length > 5 && raw[4] == 0 && raw[5] == 1) {
+            try {
+                return parse(raw, true);
+            } catch (IllegalArgumentException e) {
+                return parse(raw, false);
+            }
         }
-        int start = in.pos;
+        if (raw.length > 5 && raw[4] == 0 && raw[5] != 0) {
+            try {
+                return parse(raw, false); // no inputs and several outputs
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("unsupported transaction flag " + (raw[5] & 0xff) + " (MWEB?)");
+            }
+        }
+        return parse(raw, false);
+    }
+
+    private static ElectrumTx parse(byte[] raw, boolean segwit) {
+        Reader in = new Reader(raw);
+        long version = in.readUint32();
+        if (segwit) in.skip(2);
         long inputCount = in.readCompactSize();
-        List<Input> inputs = new ArrayList<>();
+        List<String> prevTxids = new ArrayList<>();
+        List<Integer> prevVouts = new ArrayList<>();
+        List<byte[]> scriptSigs = new ArrayList<>();
+        List<Long> sequences = new ArrayList<>();
         for (long i = 0; i < inputCount; i++) {
-            String prevTxid = Utils.HEX.encode(Utils.reverseBytes(in.readBytes(32)));
-            int vout = (int) in.readUint32();
-            in.readBytes((int) in.readCompactSize());
-            inputs.add(new Input(prevTxid, vout, in.readUint32()));
+            prevTxids.add(Utils.HEX.encode(Utils.reverseBytes(in.readBytes(32))));
+            prevVouts.add((int) in.readUint32());
+            scriptSigs.add(in.readBytes((int) in.readCompactSize()));
+            sequences.add(in.readUint32());
         }
         long outputCount = in.readCompactSize();
         List<Output> outputs = new ArrayList<>();
@@ -103,18 +127,32 @@ public final class ElectrumTx {
             long amount = in.readUint64();
             outputs.add(new Output(amount, in.readBytes((int) in.readCompactSize())));
         }
-        stripped.write(raw, start, in.pos - start);
-        if (segwit) {
-            for (long i = 0; i < inputCount; i++) {
-                long items = in.readCompactSize();
-                for (long j = 0; j < items; j++) in.readBytes((int) in.readCompactSize());
+        List<List<byte[]>> witnesses = new ArrayList<>();
+        for (long i = 0; i < inputCount; i++) {
+            List<byte[]> items = new ArrayList<>();
+            if (segwit) {
+                long count = in.readCompactSize();
+                for (long j = 0; j < count; j++) items.add(in.readBytes((int) in.readCompactSize()));
             }
+            witnesses.add(items);
         }
-        stripped.write(raw, in.pos, 4);
-        in.skip(4);
+        long lockTime = in.readUint32();
         if (in.pos != raw.length) throw new IllegalArgumentException("extra bytes after the transaction");
-        String txid = Utils.HEX.encode(Utils.reverseBytes(Sha256Hash.hashTwice(stripped.toByteArray())));
-        return new ElectrumTx(txid, hex, inputs, outputs);
+        List<Input> inputs = new ArrayList<>();
+        for (int i = 0; i < inputCount; i++) inputs.add(new Input(prevTxids.get(i), prevVouts.get(i), scriptSigs.get(i), sequences.get(i), witnesses.get(i)));
+        return of(version, inputs, outputs, lockTime);
+    }
+
+    /**
+     * A transaction from its parts: its id is the hash of the parts without witnesses, and its hex
+     * has the witnesses if any input has one.
+     */
+    public static ElectrumTx of(long version, List<Input> inputs, List<Output> outputs, long lockTime) {
+        boolean witness = inputs.stream().anyMatch(input -> !input.getWitness().isEmpty());
+        byte[] stripped = serialize(version, inputs, outputs, lockTime, false);
+        String txid = Utils.HEX.encode(Utils.reverseBytes(Sha256Hash.hashTwice(stripped)));
+        String hex = Utils.HEX.encode(witness ? serialize(version, inputs, outputs, lockTime, true) : stripped);
+        return new ElectrumTx(txid, hex, version, new ArrayList<>(inputs), new ArrayList<>(outputs), lockTime);
     }
 
     /**
@@ -133,59 +171,60 @@ public final class ElectrumTx {
      */
     public static ElectrumTx sign(List<Coin> coins, List<Output> outputs) {
         if (coins.isEmpty() || outputs.isEmpty()) throw new IllegalArgumentException("a transaction needs inputs and outputs");
+        List<Input> inputs = new ArrayList<>();
+        Map<Integer, Coin> toSign = new HashMap<>();
+        for (Coin coin : coins) {
+            toSign.put(inputs.size(), coin);
+            inputs.add(new Input(coin.getTxid(), coin.getVout(), new byte[0], SEQUENCE, List.of()));
+        }
+        return signInputs(of(VERSION, inputs, outputs, 0), toSign);
+    }
+
+    /**
+     * Signs the given inputs of a transaction (BIP 143, SIGHASH_ALL), each a native SegWit coin of
+     * the wallet, by index; the other inputs keep what they have.
+     */
+    public static ElectrumTx signInputs(ElectrumTx unsigned, Map<Integer, Coin> coins) {
         ByteArrayOutputStream prevouts = new ByteArrayOutputStream();
         ByteArrayOutputStream sequences = new ByteArrayOutputStream();
-        for (Coin coin : coins) {
-            prevouts.write(outpoint(coin), 0, 36);
-            writeUint32(sequences, SEQUENCE);
+        for (Input input : unsigned.getInputs()) {
+            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
+            prevouts.write(outpoint, 0, outpoint.length);
+            writeUint32(sequences, input.getSequence());
         }
         ByteArrayOutputStream outputBytes = new ByteArrayOutputStream();
-        for (Output output : outputs) writeOutput(outputBytes, output);
+        for (Output output : unsigned.getOutputs()) writeOutput(outputBytes, output);
         byte[] hashPrevouts = Sha256Hash.hashTwice(prevouts.toByteArray());
         byte[] hashSequence = Sha256Hash.hashTwice(sequences.toByteArray());
         byte[] hashOutputs = Sha256Hash.hashTwice(outputBytes.toByteArray());
 
-        List<byte[][]> witnesses = new ArrayList<>();
-        for (Coin coin : coins) {
+        List<Input> signed = new ArrayList<>();
+        for (int i = 0; i < unsigned.getInputs().size(); i++) {
+            Input input = unsigned.getInputs().get(i);
+            Coin coin = coins.get(i);
+            if (coin == null) {
+                signed.add(input);
+                continue;
+            }
             byte[] pubKey = coin.getKey().getPubKey();
             byte[] scriptCode = concat(new byte[]{0x19, 0x76, (byte) 0xa9, 0x14}, Utils.sha256hash160(pubKey), new byte[]{(byte) 0x88, (byte) 0xac});
             ByteArrayOutputStream preimage = new ByteArrayOutputStream();
-            writeUint32(preimage, VERSION);
+            writeUint32(preimage, unsigned.getVersion());
             preimage.write(hashPrevouts, 0, 32);
             preimage.write(hashSequence, 0, 32);
-            preimage.write(outpoint(coin), 0, 36);
+            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
+            preimage.write(outpoint, 0, outpoint.length);
             preimage.write(scriptCode, 0, scriptCode.length);
             writeUint64(preimage, coin.getAmount());
-            writeUint32(preimage, SEQUENCE);
+            writeUint32(preimage, input.getSequence());
             preimage.write(hashOutputs, 0, 32);
-            writeUint32(preimage, 0); // lock time
+            writeUint32(preimage, unsigned.getLockTime());
             writeUint32(preimage, SIGHASH_ALL);
             ECKey.ECDSASignature signature = coin.getKey().sign(Sha256Hash.wrap(Sha256Hash.hashTwice(preimage.toByteArray()))).toCanonicalised();
-            witnesses.add(new byte[][]{concat(signature.encodeToDER(), new byte[]{SIGHASH_ALL}), pubKey});
+            signed.add(new Input(input.getPrevTxid(), input.getPrevVout(), new byte[0], input.getSequence(),
+                    List.of(concat(signature.encodeToDER(), new byte[]{SIGHASH_ALL}), pubKey)));
         }
-
-        ByteArrayOutputStream tx = new ByteArrayOutputStream();
-        writeUint32(tx, VERSION);
-        tx.write(0); // SegWit marker and flag
-        tx.write(1);
-        writeCompactSize(tx, coins.size());
-        for (Coin coin : coins) {
-            tx.write(outpoint(coin), 0, 36);
-            writeCompactSize(tx, 0); // empty input script
-            writeUint32(tx, SEQUENCE);
-        }
-        writeCompactSize(tx, outputs.size());
-        byte[] out = outputBytes.toByteArray();
-        tx.write(out, 0, out.length);
-        for (byte[][] witness : witnesses) {
-            writeCompactSize(tx, witness.length);
-            for (byte[] item : witness) {
-                writeCompactSize(tx, item.length);
-                tx.write(item, 0, item.length);
-            }
-        }
-        writeUint32(tx, 0); // lock time
-        return parse(Utils.HEX.encode(tx.toByteArray()));
+        return of(unsigned.getVersion(), signed, unsigned.getOutputs(), unsigned.getLockTime());
     }
 
     /**
@@ -199,11 +238,50 @@ public final class ElectrumTx {
         return base + (witness + 3) / 4;
     }
 
-    private static byte[] outpoint(Coin coin) {
+    /**
+     * This transaction's virtual size as it is now (unsigned inputs count as empty).
+     */
+    public long getVsize() {
+        byte[] full = Utils.HEX.decode(hex);
+        byte[] stripped = serialize(version, inputs, outputs, lockTime, false);
+        return (stripped.length * 3L + full.length + 3) / 4;
+    }
+
+    private static byte[] serialize(long version, List<Input> inputs, List<Output> outputs, long lockTime, boolean withWitness) {
+        ByteArrayOutputStream tx = new ByteArrayOutputStream();
+        writeUint32(tx, version);
+        if (withWitness) {
+            tx.write(0); // SegWit marker and flag
+            tx.write(1);
+        }
+        writeCompactSize(tx, inputs.size());
+        for (Input input : inputs) {
+            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
+            tx.write(outpoint, 0, outpoint.length);
+            writeCompactSize(tx, input.getScriptSig().length);
+            tx.write(input.getScriptSig(), 0, input.getScriptSig().length);
+            writeUint32(tx, input.getSequence());
+        }
+        writeCompactSize(tx, outputs.size());
+        for (Output output : outputs) writeOutput(tx, output);
+        if (withWitness) {
+            for (Input input : inputs) {
+                writeCompactSize(tx, input.getWitness().size());
+                for (byte[] item : input.getWitness()) {
+                    writeCompactSize(tx, item.length);
+                    tx.write(item, 0, item.length);
+                }
+            }
+        }
+        writeUint32(tx, lockTime);
+        return tx.toByteArray();
+    }
+
+    private static byte[] outpoint(String txid, int vout) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] txid = Utils.reverseBytes(Utils.HEX.decode(coin.getTxid()));
-        out.write(txid, 0, 32);
-        writeUint32(out, coin.getVout());
+        byte[] hash = Utils.reverseBytes(Utils.HEX.decode(txid));
+        out.write(hash, 0, 32);
+        writeUint32(out, vout);
         return out.toByteArray();
     }
 
