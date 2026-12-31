@@ -30,12 +30,20 @@ import haveno.core.user.CookieKey;
 import haveno.core.user.StartupSettings;
 import haveno.network.Socks5ProxyProvider;
 import haveno.network.http.HttpClientImpl;
+import java.io.StringReader;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
+import javax.xml.parsers.DocumentBuilderFactory;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
 /**
  * ExchangeZ: looks for a newer ExchangeZ release on GitHub, through Tor, a minute after the app
@@ -50,6 +58,8 @@ public class ReleaseCheck {
 
     // the newest releases, pre-releases included; GitHub's releases/latest leaves pre-releases out
     static final String RELEASES_PATH = "repos/" + AppInfo.REPOSITORY.replaceFirst("^https://github.com/", "") + "/releases?per_page=20";
+    // the same releases as a feed on github.com, which isn't limited per address like GitHub's API
+    static final String FEED_PATH = AppInfo.REPOSITORY.replaceFirst("^https://github.com/", "") + "/releases.atom";
     private static final long FIRST_CHECK_SECONDS = 60;
     private static final long CHECK_EVERY_HOURS = 24;
     // GitHub limits lookups per address, and many Tor users share an exit, so a failed lookup is tried again hourly, a few times
@@ -146,10 +156,26 @@ public class ReleaseCheck {
      * The newest published release, pre-releases included, through Tor when the app uses it.
      */
     public Optional<Release> fetchLatest() throws Exception {
-        HttpClientImpl client = createHttpClient();
-        client.setBaseUrl("https://api.github.com/");
         try {
-            return parseNewest(client.get(RELEASES_PATH, "Accept", "application/vnd.github+json"));
+            return parseNewest(fetch("https://api.github.com/", RELEASES_PATH, "application/vnd.github+json"));
+        } catch (Exception apiError) {
+
+            // GitHub's API allows 60 lookups an hour per address, and a Tor exit is shared by many people
+            log.info("GitHub's release list didn't answer ({}), reading the releases feed instead", apiError.getMessage());
+            try {
+                return parseFeed(fetch("https://github.com/", FEED_PATH, "application/atom+xml"));
+            } catch (Exception feedError) {
+                log.info("The releases feed didn't answer either: {}", feedError.getMessage());
+                throw apiError;
+            }
+        }
+    }
+
+    private String fetch(String baseUrl, String path, String accept) throws Exception {
+        HttpClientImpl client = createHttpClient();
+        client.setBaseUrl(baseUrl);
+        try {
+            return client.get(path, "Accept", accept);
         } finally {
             client.shutDown();
         }
@@ -175,6 +201,51 @@ public class ReleaseCheck {
             }
         }
         return newest;
+    }
+
+    // the release with the highest version in GitHub's releases feed, which lists published releases only
+    static Optional<Release> parseFeed(String xml) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        factory.setNamespaceAware(true);
+        Document document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        Optional<Release> newest = Optional.empty();
+        NodeList entries = document.getElementsByTagNameNS("*", "entry");
+        for (int i = 0; i < entries.getLength(); i++) {
+            Element entry = (Element) entries.item(i);
+            String page = null;
+            NodeList links = entry.getElementsByTagNameNS("*", "link");
+            for (int j = 0; j < links.getLength() && page == null; j++) {
+                String href = ((Element) links.item(j)).getAttribute("href");
+                if (href.contains("/releases/tag/")) page = href;
+            }
+            if (page == null) continue;
+            String tag = URLDecoder.decode(page.substring(page.lastIndexOf('/') + 1), StandardCharsets.UTF_8);
+            if (!tag.matches("v?\\d+\\.\\d+\\.\\d+")) continue;
+            String version = tag.replaceFirst("^v", "");
+            String title = childText(entry, "title");
+            String notes = htmlToText(childText(entry, "content"));
+            Release release = new Release(version, title.isBlank() ? AppInfo.NAME + " " + version : title, notes, page);
+            if (newest.isEmpty() || Version.isNewVersion(version, newest.get().getVersion())) newest = Optional.of(release);
+        }
+        return newest;
+    }
+
+    private static String childText(Element entry, String name) {
+        NodeList nodes = entry.getElementsByTagNameNS("*", name);
+        return nodes.getLength() == 0 ? "" : nodes.item(0).getTextContent().trim();
+    }
+
+    // the feed gives the release notes as HTML; the update window shows plain text
+    static String htmlToText(String html) {
+        String text = html.replaceAll("(?i)<br\\s*/?>|</p>|</h[1-6]>|</li>|</tr>", "\n")
+                .replaceAll("(?i)<li[^>]*>", "- ")
+                .replaceAll("<[^>]+>", "")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&#39;", "'").replace("&#x27;", "'").replace("&nbsp;", " ").replace("&amp;", "&");
+        return text.replaceAll("[ \\t]+\n", "\n").replaceAll("\n\\s*\n- ", "\n- ").replaceAll("\n{3,}", "\n\n").trim();
     }
 
     static Optional<Release> parse(String json) {
