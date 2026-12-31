@@ -27,6 +27,10 @@ Testing, no new features: the checks that only the live network can do, before m
         3. Swaps through it: `SwapNodeService` behind an interface, with an Electrum version for locks, claims, trade bonds and refunds.
         4. Settings (own node or public servers, the server list, default public servers including .onion ones), the privacy note, the guide, and a tool to add checkpoints from synced nodes at release time.
 
+## The release after (0.4.0)
+
+1. **BitcoinZ traders without their own BitcoinZ node** (decided on 30 December 2026): the same as 0.3.0's public servers, for BitcoinZ itself, so a new trader can start within minutes of installing instead of syncing the BitcoinZ chain. ElectrumX, the server software, already supports BitcoinZ, and the community has run BitcoinZ Electrum servers before (at least one may still be running). What it involves: checking BitcoinZ headers here (Equihash proof of work, and Zcash's difficulty adjustment at every block), reusing 0.3.0's client and wallet; and moving the BitcoinZ wallet, trade bonds, the offer funding check and trade escrows onto it for traders. Arbitrators and seed nodes keep full BitcoinZ nodes.
+
 ## Also next (with 0.3.0 or after): bigger sync improvements
 
 1. **The chain copy for nodes that are far behind,** not only empty ones: a node thousands of blocks behind the copy imports it instead of fetching block by block from BitcoinZ's few peers (blocks it already has are skipped).
