@@ -5,7 +5,7 @@ A new ExchangeZ app downloads a copy of the BitcoinZ chain (a `bootstrap.dat` fi
 The copy is:
 
 1. the DADzCore copy (github.com/DADzCore/bitcoinz-bootstrap-march-2026, April 2026 release), up to the block of 2 April 2026, then
-2. ExchangeZ's own additions: the blocks after it, each addition a release of this repository with the tag `chain-<last block's height>`.
+2. ExchangeZ's own additions: the blocks after it, each addition a release of this repository with the tag `chain-<last block's height>`. The first, `chain-1899867`, holds blocks 1,744,881 to 1,899,867 (31 December 2026).
 
 A `bootstrap.dat` is just blocks one after another, so the parts of all of them join into one file.
 
@@ -20,9 +20,13 @@ A `bootstrap.dat` is just blocks one after another, so the parts of all of them 
    - Title: e.g. "BitcoinZ chain copy to block <height>".
    - Tick **Set as a pre-release**, and untick **Set as the latest release**.
    - Attach the parts and `SHA256SUMS.txt`, then publish.
-4. Give `chain-copy-info.txt` to whoever prepares the next ExchangeZ version. It has the `Part` lines to add after the last part in `BtczBootstrap.PARTS`, and the new `LAST_BLOCK_HASH`. It holds no secrets. From that version on, new apps download the addition too.
+4. Give `chain-copy-info.txt` to whoever prepares the next ExchangeZ version. It has the `Part` lines to add after the last part in `BtczBootstrap.PARTS` (each with the height of its first whole block), and the new `LAST_BLOCK_HASH` and `LAST_HEIGHT`. It holds no secrets. From that version on, new apps download the addition too, and so do apps whose node has fallen far behind (see below).
 
 Anyone with a BitcoinZ node can check an addition: `bitcoinz-cli dumpbootstrap <file> <last height> <first height>` writes the same blocks, so the same SHA-256 hashes.
+
+## Nodes that fell far behind
+
+The app notes its node's height while it runs. At a later start, if the copy ends at least 20,000 blocks (about five weeks) past that height, it downloads only the parts from the one holding the node's next block, puts them where the node imports them, and keeps all blocks until the node has synced again (as for a first start). The node skips the blocks it already has and checks every new one. This only helps when the copy is newer than the node, so it relies on additions being made every few months.
 
 ## Releases of older versions
 
