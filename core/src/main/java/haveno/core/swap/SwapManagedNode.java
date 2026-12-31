@@ -117,6 +117,13 @@ public class SwapManagedNode {
         return release.getCoin();
     }
 
+    /**
+     * The chain the node is on: main, test or regtest.
+     */
+    public String getChain() {
+        return chain;
+    }
+
     public File getDataDir() {
         return dataDir;
     }
