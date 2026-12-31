@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disputes - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html" class="current">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="disputes">Disputes</h1>
+<p>Most problems in a trade can be solved by talking. When they can't, a neutral <strong>arbitrator</strong> decides.</p>
+<h2 id="first-use-trader-chat">First, use trader chat</h2>
+<p>On the trade screen, click <strong>Open trader chat</strong> to message your trade partner. Bank payments can be slow, and people can be away. Explain the problem and give them time to answer.</p>
+<h2 id="when-to-open-a-dispute">When to open a dispute</h2>
+<p>Open a dispute if:</p>
+<ul>
+<li>The trade's deadline has passed and your trade partner hasn't done their part (paid, or confirmed receipt).</li>
+<li>Your trade partner stopped answering in trader chat.</li>
+<li>Something is wrong: a payment from a different name, a wrong amount, or a request to pay outside the trade.</li>
+</ul>
+<p>When the deadline passes, the trade screen shows an <strong>Open dispute</strong> button. In an emergency you can open one sooner: select the trade under <strong>My trades → Open trades</strong> and press <strong>Ctrl+O</strong> or <strong>Alt+O</strong> (<strong>Cmd+O</strong> on a Mac).</p>
+<p>A dispute needs both trade bonds in escrow and confirmed. If a trade fails before that, the arbitrator handles it as a failed trade instead. See <a href="fees.html#penalties">Penalties</a>.</p>
+<h2 id="what-happens">What happens</h2>
+<ol>
+<li>The trade stops, and the arbitrator joins. Follow the dispute under <strong>Disputes → My disputes</strong>, where you chat with the arbitrator.</li>
+<li>The arbitrator reads the trade's details and the trader chat, and may ask you for proof, like a screenshot of your bank statement or a payment's transaction ID.</li>
+<li>The arbitrator decides how the escrow is paid out and signs that payout. A trader's app checks it against the ruling and adds its signature: two of the three keys the escrow needs.</li>
+</ol>
+<h2 id="how-the-arbitrator-decides">How the arbitrator decides</h2>
+<ul>
+<li><strong>A trader who didn't do their part loses their trade bond to the other trader.</strong> For example, a buyer who never paid loses their bond to the seller, and the seller gets their BTCZ back.</li>
+<li>The arbitrator can also split the escrow differently, when both traders share the blame.</li>
+<li>The arbitrator is paid the same whatever the outcome, so no ruling earns them more.</li>
+</ul>
+<p>In an <a href="swaps.html">atomic swap</a>, the escrow holds only the two trade bonds (the swapped coins are in their own locks), so a ruling gives the winner both bonds.</p>
+<h2 id="give-good-evidence">Give good evidence</h2>
+<ul>
+<li>For money (fiat): a screenshot or PDF of your bank statement showing the payment, with its date, amount and the other person's name.</li>
+<li>For crypto: the payment's transaction ID.</li>
+<li>Keep everything in trader chat or the dispute chat, where the arbitrator can see it.</li>
+</ul>
+<p>The arbitrator will never ask you for your password, your wallet backups, or to send coins anywhere.</p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/disputes.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice mode - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html" class="current">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="practice-mode">Practice mode</h1>
+<p>Practice mode lets you try ExchangeZ with pretend coins, on your own computer. Nothing you do there can lose real coins, and it works without an internet connection.</p>
+<h2 id="starting-it">Starting it</h2>
+<ul>
+<li><strong>Windows:</strong> open <strong>ExchangeZ Practice</strong> from the Start menu or the desktop shortcut that the installer adds next to ExchangeZ.</li>
+<li><strong>Linux (<code>.deb</code> or <code>.rpm</code>):</strong> open <strong>ExchangeZ Practice</strong> from your applications menu.</li>
+<li><strong>Mac, Linux AppImage, or any system:</strong> in ExchangeZ, go to <strong>Settings → Preferences</strong> and click <strong>Open ExchangeZ Practice</strong>. It opens in its own window, beside your real ExchangeZ.</li>
+</ul>
+<p>Practice mode has its own wallet and data, separate from your real ExchangeZ. A yellow banner at the top of every screen tells you that you are in practice mode.</p>
+<p><img alt="Practice mode, with its banner" src="images/practice.png" /></p>
+<p>The first time, it gets BitcoinZ ready the same way the real app does (see <a href="getting-started.html">Getting started</a>), but its practice blockchain is tiny, so it is ready within a minute after that.</p>
+<h2 id="what-you-get">What you get</h2>
+<ul>
+<li><strong>1,000,000 practice BTCZ</strong> in your wallet, a few seconds after it starts. <strong>Get more practice coins</strong> in the banner adds 250,000 more, until the practice network has given out all of its coins (about 3.5 million in all). Then <strong>Start practice over</strong> gives you a fresh start.</li>
+<li><strong>1 practice BTC and 50 practice LTC</strong> for <a href="swaps.html">atomic swaps</a> (see below). <strong>Get more practice coins</strong> adds a quarter of that too.</li>
+<li><strong>A new block every 15 seconds</strong>, so confirmations take minutes instead of hours (see <a href="#practice-mode-is-faster">Practice mode is faster</a> below).</li>
+<li><strong>Fixed practice prices</strong>, shown as "Fixed practice price" under the price at the top.</li>
+</ul>
+<p>Practice addresses start with <strong>tm</strong>. They only exist in practice mode: you can't send practice coins to a real wallet, or real coins to practice mode.</p>
+<h3 id="practice-mode-is-faster">Practice mode is faster</h3>
+<p>Everything in practice mode is sped up, so a whole trade takes minutes. The steps and buttons are the same as in a real trade; only the waiting is shorter.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Practice mode</th>
+<th>Real trade</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A new BitcoinZ block</td>
+<td>every 15 seconds</td>
+<td>about every 2.5 minutes</td>
+</tr>
+<tr>
+<td>Waiting for the escrow (10 confirmations)</td>
+<td>about 2½ minutes</td>
+<td>about 25 minutes</td>
+</tr>
+<tr>
+<td>Payment deadline</td>
+<td>1 minute for each day (Zelle's 4 days: 4 minutes)</td>
+<td>the real days (see <a href="payment-methods.html#how-long-a-trade-takes">How long a trade takes</a>)</td>
+</tr>
+<tr>
+<td>The money itself</td>
+<td>pretend: the robot "pays" in about 20 seconds</td>
+<td>a real payment, from minutes to days</td>
+</tr>
+<tr>
+<td>Your trade partner</td>
+<td>a robot that answers in about 20 seconds</td>
+<td>a person, who may take minutes or hours</td>
+</tr>
+<tr>
+<td>An arbitrator's decision</td>
+<td>about a minute</td>
+<td>often hours, sometimes a day or more</td>
+</tr>
+<tr>
+<td>Swap deadlines</td>
+<td>in blocks, so they pass in minutes</td>
+<td>the real hours (6 and 24)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="starting-over">Starting over</h2>
+<p><strong>Start practice over</strong> in the banner deletes your practice wallet, offers and trades, and closes practice mode. Open it again for a fresh start with new practice coins. Your real ExchangeZ wallet is not touched.</p>
+<h2 id="trading-with-robots">Trading with robots</h2>
+<p>A robot trader and a robot arbitrator run in practice mode with you. Within a couple of minutes of starting, the robot posts offers to buy and to sell 100,000 BTCZ for US dollars by Zelle, and atomic swap offers for Bitcoin (BTC) and Litecoin (LTC).</p>
+<p><img alt="Robot offers in practice mode" src="images/practice-offers.png" /></p>
+<ul>
+<li><strong>Take a robot's offer</strong> to try buying or selling. You need a payment method first, as in a real trade: see <a href="getting-started.html#6-add-a-payment-method">Getting started</a>. Any made-up details will do in practice mode.</li>
+<li><strong>Post your own offer</strong> for US dollars by Zelle, or a swap for BTC or LTC, and the robot takes it after about 20 seconds.</li>
+<li><strong>The robot plays its part:</strong> it says hello in the trade chat, "pays" when it is the buyer, and confirms your payment when it is the seller, each after a short wait so you can follow along. Nothing really moves outside the app: when you are the buyer, just click <strong>Payment sent</strong>.</li>
+</ul>
+<p>A whole trade takes about two minutes, since practice blocks come every 15 seconds.</p>
+<h2 id="when-things-go-wrong-disputes">When things go wrong: disputes</h2>
+<p>The menu in the banner sets how the robots behave:</p>
+<ul>
+<li><strong>Robots always trade perfectly</strong> (the start).</li>
+<li><strong>Robots sometimes behave badly</strong>, in about one trade in four.</li>
+<li><strong>Robots always behave badly</strong>, to practice disputes.</li>
+</ul>
+<p><img alt="Choosing how the robots behave" src="images/practice-robots.png" /></p>
+<p>A robot that behaves badly does one of the things real traders sometimes do: as a buyer, it never pays, marks the payment sent without paying, or pays too little; as a seller, it never confirms your payment; or it simply stops answering. It decides when the trade starts, so changing the setting affects new trades.</p>
+<p>When that happens, open a dispute, as in a real trade (see <a href="disputes.html">Disputes</a>). In practice mode a "day" of the trade period lasts one minute, so a Zelle trade's period is over after about four minutes, and the trade screen then shows <strong>Open dispute</strong>. You can also open one sooner with <strong>Ctrl+O</strong> (<strong>Cmd+O</strong> on a Mac) on the trade under <strong>My trades → Open trades</strong>.</p>
+<p>The robot arbitrator greets you in the dispute chat under <strong>Disputes → My disputes</strong>, and decides about a minute later. It explains why, and the trader who broke the rules loses their trade bond to the other, as with a real arbitrator.</p>
+<p>It works the other way too: if you don't do your part in time (pay, or confirm the robot's payment), a well-behaved robot opens a dispute itself, and the robot arbitrator rules for the robot.</p>
+<h2 id="atomic-swaps">Atomic swaps</h2>
+<p>Practice mode has its own pretend Bitcoin and Litecoin chains, so you can try <a href="swaps.html">atomic swaps</a> without those networks. You don't need to set up a Bitcoin or Litecoin node: in practice mode, ExchangeZ answers for one itself, and checks every swap step the way a real node would, signatures included.</p>
+<p>Add an <strong>Atomic swap</strong> payment method for BTC or LTC (see <a href="swaps.html">Atomic swaps</a>), then take one of the robot's swap offers or post your own. Both apps lock and claim the coins by themselves; the trade screen shows each step and says that the Bitcoin or Litecoin side is simulated. A practice swap takes about 10 minutes for BTC and about 6 for LTC.</p>
+<p>Robots always behave well in swaps for now.</p>
+<h2 id="practicing-as-an-arbitrator">Practicing as an arbitrator</h2>
+<p>Arbitrators settle disputes on ExchangeZ. To try it, choose <strong>Practice as an arbitrator</strong> in the banner. Switching starts practice over (your practice wallet, offers and trades are deleted, and practice mode closes); open it again and you are the practice network's arbitrator. Choose <strong>Practice as a trader</strong> to switch back.</p>
+<p><img alt="Choosing to practice as an arbitrator" src="images/practice-arbitrator-role.png" /></p>
+<p>As the arbitrator, you don't trade. Two robot traders trade with each other instead, and your app signs their offers and checks their trade bonds, as a real arbitrator's app does. Set <strong>Robots always behave badly</strong> in the banner to get disputes sooner: in each trade, one robot breaks a rule (as in the list above) and the other keeps to the rules.</p>
+<p>When a robot opens a dispute, it shows under <strong>Disputes → Arbitrator's disputes</strong>, once for each trader (you settle the trade once, then close the other trader's copy too). Each robot tells you its side in the dispute chat:</p>
+<ul>
+<li>The one that kept to the rules gives its evidence, such as a payment confirmation or a screenshot of its account.</li>
+<li>The one that broke the rules makes vague claims without proof, or says nothing at all.</li>
+</ul>
+<p>Read both sides, then choose <strong>Close ticket</strong>, pick the winner and the payout, and send your ruling. A popup then tells you whether your ruling was right, and what really happened. The dispute rules say the trader who broke the rules loses their trade bond to the other, so the popup also says if you gave some of it back.</p>
+<p><img alt="Practice feedback on a ruling" src="images/practice-arbitrator-feedback.png" /></p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/practice.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

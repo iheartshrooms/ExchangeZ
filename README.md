@@ -18,9 +18,9 @@ The code is published here. The live ExchangeZ network (its seed nodes, network 
 
 ## Status
 
-- **Working:** the live network (from 0.2), trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac. New in 0.2.2: offers with several payment methods and automatic confirmation of Bitcoin and Litecoin payments (both still to be tried on the live network).
-- **Not tested yet:** the first complete trades on the live network (being done now), swaps through public Bitcoin and Litecoin servers instead of a node (coming in 0.3.0, so far tested on test networks only), the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
-- **Still to do:** BTCZ ⇄ Monero trades, an independent security and legal review, and a phone app (after 1.0).
+- **Working:** the live network (from 0.2), trading BTCZ for money (2-of-3 escrow, disputes with an arbitrator), atomic swaps with Bitcoin and Litecoin, the BitcoinZ node run by the app, practice mode, trade alerts by Telegram or Discord, updates inside the app, and installers for Windows, Linux and Mac. New in 0.3.0: atomic swaps without a Bitcoin or Litecoin node, through public servers the app checks itself; a quicker Bitcoin node, started from a snapshot; and a faster catch-up for a BitcoinZ node that has fallen far behind, from the community chain copy (now up to 31 December 2026).
+- **Not tested yet:** the first complete trades on the live network (being done now), swaps through the real public Bitcoin and Litecoin servers over Tor (tested on test networks only), the full Bitcoin snapshot on a real computer (tested on a local test chain), offers with several payment methods and automatic confirmation of Bitcoin and Litecoin payments on the live network, the Mac installer on a real Mac, and a whole trade on a pruned BitcoinZ node.
+- **Still to do:** BitcoinZ without its own node, through BitcoinZ's Electrum servers (planned for 0.3.1), swaps with Ethereum and USDC (planned for 0.4), BTCZ ⇄ Monero trades, an independent security and legal review, and a phone app (after 1.0).
 
 ## Download and install
 

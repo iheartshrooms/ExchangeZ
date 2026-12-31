@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alert bot privacy - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html" class="current">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="alert-bot-privacy">Alert bot privacy</h1>
+<p>This page covers the <strong>ExchangeZ alert bot</strong> on Telegram and Discord and the alert service behind it, which send <a href="alerts.html">trade alerts</a> to traders who ask for them. A member of the BitcoinZ community runs them on the iheartshrooms.com website as a free helper for ExchangeZ users. ExchangeZ itself is open-source software that runs on each trader's own computer, and trades happen directly between traders. The alert service takes no part in trades, never holds anyone's coins and can't see or change a trade.</p>
+<h2 id="what-is-kept">What is kept</h2>
+<p>For each person who asks the bot for an alert code, the service keeps:</p>
+<ul>
+<li><strong>the alert code</strong>, a long random string;</li>
+<li><strong>your Telegram chat number or Discord user number</strong>, so it knows where to send your alerts;</li>
+<li><strong>when the code was made</strong>, and <strong>the times of your alerts in the last 24 hours</strong>, used only to limit each code to 6 alerts a minute and 200 a day.</li>
+</ul>
+<p>That's all. Your name, username, phone number and the text of your messages to the bot are not saved, even though Telegram and Discord include some of these when they pass on your commands.</p>
+<h2 id="what-the-exchangez-app-sends">What the ExchangeZ app sends</h2>
+<p>When one of your trades needs you and you're away from the app, ExchangeZ sends the service your alert code and the name of the step, for example "payment sent". Nothing else: no trade ID, amounts, prices, coin addresses, payment details, names or offer details.</p>
+<p>The app sends this through Tor, so the service doesn't see your IP address. The website's hosting keeps ordinary visitor logs, as all websites do; for alerts from the app they show only the address of a Tor relay, not yours.</p>
+<h2 id="who-else-sees-it">Who else sees it</h2>
+<ul>
+<li><strong>Telegram or Discord</strong> deliver the bot's messages to you, so they see those messages, under their own privacy policies (<a href="https://telegram.org/privacy">Telegram</a>, <a href="https://discord.com/privacy">Discord</a>).</li>
+<li>Nothing is sold, shared, used for advertising or used for anything except sending your alerts.</li>
+</ul>
+<h2 id="deleting-it">Deleting it</h2>
+<ul>
+<li>Send <code>/stop</code> to the Telegram bot, or type <code>/alerts stop</code> on Discord. Your code, your chat or user number and your alert times are deleted at once, and no more alerts come.</li>
+<li><code>/newcode</code> on Telegram, or <code>/alerts new</code> on Discord, replaces your code; the old one stops working at once.</li>
+<li>Switching off trade alerts in ExchangeZ stops the app sending anything; the code stays with the service until you <code>/stop</code> it.</li>
+</ul>
+<h2 id="keep-your-code-to-yourself">Keep your code to yourself</h2>
+<p>Anyone who has your code could send you these alerts, but nothing else: the code can't be used to see your trades, your coins or who you are. If it gets out, get a new one.</p>
+<h2 id="changes-and-questions">Changes and questions</h2>
+<p>If this page changes, the new version is posted here, and its history is public in the <a href="https://github.com/iheartshrooms/ExchangeZ/commits/master/guide/privacy.md">ExchangeZ repository</a>. Questions are welcome in the <a href="https://t.me/bitcoinzcommunity">BitcoinZ Telegram group</a>, the <a href="https://discord.gg/K59mxyf">BitcoinZ Discord server</a> or as an <a href="https://github.com/iheartshrooms/ExchangeZ/issues">issue on GitHub</a>.</p>
+<p>See also the <a href="terms.html">alert bot terms</a>.</p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/privacy.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>
