@@ -24,6 +24,7 @@ import haveno.core.btcz.BtczConnectionService;
 import haveno.core.btcz.model.BtczNodeStatus;
 import haveno.core.locale.Res;
 import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeMode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.desktop.main.MainViewModel;
@@ -86,7 +87,8 @@ class NodeSettingsPane extends VBox {
 
         int openTrades(SwapCoin coin);
 
-        boolean isArbitrator();
+        // open swap offers in the coin this app signed as an arbitrator, whose trades it must check
+        int signedOpenOffers(SwapCoin coin);
     }
 
     NodeSettingsPane(Config config, BtczConnectionService btczConnection, SwapNodes swapNodes, SwitchCheck switchCheck) {
@@ -233,22 +235,37 @@ class NodeSettingsPane extends VBox {
                 new Popup().warning(mistake).show();
                 return;
             }
-            SwapNodeChoice.Mode next = choice.getEffective(typedPassword(choice));
+            SwapNodeMode next = choice.getEffective(typedPassword(choice));
             if (next == choice.current()) continue;
             String name = choice.getCoin().getDisplayName();
-            if (next == SwapNodeChoice.Mode.PUBLIC && switchCheck.isArbitrator()) {
-                new Popup().warning(Res.get("settings.nodes.swap.arbitrator", name)).show();
-                return;
-            }
             int offers = switchCheck.openOffers(choice.getCoin());
             int trades = switchCheck.openTrades(choice.getCoin());
             if (offers > 0 || trades > 0) {
                 new Popup().warning(Res.get("settings.nodes.swap.busy", name, offers, trades)).show();
                 return;
             }
-            if (choice.current() != SwapNodeChoice.Mode.NONE) switching.add(choice);
+            if (choice.current() != SwapNodeMode.NONE) switching.add(choice);
         }
-        checkFunds(switching, 0);
+        checkSignedOffers(switching, 0);
+    }
+
+    // an arbitrator moving a coin to public servers is told about the open offers it signed in it, one coin at a time
+    private void checkSignedOffers(List<SwapNodeChoice> switching, int index) {
+        if (index >= switching.size()) {
+            checkFunds(switching, 0);
+            return;
+        }
+        SwapNodeChoice choice = switching.get(index);
+        int signed = choice.getSelected() == SwapNodeMode.PUBLIC ? switchCheck.signedOpenOffers(choice.getCoin()) : 0;
+        if (signed == 0) {
+            checkSignedOffers(switching, index + 1);
+            return;
+        }
+        new Popup().warning(Res.get("settings.nodes.swap.arbitrator.signed", choice.getCoin().getDisplayName(), signed))
+                .actionButtonText(Res.get("settings.nodes.swap.funds.switch"))
+                .onAction(() -> checkSignedOffers(switching, index + 1))
+                .closeButtonText(Res.get("shared.cancel"))
+                .show();
     }
 
     // coins left in a wallet the app stops using are pointed out first, one coin at a time
@@ -258,7 +275,7 @@ class NodeSettingsPane extends VBox {
             return;
         }
         SwapCoin coin = switching.get(index).getCoin();
-        String whereTheyStay = Res.get(switching.get(index).current() == SwapNodeChoice.Mode.PUBLIC ? "settings.nodes.swap.funds.public" : "settings.nodes.swap.funds.node");
+        String whereTheyStay = Res.get(switching.get(index).current() == SwapNodeMode.PUBLIC ? "settings.nodes.swap.funds.public" : "settings.nodes.swap.funds.node");
         SwapNodeService node = swapNodes.get(coin);
         if (node == null || node.statusProperty().get().getState() != BtczNodeStatus.State.SYNCED) {
             checkFunds(switching, index + 1);
