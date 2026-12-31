@@ -258,6 +258,7 @@ class NodeSettingsPane extends VBox {
             return;
         }
         SwapCoin coin = switching.get(index).getCoin();
+        String whereTheyStay = Res.get(switching.get(index).current() == SwapNodeChoice.Mode.PUBLIC ? "settings.nodes.swap.funds.public" : "settings.nodes.swap.funds.node");
         SwapNodeService node = swapNodes.get(coin);
         if (node == null || node.statusProperty().get().getState() != BtczNodeStatus.State.SYNCED) {
             checkFunds(switching, index + 1);
@@ -274,7 +275,7 @@ class NodeSettingsPane extends VBox {
                 checkFunds(switching, index + 1);
                 return;
             }
-            new Popup().warning(Res.get("settings.nodes.swap.funds", coin.getDisplayName(), SwapCoin.toCoinString(total) + " " + coin.name()))
+            new Popup().warning(Res.get("settings.nodes.swap.funds", coin.getDisplayName(), SwapCoin.toCoinString(total) + " " + coin.name(), whereTheyStay))
                     .actionButtonText(Res.get("settings.nodes.swap.funds.switch"))
                     .onAction(() -> checkFunds(switching, index + 1))
                     .closeButtonText(Res.get("shared.cancel"))
