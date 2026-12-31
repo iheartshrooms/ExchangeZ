@@ -885,7 +885,9 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 // a node ExchangeZ runs says what it is doing, such as downloading its program
                 return status.getMessage() != null ? name + ": " + status.getMessage() : Res.get("mainView.footer.swapNodeInfo.starting", name);
             case SYNCING:
-                return Res.get("mainView.footer.swapNodeInfo.syncing", name, status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
+                // with what a Bitcoin node the app runs is doing meanwhile, such as downloading a snapshot
+                String syncing = Res.get("mainView.footer.swapNodeInfo.syncing", name, status.getChainInfo().getBlocks(), status.getChainInfo().getHeaders());
+                return status.getMessage() != null ? syncing + " · " + status.getMessage() : syncing;
             case SYNCED:
                 return Res.get("mainView.footer.swapNodeInfo.synced", name, status.getChainInfo().getBlocks());
             case WRONG_NETWORK:

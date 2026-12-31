@@ -19,13 +19,14 @@ The arbitrator never touches the coins being swapped. It only holds the two trad
 
 - **A way to reach the other coin.** To swap BTCZ for BTC, ExchangeZ needs to reach Bitcoin; for LTC, Litecoin. Choose one of these under **Settings → Network info → Your nodes** (or with the buttons shown when you add a swap payment method), then restart ExchangeZ:
   - **Public servers (the quickest).** Nothing to install: swaps can start about a minute after restarting. ExchangeZ keeps a Bitcoin or Litecoin wallet of its own and reaches the coin through public Electrum servers, over Tor. It checks what the servers say against the block chain itself (proof of work, and a Merkle proof for each transaction), so a server can't make up a payment or a lock. It's a little less private than a node: the servers can see which addresses your wallet watches, though not who you are. **Write down the wallet's 12 seed words** (**Show seed words** in the same place): with them you can get your coins back in another wallet, such as Electrum or Sparrow, if this computer is lost. Arbitrators can't use public servers; see [Arbitrators](arbitrators.md).
-  - **Let ExchangeZ run a pruned node for you.** The most private, but the first sync takes hours to days (see below).
+  - **Let ExchangeZ run a pruned node for you.** The most private, but the first sync takes hours (Bitcoin, from a snapshot) to days (see below).
   - **Your own node.** If you already run one, fill in its RPC user and password.
 
 ![Public servers chosen for Bitcoin](images/swap-public-servers.png)
 
   If you choose to let ExchangeZ run a node, it downloads the official Bitcoin Core (from bitcoincore.org) or Litecoin Core (from download.litecoin.org) once, checks it against a fingerprint built into the app, and runs it while ExchangeZ is open. The bottom of the window shows the download and the node catching up.
   - The first time, the node downloads the coin's whole block history: from several hours to a few days. It keeps only recent blocks, so it needs about 15 GB of disk space for Bitcoin and about 5 GB for Litecoin.
+  - **Bitcoin starts faster from a snapshot**, if you have about 26 GB free: ExchangeZ downloads a 9.4 GB snapshot of Bitcoin's coins at block 935,000 while the node fetches block headers, and the node loads it. It's then usable once it has caught up from that block (usually a few hours), and checks the older history in the background over the next days. Bitcoin Core only accepts a snapshot whose fingerprint is built into it, so a wrong file can't slip in. With less room, it syncs from the start as before.
   - It starts once your BitcoinZ node is synced, so the two don't slow each other down; until then the bottom of the window says it is waiting for BitcoinZ.
 
   You can switch later, but not while you have open offers or swaps in that coin, since they rely on the wallet you use now. Coins left in the old wallet aren't shown after switching, so ExchangeZ reminds you to send them out first.

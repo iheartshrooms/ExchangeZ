@@ -98,6 +98,8 @@ public class SwapNodeService implements ReserveWallet {
     @Nullable
     private SwapManagedNode managedNode; // the node the app runs for the user, if it runs one
     @Nullable
+    private SwapSnapshot snapshot; // a fresh Bitcoin node the app runs starts from a snapshot
+    @Nullable
     private ElectrumSwapNode publicServers; // the stand-in for a node, when the user reaches the coin through public servers
     private volatile boolean nodeOnHold; // ExchangeZ: the node the app runs waits for the BitcoinZ node's sync
 
@@ -142,6 +144,7 @@ public class SwapNodeService implements ReserveWallet {
      */
     public SwapNodeService withManagedNode(@Nullable SwapManagedNode managedNode) {
         this.managedNode = managedNode;
+        this.snapshot = managedNode == null ? null : SwapSnapshot.forNode(managedNode, rpcConfig).orElse(null);
         return this;
     }
 
@@ -275,12 +278,20 @@ public class SwapNodeService implements ReserveWallet {
             return lastStatus;
         }
         try {
+            // a node loading the snapshot answers little else until it's done
+            if (snapshot != null && snapshot.isLoading()) {
+                update(new BtczNodeStatus(BtczNodeStatus.State.STARTING, null, snapshot.getProgress()));
+                return lastStatus;
+            }
             BtczChainInfo info = getChainInfo();
             if (!expectedChain.equals(info.getChain())) {
                 next = new BtczNodeStatus(BtczNodeStatus.State.WRONG_NETWORK, null,
                         coin.getDisplayName() + " node is on chain '" + info.getChain() + "' but the app expects '" + expectedChain + "'");
             } else {
-                next = new BtczNodeStatus(info.isSynced() ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, null);
+                if (snapshot != null) snapshot.check(info);
+                String snapshotProgress = snapshot == null ? null : snapshot.getProgress();
+                next = new BtczNodeStatus(info.isSynced() ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info,
+                        info.isSynced() ? null : snapshotProgress);
                 if (info.isSynced() && !walletsReady) {
                     if (existingWallet) loadExistingWallet();
                     else loadOrCreateWallet(WALLET, false);
