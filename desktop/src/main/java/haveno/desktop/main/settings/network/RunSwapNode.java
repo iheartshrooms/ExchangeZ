@@ -21,6 +21,7 @@ import haveno.common.config.Config;
 import haveno.common.config.ConfigFileEditor;
 import haveno.core.locale.Res;
 import haveno.core.swap.SwapCoin;
+import haveno.core.swap.SwapNodeMode;
 import haveno.core.swap.SwapNodeRelease;
 import haveno.desktop.main.overlays.popups.Popup;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +77,7 @@ public final class RunSwapNode {
         try {
             ConfigFileEditor editor = new ConfigFileEditor(config.configFile);
             boolean btc = coin == SwapCoin.BTC;
+            editor.setOption(btc ? Config.BTC_SWAP_NODE : Config.LTC_SWAP_NODE, SwapNodeMode.PUBLIC.getOption());
             editor.setOption(btc ? Config.BTC_PUBLIC_SERVERS : Config.LTC_PUBLIC_SERVERS, "true");
             editor.clearOption(btc ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE);
             new Popup().feedback(Res.get("swapNode.public.saved", coin.getDisplayName())).show();
@@ -88,6 +90,7 @@ public final class RunSwapNode {
     private static void save(Config config, SwapCoin coin) {
         try {
             ConfigFileEditor editor = new ConfigFileEditor(config.configFile);
+            editor.setOption(coin == SwapCoin.BTC ? Config.BTC_SWAP_NODE : Config.LTC_SWAP_NODE, SwapNodeMode.RUN.getOption());
             editor.setOption(coin == SwapCoin.BTC ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE, "true");
             editor.clearOption(coin == SwapCoin.BTC ? Config.BTC_PUBLIC_SERVERS : Config.LTC_PUBLIC_SERVERS);
             new Popup().feedback(Res.get("swapNode.offer.saved", coin.getDisplayName())).show();

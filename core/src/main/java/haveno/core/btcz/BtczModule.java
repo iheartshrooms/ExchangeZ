@@ -27,6 +27,7 @@ import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.wallet.BtczWalletService;
 import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapManagedNode;
+import haveno.core.swap.SwapNodeMode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
 import haveno.core.swap.electrum.ElectrumSwapNode;
@@ -119,9 +120,9 @@ public class BtczModule extends AppModule {
         Supplier<InetSocketAddress> tor = () -> torProxy(socks5ProxyProvider);
         return new SwapNodes(List.of(
                 swapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
-                        pollInterval, config.btcNodeWallet, config.btcPublicServers, config.btcElectrumServers, tor),
+                        pollInterval, config.btcNodeWallet, config.btcElectrumServers, tor),
                 swapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
-                        pollInterval, config.ltcNodeWallet, config.ltcPublicServers, config.ltcElectrumServers, tor)));
+                        pollInterval, config.ltcNodeWallet, config.ltcElectrumServers, tor)));
     }
 
     // Tor's SOCKS proxy, once the app's Tor is running
@@ -135,10 +136,13 @@ public class BtczModule extends AppModule {
         }
     }
 
-    // the node the trader set up, the public servers they chose, or the pruned node the app runs when they asked it to (in the app's own wallet)
+    // the public servers, the pruned node the app runs (in the app's own wallet) or the trader's own node, as they chose
     private SwapNodeService swapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, Duration pollInterval, String wallet,
-                                            boolean publicServers, String serverList, Supplier<InetSocketAddress> tor) {
-        if (rpcConfig.getPassword().isEmpty() && publicServers) {
+                                            String serverList, Supplier<InetSocketAddress> tor) {
+        SwapNodeMode mode = SwapNodeMode.of(config, coin);
+        // the node fields stay saved while another choice is used, but only the trader's own node uses them
+        BtczRpcConfig notSetUp = new BtczRpcConfig(rpcConfig.getHost(), rpcConfig.getPort(), rpcConfig.getUsername(), "");
+        if (mode == SwapNodeMode.PUBLIC) {
             try {
                 Optional<ElectrumSwapNode> node = PublicServers.create(coin, config.btczNetwork, serverList, new File(config.storageDir.getParentFile(), "electrum"), tor);
                 if (node.isPresent()) {
@@ -149,9 +153,11 @@ public class BtczModule extends AppModule {
             } catch (IOException e) {
                 log.error("Could not use public {} servers: {}", coin.getDisplayName(), e.getMessage());
             }
+            return new SwapNodeService(coin, notSetUp, config.btczNetwork, pollInterval, wallet);
         }
+        if (mode != SwapNodeMode.RUN) return new SwapNodeService(coin, mode == SwapNodeMode.OWN ? rpcConfig : notSetUp, config.btczNetwork, pollInterval, wallet);
         SwapManagedNode managedNode = SwapManagedNode.create(config, coin).orElse(null);
-        if (managedNode == null) return new SwapNodeService(coin, rpcConfig, config.btczNetwork, pollInterval, wallet);
+        if (managedNode == null) return new SwapNodeService(coin, notSetUp, config.btczNetwork, pollInterval, wallet);
         try {
             return new SwapNodeService(coin, managedNode.prepareConfig(), config.btczNetwork, pollInterval, wallet).withManagedNode(managedNode);
         } catch (IOException e) {

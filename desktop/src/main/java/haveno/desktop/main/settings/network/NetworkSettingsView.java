@@ -118,6 +118,8 @@ import haveno.core.trade.TradeManager;
 import haveno.core.swap.SwapTradeService;
 import haveno.core.swap.SwapCoin;
 import haveno.core.offer.OpenOfferManager;
+import haveno.core.offer.SignedOffer;
+import haveno.core.offer.OfferBookService;
 
 @FxmlView
 public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
@@ -190,7 +192,7 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
 
     @Inject
     public void setBitcoinZNodes(BtczConnectionService btczConnection, SwapNodes swapNodes, TradeManager tradeManager,
-                                 OpenOfferManager openOfferManager, User user) {
+                                 OpenOfferManager openOfferManager, OfferBookService offerBookService, User user) {
         this.btczConnection = btczConnection;
         this.swapNodes = swapNodes;
         // open offers and trades in a swap coin keep it on the wallet they use
@@ -210,8 +212,13 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
             }
 
             @Override
-            public boolean isArbitrator() {
-                return user.getRegisteredArbitrator() != null;
+            public int signedOpenOffers(SwapCoin coin) {
+                if (user.getRegisteredArbitrator() == null) return 0;
+                Set<String> signed = openOfferManager.getSignedOffers().stream().map(SignedOffer::getOfferId).collect(Collectors.toSet());
+                return (int) offerBookService.getOffers().stream()
+                        .filter(offer -> signed.contains(offer.getId()) && SwapTradeService.isSwap(offer)
+                                && (coin.name().equals(offer.getCounterCurrencyCode()) || coin.name().equals(BtczOfferService.getMakerReserveCoin(offer))))
+                        .count();
             }
         };
     }

@@ -93,9 +93,7 @@ public class SwapManagedNode {
      */
     public static Optional<SwapManagedNode> create(Config config, SwapCoin coin) {
         boolean btc = coin == SwapCoin.BTC;
-        boolean run = btc ? config.btcRunNode : config.ltcRunNode;
-        String password = btc ? config.btcNodePassword : config.ltcNodePassword;
-        if (!run || !password.isEmpty()) return Optional.empty();
+        if (SwapNodeMode.of(config, coin) != SwapNodeMode.RUN) return Optional.empty();
         String binary = btc ? config.btcNodeBinary : config.ltcNodeBinary;
         List<String> extraArgs = new ArrayList<>();
         for (String arg : (btc ? config.btcNodeArgs : config.ltcNodeArgs).split(",")) if (!arg.isBlank()) extraArgs.add(arg.trim());

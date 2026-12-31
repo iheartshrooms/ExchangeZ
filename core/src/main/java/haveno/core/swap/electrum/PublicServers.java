@@ -98,6 +98,20 @@ public final class PublicServers {
     }
 
     /**
+     * A new receiving address of the wallet that public servers would use, made from its seed
+     * without connecting to anything (the wallet is created if there is none yet), so coins can be
+     * sent to it before switching.
+     */
+    public static String newAddressOffline(SwapCoin coin, String btczNetwork, File dir) throws IOException {
+        String chain = chain(btczNetwork);
+        Optional<ElectrumChainParams> params = chain == null ? Optional.empty() : ElectrumChainParams.of(coin, chain);
+        if (params.isEmpty()) throw new IOException("Public servers can't be used for " + coin.getDisplayName() + " on this network");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("Could not make " + dir);
+        ElectrumNetwork network = new ElectrumNetwork(params.get(), List.of(), () -> null, new File(dir, coin.name() + ".headers"));
+        return ElectrumWallet.openOrCreate(network, new File(dir, coin.name() + "-wallet.json")).newAddress();
+    }
+
+    /**
      * The stand-in for the coin's node, not started yet, or empty if public servers can't be used
      * for the coin on this network.
      *

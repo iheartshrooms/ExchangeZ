@@ -167,6 +167,8 @@ public class Config {
     public static final String LTC_RUN_NODE = "ltcRunNode";
     public static final String LTC_NODE_BINARY = "ltcNodeBinary";
     public static final String LTC_NODE_ARGS = "ltcNodeArgs";
+    public static final String BTC_SWAP_NODE = "btcSwapNode";
+    public static final String LTC_SWAP_NODE = "ltcSwapNode";
     public static final String BTC_PUBLIC_SERVERS = "btcPublicServers";
     public static final String BTC_ELECTRUM_SERVERS = "btcElectrumServers";
     public static final String LTC_PUBLIC_SERVERS = "ltcPublicServers";
@@ -316,6 +318,8 @@ public class Config {
     public final boolean ltcRunNode;
     public final String ltcNodeBinary;
     public final String ltcNodeArgs;
+    public final String btcSwapNode;
+    public final String ltcSwapNode;
     public final boolean btcPublicServers;
     public final String btcElectrumServers;
     public final boolean ltcPublicServers;
@@ -916,6 +920,17 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<String> btcSwapNodeOpt =
+                parser.accepts(BTC_SWAP_NODE, "How atomic swaps reach Bitcoin: public (public Electrum servers), run (a pruned node the app runs) "
+                        + "or own (the node in btcNodeHost etc.); empty: decided by btcNodePassword, btcPublicServers and btcRunNode")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<String> ltcSwapNodeOpt =
+                parser.accepts(LTC_SWAP_NODE, "How atomic swaps reach Litecoin: public, run or own, as for btcSwapNode")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<Boolean> btcPublicServersOpt =
                 parser.accepts(BTC_PUBLIC_SERVERS, "Reach Bitcoin through public Electrum servers for atomic swaps, with a wallet kept by the app, "
                         + "when no Bitcoin node password is set (default: false)")
@@ -1242,6 +1257,8 @@ public class Config {
             this.ltcRunNode = !practice && options.valueOf(ltcRunNodeOpt);
             this.ltcNodeBinary = options.valueOf(ltcNodeBinaryOpt);
             this.ltcNodeArgs = options.valueOf(ltcNodeArgsOpt);
+            this.btcSwapNode = options.valueOf(btcSwapNodeOpt);
+            this.ltcSwapNode = options.valueOf(ltcSwapNodeOpt);
             this.btcPublicServers = !practice && options.valueOf(btcPublicServersOpt); // practice mode has its own stand-in nodes
             this.btcElectrumServers = options.valueOf(btcElectrumServersOpt);
             this.ltcPublicServers = !practice && options.valueOf(ltcPublicServersOpt);
@@ -1331,6 +1348,14 @@ public class Config {
     }
 
     // the RPC port a swap coin's node uses by default on the given BitcoinZ network
+    /**
+     * The RPC port a Bitcoin (BTC) or Litecoin (LTC) node uses by default on the chain matching
+     * the BitcoinZ network.
+     */
+    public static int defaultSwapNodePort(String btczNetwork, String coin) {
+        return "LTC".equals(coin) ? defaultSwapNodePort(btczNetwork, 9332, 19332, 19443) : defaultSwapNodePort(btczNetwork, 8332, 18332, 18443);
+    }
+
     private static int defaultSwapNodePort(String btczNetwork, int mainnetPort, int testnetPort, int regtestPort) {
         if (BTCZ_MAINNET.equals(btczNetwork)) return mainnetPort;
         if (BTCZ_TESTNET.equals(btczNetwork)) return testnetPort;
