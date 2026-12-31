@@ -25,8 +25,12 @@ import java.io.RandomAccessFile;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 import java.util.function.IntFunction;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -55,6 +59,8 @@ public class ElectrumHeaderChain {
     @Nullable
     private final File file;
     private final List<byte[]> headers = new ArrayList<>(); // headers.get(0) is the checkpoint
+    // headers of older blocks holding the wallet's transactions, checked by linking up to the checkpoint
+    private final Map<Integer, byte[]> oldHeaders = new HashMap<>();
     private final List<BigInteger> totalWork = new ArrayList<>(); // proof of work from the checkpoint up to each header
 
     /**
@@ -64,6 +70,7 @@ public class ElectrumHeaderChain {
         this.params = params;
         this.file = file;
         load();
+        loadOld();
     }
 
     public synchronized int getCheckpointHeight() {
@@ -80,7 +87,53 @@ public class ElectrumHeaderChain {
     @Nullable
     public synchronized byte[] getHeader(int height) {
         int index = height - getCheckpointHeight();
-        return index < 0 || index >= headers.size() ? null : headers.get(index).clone();
+        if (index < 0) {
+            byte[] old = oldHeaders.get(height);
+            return old == null ? null : old.clone();
+        }
+        return index >= headers.size() ? null : headers.get(index).clone();
+    }
+
+    /**
+     * Fetches the headers of blocks older than the checkpoint, so transactions in them can be
+     * checked by their Merkle proof (as for coins received long ago). Every header from the lowest
+     * of them up to the checkpoint is fetched and must be the one the next names, ending at the
+     * checkpoint's hash built into ExchangeZ, so none can be faked; those at the given heights are kept.
+     *
+     * @throws WrongHeaderException if the server's headers don't lead to the checkpoint
+     */
+    public void fetchOldHeaders(ElectrumClient client, Collection<Integer> heights) throws ElectrumException {
+        TreeSet<Integer> wanted = new TreeSet<>();
+        byte[] next;
+        int top;
+        synchronized (this) {
+            top = getCheckpointHeight();
+            for (int height : heights) if (height >= 0 && height < top && !oldHeaders.containsKey(height)) wanted.add(height);
+            if (wanted.isEmpty() || headers.isEmpty()) return;
+            next = headers.get(0).clone();
+        }
+        log.info("Fetching {} headers from block {} up to the checkpoint, to check older transactions", top - wanted.first(), wanted.first());
+        Map<Integer, byte[]> found = new HashMap<>();
+        while (top > wanted.first()) {
+            int start = Math.max(wanted.first(), top - BATCH);
+            int count = top - start;
+            JsonObject answer = client.call("blockchain.block.headers", start, count).getAsJsonObject();
+            byte[] all = Utils.HEX.decode(answer.get("hex").getAsString());
+            if (all.length != count * HEADER_SIZE) throw new ElectrumException(client.getServer() + " sent " + all.length / HEADER_SIZE + " of " + count + " headers");
+            for (int i = count - 1; i >= 0; i--) {
+                byte[] header = Arrays.copyOfRange(all, i * HEADER_SIZE, (i + 1) * HEADER_SIZE);
+                if (!Arrays.equals(Arrays.copyOfRange(next, 4, 36), Sha256Hash.hashTwice(header))) {
+                    throw new WrongHeaderException(client.getServer() + " sent a header for block " + (start + i) + " that doesn't lead to the checkpoint");
+                }
+                if (wanted.contains(start + i)) found.put(start + i, header);
+                next = header;
+            }
+            top = start;
+        }
+        synchronized (this) {
+            oldHeaders.putAll(found);
+            saveOld();
+        }
     }
 
     @Nullable
@@ -327,6 +380,50 @@ public class ElectrumHeaderChain {
     /**
      * A header that fails a check: the server that sent it is dishonest or on another chain.
      */
+    // a server's older headers that don't lead to the checkpoint: it's lying
+    public static class WrongHeaderException extends ElectrumException {
+        public WrongHeaderException(String message) {
+            super(message);
+        }
+    }
+
+    // the older headers kept: each one's height (4 bytes) and the header
+    @Nullable
+    private File oldFile() {
+        return file == null ? null : new File(file.getPath() + ".old");
+    }
+
+    private void loadOld() {
+        File old = oldFile();
+        if (old == null || !old.exists()) return;
+        try (RandomAccessFile in = new RandomAccessFile(old, "r")) {
+            long count = in.length() / (4 + HEADER_SIZE);
+            for (long i = 0; i < count; i++) {
+                int height = in.readInt();
+                byte[] header = new byte[HEADER_SIZE];
+                in.readFully(header);
+                if (height >= 0 && height < getCheckpointHeight()) oldHeaders.put(height, header);
+            }
+        } catch (IOException e) {
+            log.warn("Couldn't read the saved older headers in {}: {}", old, e.getMessage());
+            oldHeaders.clear();
+        }
+    }
+
+    private void saveOld() {
+        File old = oldFile();
+        if (old == null) return;
+        try (RandomAccessFile out = new RandomAccessFile(old, "rw")) {
+            out.setLength(0);
+            for (Map.Entry<Integer, byte[]> entry : oldHeaders.entrySet()) {
+                out.writeInt(entry.getKey());
+                out.write(entry.getValue());
+            }
+        } catch (IOException e) {
+            log.warn("Couldn't save the older headers to {}: {}", old, e.getMessage());
+        }
+    }
+
     public static class InvalidHeaderException extends Exception {
         public InvalidHeaderException(String message) {
             super(message);

@@ -33,6 +33,7 @@ import haveno.core.btcz.rpc.BtczRpcConfig;
 import haveno.core.btcz.rpc.BtczRpcException;
 import haveno.core.locale.Res;
 import haveno.core.btcz.wallet.ReserveWallet;
+import haveno.core.swap.electrum.ElectrumSwapNode;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -96,6 +97,8 @@ public class SwapNodeService implements ReserveWallet {
     private ScheduledExecutorService executor;
     @Nullable
     private SwapManagedNode managedNode; // the node the app runs for the user, if it runs one
+    @Nullable
+    private ElectrumSwapNode publicServers; // the stand-in for a node, when the user reaches the coin through public servers
     private volatile boolean nodeOnHold; // ExchangeZ: the node the app runs waits for the BitcoinZ node's sync
 
     public SwapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, String btczNetwork, Duration pollInterval) {
@@ -145,6 +148,20 @@ public class SwapNodeService implements ReserveWallet {
     @Nullable
     public SwapManagedNode getManagedNode() {
         return managedNode;
+    }
+
+    /**
+     * ExchangeZ: the coin is reached through public Electrum servers, by way of this stand-in for
+     * a node (already answering), which stops with the node service.
+     */
+    public SwapNodeService withPublicServers(@Nullable ElectrumSwapNode publicServers) {
+        this.publicServers = publicServers;
+        return this;
+    }
+
+    @Nullable
+    public ElectrumSwapNode getPublicServers() {
+        return publicServers;
     }
 
     /**
@@ -215,6 +232,7 @@ public class SwapNodeService implements ReserveWallet {
      */
     public synchronized void shutDown() {
         if (managedNode != null) managedNode.stop();
+        if (publicServers != null) publicServers.stop();
         if (executor == null) return;
         executor.shutdownNow();
         try {

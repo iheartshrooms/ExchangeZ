@@ -1,0 +1,38 @@
+name: Update Electrum checkpoints
+
+# Run by hand before a release (Actions -> Update Electrum checkpoints -> Run workflow). Adds newer
+# Bitcoin and Litecoin checkpoints that two block explorers agree on, and opens a pull request to review.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ask the block explorers
+        run: python3 scripts/electrum/checkpoints.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "No newer checkpoints: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="electrum-checkpoints-$(date +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "Newer Electrum checkpoints"
+          git push origin "$branch"
+          if ! gh pr create --title "Newer Electrum checkpoints" --body "Added by the Update Electrum checkpoints workflow: each line is a block hash two independent block explorers agree on. See the run's summary." --base master --head "$branch"; then
+            echo "Couldn't open the pull request (GitHub may not allow workflows to). Open one from the branch $branch." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

@@ -17,7 +17,9 @@ The words ExchangeZ uses, in plain terms.
 | Money (fiat) | Government money, like US dollars or euros. |
 | Network address | The address of a trader's ExchangeZ app on the private Tor network. It isn't your home or IP address. |
 | New account (limits apply) | A payment method that isn't trusted yet: it can buy only up to half the usual maximum. |
-| Node | Software that keeps a copy of a blockchain and a wallet. ExchangeZ uses a BitcoinZ node, and for swaps a Bitcoin or Litecoin node. |
+| Node | Software that keeps a copy of a blockchain and a wallet. ExchangeZ uses a BitcoinZ node, and for swaps a Bitcoin or Litecoin node or public servers. |
+| Public servers | Electrum servers anyone can use to reach Bitcoin or Litecoin without a node of your own. ExchangeZ checks what they say against the block chain itself. |
+| Seed words | 12 words that can restore a wallet. Whoever has them can take its coins, so write them on paper and never share them. |
 | Offer | A trader's public request to buy or sell BTCZ at a price, with a payment method. |
 | Offer maker / offer taker | The trader who posted an offer / the trader who took it. |
 | Payment method | How a trader pays or gets paid, with the details their trade partner needs. See [Payment methods and privacy](payment-methods.md). |

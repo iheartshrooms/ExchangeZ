@@ -113,6 +113,11 @@ import monero.common.MoneroRpcConnection;
 import monero.common.NetworkUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import haveno.core.user.User;
+import haveno.core.trade.TradeManager;
+import haveno.core.swap.SwapTradeService;
+import haveno.core.swap.SwapCoin;
+import haveno.core.offer.OpenOfferManager;
 
 @FxmlView
 public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
@@ -181,11 +186,34 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     VBox sections, moneroSection;
     private BtczConnectionService btczConnection;
     private SwapNodes swapNodes;
+    private NodeSettingsPane.SwitchCheck switchCheck;
 
     @Inject
-    public void setBitcoinZNodes(BtczConnectionService btczConnection, SwapNodes swapNodes) {
+    public void setBitcoinZNodes(BtczConnectionService btczConnection, SwapNodes swapNodes, TradeManager tradeManager,
+                                 OpenOfferManager openOfferManager, User user) {
         this.btczConnection = btczConnection;
         this.swapNodes = swapNodes;
+        // open offers and trades in a swap coin keep it on the wallet they use
+        this.switchCheck = new NodeSettingsPane.SwitchCheck() {
+            @Override
+            public int openOffers(SwapCoin coin) {
+                return (int) openOfferManager.getOpenOffers().stream()
+                        .filter(openOffer -> SwapTradeService.isSwap(openOffer.getOffer()) && coin.name().equals(openOffer.getOffer().getCounterCurrencyCode()))
+                        .count();
+            }
+
+            @Override
+            public int openTrades(SwapCoin coin) {
+                return (int) tradeManager.getOpenTrades().stream()
+                        .filter(trade -> SwapTradeService.isSwap(trade) && SwapTradeService.getCoin(trade) == coin)
+                        .count();
+            }
+
+            @Override
+            public boolean isArbitrator() {
+                return user.getRegisteredArbitrator() != null;
+            }
+        };
     }
 
     @Inject
@@ -211,7 +239,7 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
         if (BtczOfferService.isBitcoinZ() && btczConnection != null && swapNodes != null) {
             moneroSection.setVisible(false);
             moneroSection.setManaged(false);
-            sections.getChildren().add(0, new NodeSettingsPane(config, btczConnection, swapNodes));
+            sections.getChildren().add(0, new NodeSettingsPane(config, btczConnection, swapNodes, switchCheck));
         }
         moneroHeading.setText(Res.get("settings.net.xmrHeader"));
         havenoHeading.setText(Res.get("settings.net.p2pHeader"));

@@ -50,6 +50,7 @@ public class ElectrumNetwork {
     private final ElectrumHeaderChain headerChain;
     private final List<ElectrumServer> servers;
     private final Supplier<InetSocketAddress> proxy;
+    private volatile boolean torOnly; // never connect without Tor (on the real networks), waiting for it instead
     private final List<ElectrumClient> clients = new ArrayList<>();
     private final List<ElectrumServer> refused = new ArrayList<>();
     @Nullable
@@ -73,6 +74,14 @@ public class ElectrumNetwork {
     }
 
     /**
+     * Makes every connection go through Tor: until Tor's proxy is there, nothing is connected
+     * (so the servers never see this computer's address).
+     */
+    public void setTorOnly(boolean torOnly) {
+        this.torOnly = torOnly;
+    }
+
+    /**
      * Connects to servers until there are {@link #CONNECTIONS} (or none are left to try), then
      * brings the checked headers up to date from all of them.
      *
@@ -80,13 +89,15 @@ public class ElectrumNetwork {
      */
     public synchronized void refresh() throws ElectrumException {
         clients.removeIf(ElectrumClient::isClosed);
+        InetSocketAddress tor = proxy.get();
+        if (torOnly && tor == null) throw new ElectrumException("Waiting for Tor to start");
         List<ElectrumServer> candidates = new ArrayList<>(servers);
         Collections.shuffle(candidates);
         for (ElectrumServer server : candidates) {
             if (clients.size() >= CONNECTIONS) break;
             if (refused.contains(server) || clients.stream().anyMatch(client -> client.getServer().equals(server))) continue;
             try {
-                clients.add(ElectrumClient.connect(server, proxy.get()));
+                clients.add(ElectrumClient.connect(server, tor));
             } catch (ElectrumException e) {
                 log.info("{}", e.getMessage());
             }
@@ -223,6 +234,17 @@ public class ElectrumNetwork {
         List<ElectrumClient> connected = getClients();
         if (connected.isEmpty()) throw new ElectrumException("No server connected");
         return headerChain.getConfirmations(connected.get(0), txid, height);
+    }
+
+    /**
+     * Fetches the headers of these blocks older than the checkpoint (see
+     * {@link ElectrumHeaderChain#fetchOldHeaders}).
+     */
+    public void fetchOldHeaders(Collection<Integer> heights) throws ElectrumException {
+        List<ElectrumClient> connected = getClients();
+        if (connected.isEmpty()) throw new ElectrumException("No server connected");
+        lastAnswered = connected.get(0).getServer();
+        headerChain.fetchOldHeaders(connected.get(0), heights);
     }
 
     public synchronized void close() {

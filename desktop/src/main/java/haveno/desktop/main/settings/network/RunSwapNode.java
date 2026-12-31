@@ -26,8 +26,8 @@ import haveno.desktop.main.overlays.popups.Popup;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * ExchangeZ: asking ExchangeZ to run a pruned Bitcoin or Litecoin node for atomic swaps, from the
- * swap account screen or the network settings. What it costs (download, first sync, disk space)
+ * ExchangeZ: asking ExchangeZ to run a pruned Bitcoin or Litecoin node, or to use public servers,
+ * for atomic swaps, from the swap account screen or the network settings. What it costs (download, first sync, disk space)
  * is said before anything is changed.
  */
 @Slf4j
@@ -60,10 +60,36 @@ public final class RunSwapNode {
                 .show();
     }
 
+    /**
+     * Explains public servers and, if the trader agrees, saves the choice for the next start.
+     */
+    public static void offerPublicServers(Config config, SwapCoin coin) {
+        new Popup().headLine(Res.get("swapNode.public.headline", coin.getDisplayName()))
+                .information(Res.get("settings.nodes.swap.public.help", coin.getDisplayName()))
+                .actionButtonText(Res.get("swapNode.public.yes", coin.getDisplayName()))
+                .onAction(() -> savePublicServers(config, coin))
+                .closeButtonText(Res.get("shared.cancel"))
+                .show();
+    }
+
+    private static void savePublicServers(Config config, SwapCoin coin) {
+        try {
+            ConfigFileEditor editor = new ConfigFileEditor(config.configFile);
+            boolean btc = coin == SwapCoin.BTC;
+            editor.setOption(btc ? Config.BTC_PUBLIC_SERVERS : Config.LTC_PUBLIC_SERVERS, "true");
+            editor.clearOption(btc ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE);
+            new Popup().feedback(Res.get("swapNode.public.saved", coin.getDisplayName())).show();
+        } catch (RuntimeException e) {
+            log.warn("Could not save the {} public servers choice to {}", coin.getDisplayName(), config.configFile, e);
+            new Popup().warning(Res.get("settings.nodes.notSaved", String.valueOf(e.getMessage()))).show();
+        }
+    }
+
     private static void save(Config config, SwapCoin coin) {
         try {
             ConfigFileEditor editor = new ConfigFileEditor(config.configFile);
             editor.setOption(coin == SwapCoin.BTC ? Config.BTC_RUN_NODE : Config.LTC_RUN_NODE, "true");
+            editor.clearOption(coin == SwapCoin.BTC ? Config.BTC_PUBLIC_SERVERS : Config.LTC_PUBLIC_SERVERS);
             new Popup().feedback(Res.get("swapNode.offer.saved", coin.getDisplayName())).show();
         } catch (RuntimeException e) {
             log.warn("Could not save the {} node choice to {}", coin.getDisplayName(), config.configFile, e);

@@ -243,6 +243,7 @@ public abstract class Overlay<T extends Overlay<T>> {
     protected Type type = Type.Undefined;
 
     protected int maxChar = 2200;
+    protected boolean showCopyButton = true;
 
     private T cast() {
         //noinspection unchecked
@@ -533,6 +534,12 @@ public abstract class Overlay<T extends Overlay<T>> {
 
     public T width(double width) {
         this.width = width;
+        return cast();
+    }
+
+    // ExchangeZ: for messages that must not land on the clipboard, such as seed words
+    public T hideCopyButton() {
+        this.showCopyButton = false;
         return cast();
     }
 
@@ -1172,7 +1179,7 @@ public abstract class Overlay<T extends Overlay<T>> {
 
 
         if (headLineLabel != null) {
-            if (copyLabel != null) {
+            if (copyLabel != null && showCopyButton) {
                 copyLabel.getStyleClass().add("popup-icon-information");
                 copyLabel.setManaged(true);
                 copyLabel.setVisible(true);

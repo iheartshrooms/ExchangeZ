@@ -269,7 +269,7 @@ public class ElectrumWallet {
     }
 
     // the file the seed words and the wallet's state are kept in, for a backup
-    File getFile() {
+    public File getFile() {
         return file;
     }
 
@@ -344,6 +344,16 @@ public class ElectrumWallet {
             ElectrumTx tx = ElectrumTx.parse(raw.get(i).getAsString());
             if (!tx.getTxid().equals(unknown.get(i))) throw new LyingServerException("A server sent another transaction than " + unknown.get(i));
             fetched.put(unknown.get(i), tx);
+        }
+        // coins confirmed before the checkpoint need their block's header first
+        Set<Integer> old = new HashSet<>();
+        for (int height : heights.values()) if (height > 0 && height < network.getHeaderChain().getCheckpointHeight()) old.add(height);
+        try {
+            network.fetchOldHeaders(old);
+        } catch (ElectrumHeaderChain.WrongHeaderException e) {
+            throw new LyingServerException(e.getMessage());
+        } catch (ElectrumException e) {
+            log.warn("Couldn't check {} transactions older than the checkpoint yet: {}", coin.getDisplayName(), e.getMessage());
         }
         Map<String, Integer> confirmations = new HashMap<>();
         for (Map.Entry<String, Integer> entry : heights.entrySet()) confirmations.put(entry.getKey(), confirmations(entry.getKey(), entry.getValue()));
