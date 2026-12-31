@@ -3,3 +3,7 @@
 # Bitcoin's height is a multiple of 2016 (the first block of a difficulty period); Litecoin's is one
 # less (2016 * n - 1). Newer ones are added at release time from synced nodes; the newest is used.
 # Without a Bitcoin line, ExchangeZ starts from bitcoinj's newest checkpoint (block 556416, end of 2018).
+# Added on 30 December 2026: the hash both mempool.space and blockstream.info gave for Bitcoin block 967680,
+# and both litecoinspace.org and blockcypher.com gave for Litecoin block 3144959.
+BTC main 967680 0000000000000000000161354016172f2a377610d52dd46d0f68a919333458cd
+LTC main 3144959 3010db5439f34233b5b2a5491d0ce9d191e2cfcb57ec76a62bececed22563b39

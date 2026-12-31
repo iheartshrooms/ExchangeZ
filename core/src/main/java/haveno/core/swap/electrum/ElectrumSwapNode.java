@@ -285,6 +285,22 @@ public class ElectrumSwapNode {
         }
     }
 
+    public ElectrumWallet getWallet() {
+        return wallet;
+    }
+
+    public ElectrumNetwork getNetwork() {
+        return network;
+    }
+
+    /**
+     * Why the last refresh failed (such as no server reached), or null if it worked.
+     */
+    @Nullable
+    public String getProblem() {
+        return refreshProblem;
+    }
+
     /**
      * Asks the servers for news now, instead of at the next background refresh.
      */

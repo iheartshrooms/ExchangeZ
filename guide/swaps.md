@@ -17,19 +17,25 @@ The arbitrator never touches the coins being swapped. It only holds the two trad
 
 ## What you need
 
-- **A node for the other coin.** To swap BTCZ for BTC you need a Bitcoin node; for LTC, a Litecoin node. ExchangeZ uses that node's wallet to lock and claim coins. The easy way: tick **Let ExchangeZ run a pruned Bitcoin node for me** (or Litecoin) under **Settings → Network info → Your nodes**, or press **Run a Bitcoin node for me** when you add a swap payment method, then restart ExchangeZ.
-  - ExchangeZ then downloads the official Bitcoin Core (from bitcoincore.org) or Litecoin Core (from download.litecoin.org) once, checks it against a fingerprint built into the app, and runs it while ExchangeZ is open. The bottom of the window shows the download and the node catching up.
+- **A way to reach the other coin.** To swap BTCZ for BTC, ExchangeZ needs to reach Bitcoin; for LTC, Litecoin. Choose one of these under **Settings → Network info → Your nodes** (or with the buttons shown when you add a swap payment method), then restart ExchangeZ:
+  - **Public servers (the quickest).** Nothing to install: swaps can start about a minute after restarting. ExchangeZ keeps a Bitcoin or Litecoin wallet of its own and reaches the coin through public Electrum servers, over Tor. It checks what the servers say against the block chain itself (proof of work, and a Merkle proof for each transaction), so a server can't make up a payment or a lock. It's a little less private than a node: the servers can see which addresses your wallet watches, though not who you are. **Write down the wallet's 12 seed words** (**Show seed words** in the same place): with them you can get your coins back in another wallet, such as Electrum or Sparrow, if this computer is lost. Arbitrators can't use public servers; see [Arbitrators](arbitrators.md).
+  - **Let ExchangeZ run a pruned node for you.** The most private, but the first sync takes hours to days (see below).
+  - **Your own node.** If you already run one, fill in its RPC user and password.
+
+![Public servers chosen for Bitcoin](images/swap-public-servers.png)
+
+  If you choose to let ExchangeZ run a node, it downloads the official Bitcoin Core (from bitcoincore.org) or Litecoin Core (from download.litecoin.org) once, checks it against a fingerprint built into the app, and runs it while ExchangeZ is open. The bottom of the window shows the download and the node catching up.
   - The first time, the node downloads the coin's whole block history: from several hours to a few days. It keeps only recent blocks, so it needs about 15 GB of disk space for Bitcoin and about 5 GB for Litecoin.
   - It starts once your BitcoinZ node is synced, so the two don't slow each other down; until then the bottom of the window says it is waiting for BitcoinZ.
-  - If you already run your own node, enter its RPC user and password in the same place instead.
 
-![A pruned Bitcoin node run by ExchangeZ](images/swap-node-settings.png)
-- **Coins in that node's wallet**, if you are buying BTCZ (you pay with BTC or LTC). The Bitcoin and Litecoin tabs under **Wallet** show them, with a receive address and a send button.
+  You can switch later, but not while you have open offers or swaps in that coin, since they rely on the wallet you use now. Coins left in the old wallet aren't shown after switching, so ExchangeZ reminds you to send them out first.
+
+- **Coins in that wallet**, if you are buying BTCZ (you pay with BTC or LTC). The Bitcoin and Litecoin tabs under **Wallet** show them, with a receive address and a send button.
 - **ExchangeZ running** until the swap is done. Each step needs your app online. See [If an app goes offline](#if-an-app-goes-offline).
 
 ## Trading a swap
 
-There's no payment method to set up: ExchangeZ creates **Atomic swap using BTC** and **Atomic swap using LTC** by itself for each coin whose node is set up. Pick one when you create or take an offer under **Crypto**.
+There's no payment method to set up: ExchangeZ creates **Atomic swap using BTC** and **Atomic swap using LTC** by itself for each coin that is set up (public servers or a node). Pick one when you create or take an offer under **Crypto**.
 
 When you create or take a swap offer, choose which coin your **trade bond** is in:
 

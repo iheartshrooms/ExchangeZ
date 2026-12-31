@@ -71,6 +71,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
+import haveno.core.swap.electrum.PublicServers;
 
 @FxmlView
 public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAccountsViewModel> {
@@ -249,6 +250,15 @@ public class CryptoAccountsView extends PaymentAccountsView<GridPane, CryptoAcco
         if (swap && getSwapCoins().isEmpty()) {
             Label noNode = FormBuilder.addMultilineLabel(root, ++gridRow, Res.get("payment.atomicSwap.noNode"), 10);
             noNode.setMaxWidth(700);
+            // public servers are the quickest: nothing to download (where there's a checkpoint for this network)
+            if (PublicServers.isAvailable(SwapCoin.BTC, config.btczNetwork) || PublicServers.isAvailable(SwapCoin.LTC, config.btczNetwork)) {
+                Tuple2<Button, Button> usePublic = add2ButtonsAfterGroup(root, ++gridRow, Res.get("swapNode.public.yes", SwapCoin.BTC.getDisplayName()),
+                        Res.get("swapNode.public.yes", SwapCoin.LTC.getDisplayName()));
+                usePublic.first.setDisable(!PublicServers.isAvailable(SwapCoin.BTC, config.btczNetwork));
+                usePublic.second.setDisable(!PublicServers.isAvailable(SwapCoin.LTC, config.btczNetwork));
+                usePublic.first.setOnAction(event -> RunSwapNode.offerPublicServers(config, SwapCoin.BTC));
+                usePublic.second.setOnAction(event -> RunSwapNode.offerPublicServers(config, SwapCoin.LTC));
+            }
             // ExchangeZ can run the node itself, from the next start
             Tuple2<Button, Button> runNode = add2ButtonsAfterGroup(root, ++gridRow, Res.get("swapNode.offer.yes", SwapCoin.BTC.getDisplayName()),
                     Res.get("swapNode.offer.yes", SwapCoin.LTC.getDisplayName()));

@@ -167,6 +167,10 @@ public class Config {
     public static final String LTC_RUN_NODE = "ltcRunNode";
     public static final String LTC_NODE_BINARY = "ltcNodeBinary";
     public static final String LTC_NODE_ARGS = "ltcNodeArgs";
+    public static final String BTC_PUBLIC_SERVERS = "btcPublicServers";
+    public static final String BTC_ELECTRUM_SERVERS = "btcElectrumServers";
+    public static final String LTC_PUBLIC_SERVERS = "ltcPublicServers";
+    public static final String LTC_ELECTRUM_SERVERS = "ltcElectrumServers";
     public static final String USE_NATIVE_XMR_WALLET = "useNativeXmrWallet";
     public static final String XMR_STREAM_ISOLATION = "xmrStreamIsolation";
     public static final String SOCKS5_DISCOVER_MODE = "socks5DiscoverMode";
@@ -312,6 +316,10 @@ public class Config {
     public final boolean ltcRunNode;
     public final String ltcNodeBinary;
     public final String ltcNodeArgs;
+    public final boolean btcPublicServers;
+    public final String btcElectrumServers;
+    public final boolean ltcPublicServers;
+    public final String ltcElectrumServers;
     public final boolean useNativeXmrWallet;
     public final boolean useNativeXmrWalletOptionSetExplicitly;
     public final boolean xmrStreamIsolation;
@@ -908,6 +916,32 @@ public class Config {
                         .withRequiredArg()
                         .defaultsTo("");
 
+        ArgumentAcceptingOptionSpec<Boolean> btcPublicServersOpt =
+                parser.accepts(BTC_PUBLIC_SERVERS, "Reach Bitcoin through public Electrum servers for atomic swaps, with a wallet kept by the app, "
+                        + "when no Bitcoin node password is set (default: false)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
+        ArgumentAcceptingOptionSpec<String> btcElectrumServersOpt =
+                parser.accepts(BTC_ELECTRUM_SERVERS, "Bitcoin Electrum servers to use instead of the built-in list, separated by commas, "
+                        + "each host:port:s (TLS) or host:port:t (plain)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<Boolean> ltcPublicServersOpt =
+                parser.accepts(LTC_PUBLIC_SERVERS, "Reach Litecoin through public Electrum servers for atomic swaps, with a wallet kept by the app, "
+                        + "when no Litecoin node password is set (default: false)")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
+        ArgumentAcceptingOptionSpec<String> ltcElectrumServersOpt =
+                parser.accepts(LTC_ELECTRUM_SERVERS, "Litecoin Electrum servers to use instead of the built-in list, separated by commas, "
+                        + "each host:port:s (TLS) or host:port:t (plain)")
+                        .withRequiredArg()
+                        .defaultsTo("");
+
         ArgumentAcceptingOptionSpec<String> tradeAlertServiceUrlOpt =
                 parser.accepts(TRADE_ALERT_SERVICE_URL, "Address of the alert service that sends Telegram and Discord trade alerts")
                         .withRequiredArg()
@@ -1208,6 +1242,10 @@ public class Config {
             this.ltcRunNode = !practice && options.valueOf(ltcRunNodeOpt);
             this.ltcNodeBinary = options.valueOf(ltcNodeBinaryOpt);
             this.ltcNodeArgs = options.valueOf(ltcNodeArgsOpt);
+            this.btcPublicServers = !practice && options.valueOf(btcPublicServersOpt); // practice mode has its own stand-in nodes
+            this.btcElectrumServers = options.valueOf(btcElectrumServersOpt);
+            this.ltcPublicServers = !practice && options.valueOf(ltcPublicServersOpt);
+            this.ltcElectrumServers = options.valueOf(ltcElectrumServersOpt);
             this.useNativeXmrWallet = options.valueOf(useNativeXmrWalletOpt);
             this.useNativeXmrWalletOptionSetExplicitly = options.has(useNativeXmrWalletOpt);
             this.xmrStreamIsolation = options.valueOf(xmrStreamIsolationOpt);

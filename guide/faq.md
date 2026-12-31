@@ -62,7 +62,7 @@ Yes, but for now only English is fully up to date. The other languages came with
 
 ## Can I use a public node for Bitcoin and Litecoin instead of downloading them?
 
-Not yet. Syncing your own Bitcoin and Litecoin nodes can take days, so version 0.3.0 is planned to let traders use public servers for swaps instead. Until then, version 0.2.2 gives the Bitcoin node more memory so it syncs faster on computers with 8 GB of memory or more.
+Yes, from version 0.3.0, for trading. Choose **Public servers** for Bitcoin or Litecoin under **Settings → Network info → Your nodes** and restart: swaps can start about a minute later, with no download. ExchangeZ keeps a wallet of its own for that coin and checks everything the servers say against the block chain itself, so a server can't fake a payment. It's a little less private than your own node. See [Atomic swaps](swaps.md#what-you-need).
 
 Arbitrators will still need their own nodes, because their app checks every offer's proof of funds and every trade bond against their own node, and a public server could give wrong answers. An arbitrator only needs a Bitcoin or Litecoin node for swaps whose trade bond is in that coin. With just the BitcoinZ node, you can arbitrate every trade whose trade bonds are in BTCZ, including all trades for money, while the other nodes keep syncing in the background.
 

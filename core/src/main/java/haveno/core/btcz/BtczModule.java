@@ -19,6 +19,7 @@ package haveno.core.btcz;
 
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import com.runjva.sourceforge.jsocks.protocol.Socks5Proxy;
 import haveno.common.app.AppModule;
 import haveno.common.config.Config;
 import haveno.core.btcz.rpc.BtczRpcClient;
@@ -28,10 +29,19 @@ import haveno.core.swap.SwapCoin;
 import haveno.core.swap.SwapManagedNode;
 import haveno.core.swap.SwapNodeService;
 import haveno.core.swap.SwapNodes;
+import haveno.core.swap.electrum.ElectrumSwapNode;
+import haveno.core.swap.electrum.PublicServers;
+import haveno.network.Socks5ProxyProvider;
+import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import lombok.extern.slf4j.Slf4j;
 
 import static com.google.inject.name.Names.named;
 
@@ -44,6 +54,7 @@ import static com.google.inject.name.Names.named;
  * with @Provides methods rather than @Inject constructors, so they stay free of Guice and
  * can be used on their own, e.g. in regtest test programs.
  */
+@Slf4j
 public class BtczModule extends AppModule {
 
     public BtczModule(Config config) {
@@ -102,18 +113,43 @@ public class BtczModule extends AppModule {
 
     @Provides
     @Singleton
-    SwapNodes provideSwapNodes() {
+    SwapNodes provideSwapNodes(Socks5ProxyProvider socks5ProxyProvider) {
         // as for the BitcoinZ node; Bitcoin and Litecoin blocks come less often
         Duration pollInterval = Config.BTCZ_REGTEST.equals(config.btczNetwork) ? Duration.ofSeconds(2) : Duration.ofSeconds(10);
+        Supplier<InetSocketAddress> tor = () -> torProxy(socks5ProxyProvider);
         return new SwapNodes(List.of(
                 swapNodeService(SwapCoin.BTC, new BtczRpcConfig(config.btcNodeHost, config.btcNodePort, config.btcNodeUsername, config.btcNodePassword),
-                        pollInterval, config.btcNodeWallet),
+                        pollInterval, config.btcNodeWallet, config.btcPublicServers, config.btcElectrumServers, tor),
                 swapNodeService(SwapCoin.LTC, new BtczRpcConfig(config.ltcNodeHost, config.ltcNodePort, config.ltcNodeUsername, config.ltcNodePassword),
-                        pollInterval, config.ltcNodeWallet)));
+                        pollInterval, config.ltcNodeWallet, config.ltcPublicServers, config.ltcElectrumServers, tor)));
     }
 
-    // the node the trader set up, or the pruned one the app runs when they asked it to (in the app's own wallet)
-    private SwapNodeService swapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, Duration pollInterval, String wallet) {
+    // Tor's SOCKS proxy, once the app's Tor is running
+    @Nullable
+    private static InetSocketAddress torProxy(Socks5ProxyProvider provider) {
+        try {
+            Socks5Proxy proxy = provider.getSocks5Proxy();
+            return proxy == null ? null : new InetSocketAddress(proxy.getInetAddress(), proxy.getPort());
+        } catch (RuntimeException e) {
+            return null; // not started yet
+        }
+    }
+
+    // the node the trader set up, the public servers they chose, or the pruned node the app runs when they asked it to (in the app's own wallet)
+    private SwapNodeService swapNodeService(SwapCoin coin, BtczRpcConfig rpcConfig, Duration pollInterval, String wallet,
+                                            boolean publicServers, String serverList, Supplier<InetSocketAddress> tor) {
+        if (rpcConfig.getPassword().isEmpty() && publicServers) {
+            try {
+                Optional<ElectrumSwapNode> node = PublicServers.create(coin, config.btczNetwork, serverList, new File(config.storageDir.getParentFile(), "electrum"), tor);
+                if (node.isPresent()) {
+                    node.get().start();
+                    return new SwapNodeService(coin, node.get().getRpcConfig(), config.btczNetwork, pollInterval, null).withPublicServers(node.get());
+                }
+                log.warn("Public {} servers can't be used on this network yet", coin.getDisplayName());
+            } catch (IOException e) {
+                log.error("Could not use public {} servers: {}", coin.getDisplayName(), e.getMessage());
+            }
+        }
         SwapManagedNode managedNode = SwapManagedNode.create(config, coin).orElse(null);
         if (managedNode == null) return new SwapNodeService(coin, rpcConfig, config.btczNetwork, pollInterval, wallet);
         try {

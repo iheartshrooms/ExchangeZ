@@ -9,7 +9,7 @@ Want to look around first, with pretend coins? ExchangeZ comes with **ExchangeZ 
 - **A computer** running Windows, macOS or Linux, which stays on while you trade.
 - **A BitcoinZ node.** ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (`bitcoinzd`) and uses it to check every trade on the blockchain. ExchangeZ comes with one and runs it for you, so there is nothing to set up. If you already run a node, you can use that instead.
 - **Disk space** for the BitcoinZ blockchain, unless you turn on **Save disk space** (see step 3).
-- **For atomic swaps only:** a Bitcoin or Litecoin node for the coin you swap. See [Atomic swaps](swaps.md).
+- **For atomic swaps only:** a way to reach the coin you swap: public servers (nothing to install) or a Bitcoin or Litecoin node. See [Atomic swaps](swaps.md).
 
 ## 1. Install ExchangeZ
 
@@ -69,7 +69,7 @@ Go to **Settings → Network info** to see your nodes. Under **Your nodes** you 
 ![Your nodes in Settings → Network info](images/nodes.png)
 
 - **Save disk space** keeps only about 2 GB of recent blocks instead of the whole blockchain. Your wallet works the same. Turning it off later means downloading the whole blockchain again.
-- **To use a node you run yourself,** fill in its host, RPC port, user name and password, then click **Save**. ExchangeZ uses it instead of its own node from the next start. Do the same for a Bitcoin or Litecoin node you want to use for atomic swaps.
+- **To use a node you run yourself,** fill in its host, RPC port, user name and password, then click **Save**. ExchangeZ uses it instead of its own node from the next start. Do the same for a Bitcoin or Litecoin node you want to use for atomic swaps, or choose public servers for them instead.
 
 Saved settings are used the next time ExchangeZ starts.
 
