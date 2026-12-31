@@ -65,20 +65,22 @@ public class BtczBootstrap {
     // each addition in a release of this repository; a bootstrap.dat is just blocks one after another, so the parts join
     static final String EXCHANGEZ_URL = "https://github.com/iheartshrooms/ExchangeZ/releases/download/";
 
-    // each part's address, size and SHA-256 hash; a changed part is refused
+    // each part's address, the height of the first whole block in it, its size and SHA-256 hash; a changed part is refused
     static final List<Part> PARTS = List.of(
-            // from the DADzCore release's SHA256SUMS.txt
-            new Part("bootstrap.dat.001", DADZ_URL + "bootstrap.dat.001", 1073741824L, "4e88247cd731191e534951252fc2ae200a5244aaebea638365be0dbe3eb9a831"),
-            new Part("bootstrap.dat.002", DADZ_URL + "bootstrap.dat.002", 1073741824L, "62becb1aaa7921b71f9fa74c399986d39d39ed3c1c76562f69e1ea2a7dafe761"),
-            new Part("bootstrap.dat.003", DADZ_URL + "bootstrap.dat.003", 1073741824L, "9a6739d7e033277adfd0e0ac5a02a331b2bffb1eb45dc4c5ef1fa611dcdb5835"),
-            new Part("bootstrap.dat.004", DADZ_URL + "bootstrap.dat.004", 1073741824L, "866366a9b5561bad8b97f541b9f0e416b1fcca09f141aee2b16ab2d3ce59babf"),
-            new Part("bootstrap.dat.005", DADZ_URL + "bootstrap.dat.005", 1073741824L, "2072d1cb3aba6e09e855dcaa1c87e1b30d7f5701773a8cfaa0c0aca1a101a309"),
-            new Part("bootstrap.dat.006", DADZ_URL + "bootstrap.dat.006", 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"));
+            // from the DADzCore release's SHA256SUMS.txt; the heights read from each part's first block
+            new Part("bootstrap.dat.001", DADZ_URL + "bootstrap.dat.001", 0L, 1073741824L, "4e88247cd731191e534951252fc2ae200a5244aaebea638365be0dbe3eb9a831"),
+            new Part("bootstrap.dat.002", DADZ_URL + "bootstrap.dat.002", 111809L, 1073741824L, "62becb1aaa7921b71f9fa74c399986d39d39ed3c1c76562f69e1ea2a7dafe761"),
+            new Part("bootstrap.dat.003", DADZ_URL + "bootstrap.dat.003", 254424L, 1073741824L, "9a6739d7e033277adfd0e0ac5a02a331b2bffb1eb45dc4c5ef1fa611dcdb5835"),
+            new Part("bootstrap.dat.004", DADZ_URL + "bootstrap.dat.004", 532235L, 1073741824L, "866366a9b5561bad8b97f541b9f0e416b1fcca09f141aee2b16ab2d3ce59babf"),
+            new Part("bootstrap.dat.005", DADZ_URL + "bootstrap.dat.005", 890188L, 1073741824L, "2072d1cb3aba6e09e855dcaa1c87e1b30d7f5701773a8cfaa0c0aca1a101a309"),
+            new Part("bootstrap.dat.006", DADZ_URL + "bootstrap.dat.006", 1346447L, 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"));
             // ExchangeZ additions go at the end of the list above, as the chain copy maker writes them
 
     // the hash of the copy's last block (the DADzCore copy ends with the block of 2 April 2026, 17:38 UTC); the chain copy
     // maker adds the blocks after it, and writes the new value with the new parts
     public static final String LAST_BLOCK_HASH = "000002faebe22d2ffdaed480c0feeb0e49211c8d6706b2e1e93cd56ae8021f5a";
+    // and its height
+    public static final long LAST_HEIGHT = 1744880;
 
     static final String FILE_NAME = "bootstrap.dat";            // the name bitcoinzd imports
     static final String IMPORTED_NAME = "bootstrap.dat.old";    // the name bitcoinzd gives it once imported
@@ -86,6 +88,13 @@ public class BtczBootstrap {
     static final String CHECKED_NAME = "bootstrap.dat.checked"; // how many parts of the partial file were checked
     static final String DONE_NAME = "bootstrap.done";           // written once the file was handed to the node
     static final String SYNCED_NAME = "bootstrap.synced";       // written once the node had synced after importing it
+    static final String HEIGHT_NAME = "exchangez-height";       // the node's height when the app last saw it
+    static final String FROM_NAME = "bootstrap.dat.from";       // the first part of a catch-up download, which the partial file starts with
+
+    // a node at least this far behind the copy downloads the rest of it instead of syncing from peers (about five weeks of blocks)
+    static final long CATCH_UP_MIN_BLOCKS = 20_000;
+    // how often the node's height is noted, in blocks
+    private static final long HEIGHT_NOTE_EVERY = 500;
     private static final long MARGIN = 2_000_000_000L;          // room left for the node and the rest of the computer
     private static final int TRIES = 5;
 
@@ -93,20 +102,24 @@ public class BtczBootstrap {
     public static class Part {
         String name;
         String url;
+        long firstHeight; // the height of the first whole block in the part (it may start inside the block before)
         long size;
         String sha256;
     }
 
     private final File dataDir;
     private final List<Part> parts;
+    private final long lastHeight;
+    private long notedHeight = -1;
 
     public BtczBootstrap(File dataDir) {
-        this(dataDir, PARTS);
+        this(dataDir, PARTS, LAST_HEIGHT);
     }
 
-    BtczBootstrap(File dataDir, List<Part> parts) {
+    BtczBootstrap(File dataDir, List<Part> parts, long lastHeight) {
         this.dataDir = dataDir;
         this.parts = List.copyOf(parts);
+        this.lastHeight = lastHeight;
     }
 
     long getTotalSize() {
@@ -123,6 +136,79 @@ public class BtczBootstrap {
         File blocks = new File(dataDir, "blocks");
         String[] inBlocks = blocks.list();
         return inBlocks == null || inBlocks.length == 0;
+    }
+
+    /**
+     * Notes the node's height, so that at a later start the app can tell whether the node is far
+     * behind the copy (after months without ExchangeZ, say).
+     */
+    public void noteHeight(long height) {
+        if (height < 0 || notedHeight >= 0 && Math.abs(height - notedHeight) < HEIGHT_NOTE_EVERY) return;
+        try {
+            Files.writeString(new File(dataDir, HEIGHT_NAME).toPath(), Long.toString(height), StandardCharsets.UTF_8);
+            notedHeight = height;
+        } catch (IOException e) {
+            log.debug("Could not note the BitcoinZ node's height: {}", e.getMessage());
+        }
+    }
+
+    // the node's height when the app last noted it, or -1 if it never did
+    long readNotedHeight() {
+        try {
+            File file = new File(dataDir, HEIGHT_NAME);
+            return file.isFile() ? Long.parseLong(Files.readString(file.toPath(), StandardCharsets.UTF_8).trim()) : -1;
+        } catch (IOException | NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * Whether a node that already has blocks should get the rest of the copy: it was last seen at
+     * least CATCH_UP_MIN_BLOCKS behind the copy's end. Importing those blocks from one download is
+     * much faster than fetching them from BitcoinZ's few peers.
+     */
+    public boolean isCatchUpWanted() {
+        if (isWanted() || isImporting()) return false;
+        long height = readNotedHeight();
+        return height >= 0 && lastHeight - height >= CATCH_UP_MIN_BLOCKS;
+    }
+
+    // the parts a node with blocks up to `height` still needs: from the one holding the block after it, to the end
+    static List<Part> partsAfter(List<Part> parts, long height) {
+        int first = 0;
+        for (int i = 0; i < parts.size(); i++) if (parts.get(i).getFirstHeight() <= height + 1) first = i;
+        return parts.subList(first, parts.size());
+    }
+
+    /**
+     * Downloads only the parts after the node's noted height and puts them where the node imports
+     * them at its start. The node skips the blocks it already has, finds the first whole block
+     * where the download starts inside one, and checks every block as usual. Returns false,
+     * leaving the node to sync from peers, as download() does.
+     */
+    public boolean downloadCatchUp(Consumer<String> progress) {
+        List<Part> needed = partsAfter(parts, readNotedHeight());
+        try {
+            // a download left from another catch-up, starting at another part, is started over
+            File from = new File(dataDir, FROM_NAME);
+            String first = needed.get(0).getName();
+            if (!from.isFile() || !first.equals(Files.readString(from.toPath(), StandardCharsets.UTF_8).trim())) {
+                Files.deleteIfExists(new File(dataDir, PARTIAL_NAME).toPath());
+                Files.deleteIfExists(new File(dataDir, CHECKED_NAME).toPath());
+                Files.createDirectories(dataDir.toPath());
+                Files.writeString(from.toPath(), first, StandardCharsets.UTF_8);
+            }
+            log.info("The BitcoinZ node is far behind the chain copy (at block {}, the copy ends at {}): downloading {} of its {} parts",
+                    readNotedHeight(), lastHeight, needed.size(), parts.size());
+            if (!new BtczBootstrap(dataDir, needed, lastHeight).download(progress)) return false;
+            Files.deleteIfExists(from.toPath());
+            // pruning waits until the node has synced again, as after a first import
+            Files.deleteIfExists(new File(dataDir, SYNCED_NAME).toPath());
+            return true;
+        } catch (IOException e) {
+            log.warn("Could not download the rest of the BitcoinZ chain copy, the node syncs from peers instead: {}", e.toString());
+            return false;
+        }
     }
 
     /**
@@ -159,7 +245,7 @@ public class BtczBootstrap {
      */
     public void cleanUp() {
         for (String name : new String[] {IMPORTED_NAME, PARTIAL_NAME, CHECKED_NAME}) {
-            if (PARTIAL_NAME.equals(name) && isWanted()) continue; // a download to carry on later
+            if (PARTIAL_NAME.equals(name) && (isWanted() || isCatchUpWanted())) continue; // a download to carry on later
             File file = new File(dataDir, name);
             try {
                 if (Files.deleteIfExists(file.toPath())) log.info("Deleted {}", file);

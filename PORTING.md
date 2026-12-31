@@ -33,7 +33,7 @@ Testing, no new features: the checks that only the live network can do, before m
 
 ## Also next (with 0.3.0 or after): bigger sync improvements
 
-1. **The chain copy for nodes that are far behind,** not only empty ones: a node thousands of blocks behind the copy imports it instead of fetching block by block from BitcoinZ's few peers (blocks it already has are skipped).
+1. Done: **the chain copy for nodes that are far behind,** not only empty ones. The app notes its node's height; at a later start, a node at least 20,000 blocks behind the copy downloads only the parts after its height (each part now records the height of its first whole block; the April 2026 parts' heights were read from their first bytes) and imports them, skipping blocks it has. Tested with two regtest BitcoinZ nodes: one at block 1,000 with no peers reached block 3,000 from only the later parts. It helps only once the copy is newer than the node, so the first ExchangeZ addition (Ctrl+B) is what makes it useful.
 2. **Keep the chain copy up to date:**
     - Ask DADzCore, who made the copy in use (github.com/DADzCore/bitcoinz-bootstrap-march-2026), about newer ones; if they publish them, ExchangeZ points to the newest.
     - Our own additions: done. Ctrl+B in ExchangeZ makes an addition to the copy, the blocks since it ends, from the app's node (even a pruned one, if made every few months), in parts with their SHA-256, for a release of our own repository; see [docs/chain-copy.md](docs/chain-copy.md). Next: make the first addition and list it in a release.

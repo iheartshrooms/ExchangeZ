@@ -172,7 +172,7 @@ public class BtczChainCopyMaker {
 
         progress.accept("Cutting it into parts and hashing them...");
         String releaseTag = "chain-" + plan.getEndHeight();
-        List<BtczBootstrap.Part> parts = split(dump, releaseTag, PART_SIZE);
+        List<BtczBootstrap.Part> parts = split(dump, releaseTag, PART_SIZE, plan.getStartHeight(), checked.getBlockOffsets());
 
         writeSums(folder, parts);
         writeInfo(folder, plan, lastBlockHash, releaseTag, parts);
@@ -184,6 +184,7 @@ public class BtczChainCopyMaker {
     static class Checked {
         int count;
         String lastBlockHash;
+        List<Long> blockOffsets; // where each block's marker starts in the file
     }
 
     /**
@@ -200,6 +201,7 @@ public class BtczChainCopyMaker {
             long lastBlock = -1;
             int lastSize = 0;
             byte[] head = new byte[8];
+            List<Long> offsets = new ArrayList<>();
             while (position < length) {
                 raf.seek(position);
                 raf.readFully(head);
@@ -208,16 +210,17 @@ public class BtczChainCopyMaker {
                 else if (!Arrays.equals(marker, thisMarker)) throw new IOException("Block " + count + " has another network marker");
                 int size = (head[4] & 0xff) | (head[5] & 0xff) << 8 | (head[6] & 0xff) << 16 | (head[7] & 0xff) << 24;
                 if (size <= 0 || position + 8 + size > length) throw new IOException("Block " + count + " is cut off");
+                offsets.add(position);
                 lastBlock = position + 8;
                 lastSize = size;
                 position += 8L + size;
                 count++;
             }
-            if (count == 0) return new Checked(0, null);
+            if (count == 0) return new Checked(0, null, offsets);
             byte[] block = new byte[Math.min(lastSize, 4096)];
             raf.seek(lastBlock);
             raf.readFully(block);
-            return new Checked(count, blockHash(block));
+            return new Checked(count, blockHash(block), offsets);
         }
     }
 
@@ -254,7 +257,7 @@ public class BtczChainCopyMaker {
     }
 
     // cuts the file into parts from its end, shortening it as it goes, so it needs at most one part's size of extra disk
-    static List<BtczBootstrap.Part> split(File dump, String releaseTag, long partSize) throws IOException {
+    static List<BtczBootstrap.Part> split(File dump, String releaseTag, long partSize, long startHeight, List<Long> blockOffsets) throws IOException {
         long length = dump.length();
         int count = (int) ((length + partSize - 1) / partSize);
         String[] names = new String[count];
@@ -275,9 +278,12 @@ public class BtczChainCopyMaker {
         }
         Files.move(dump.toPath(), new File(folder, names[0]).toPath());
         List<BtczBootstrap.Part> parts = new ArrayList<>();
-        for (String name : names) {
-            File part = new File(folder, name);
-            parts.add(new BtczBootstrap.Part(name, BtczBootstrap.EXCHANGEZ_URL + releaseTag + "/" + name, part.length(), sha256(part)));
+        int block = 0;
+        for (int i = 0; i < count; i++) {
+            // the first whole block in the part: a node downloading from this part on starts there
+            while (block < blockOffsets.size() && blockOffsets.get(block) < (long) i * partSize) block++;
+            File part = new File(folder, names[i]);
+            parts.add(new BtczBootstrap.Part(names[i], BtczBootstrap.EXCHANGEZ_URL + releaseTag + "/" + names[i], startHeight + block, part.length(), sha256(part)));
         }
         return parts;
     }
@@ -315,9 +321,9 @@ public class BtczChainCopyMaker {
         info.append("For the app (core/src/main/java/haveno/core/btcz/BtczBootstrap.java), after the last part in PARTS:\n");
         for (BtczBootstrap.Part part : parts) {
             info.append("            new Part(\"").append(part.getName()).append("\", EXCHANGEZ_URL + \"").append(releaseTag).append('/').append(part.getName())
-                    .append("\", ").append(part.getSize()).append("L, \"").append(part.getSha256()).append("\"),\n");
+                    .append("\", ").append(part.getFirstHeight()).append("L, ").append(part.getSize()).append("L, \"").append(part.getSha256()).append("\"),\n");
         }
-        info.append("and LAST_BLOCK_HASH = \"").append(lastBlockHash).append("\"\n");
+        info.append("and LAST_BLOCK_HASH = \"").append(lastBlockHash).append("\", LAST_HEIGHT = ").append(plan.getEndHeight()).append("\n");
         Files.writeString(new File(folder, INFO_NAME).toPath(), info.toString(), StandardCharsets.UTF_8);
     }
 }

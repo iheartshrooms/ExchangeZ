@@ -192,6 +192,7 @@ public class BtczConnectionService {
                 next = new BtczNodeStatus(info.isSynced() && importing == null ? BtczNodeStatus.State.SYNCED : BtczNodeStatus.State.SYNCING, info, importing);
                 if (next.getState() == BtczNodeStatus.State.SYNCED && managedNode != null) managedNode.onSynced();
                 if (managedNode != null && importing == null) recheckIfStuck(info);
+                if (managedNode != null) managedNode.noteHeight(info.getBlocks());
             }
         } catch (BtczRpcException e) {
             // a node still loading its blocks answers "warming up" (code -28): show the step it is on, not an error

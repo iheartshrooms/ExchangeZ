@@ -308,7 +308,10 @@ public class BtczManagedNode {
                     ensureParamsFiles();
                     if (bootstrap != null) {
                         bootstrap.cleanUp();
-                        if (bootstrap.isWanted() && bootstrap.download(message -> preparing = message) && prune > 0) {
+                        // the whole copy before a first start, or the rest of it for a node far behind
+                        boolean imports = bootstrap.isWanted() ? bootstrap.download(message -> preparing = message)
+                                : bootstrap.isCatchUpWanted() && bootstrap.downloadCatchUp(message -> preparing = message);
+                        if (imports && prune > 0) {
                             holdPruning = true;
                             Files.writeString(new File(dataDir, CONF_FILE_NAME).toPath(), buildSettings(config.getPassword()), StandardCharsets.UTF_8);
                         }
@@ -461,6 +464,13 @@ public class BtczManagedNode {
      */
     public void onSynced() {
         if (bootstrap != null && !bootstrap.isImporting()) bootstrap.markSynced();
+    }
+
+    /**
+     * Notes the node's height, so a later start can tell whether it fell far behind the chain copy.
+     */
+    public void noteHeight(long height) {
+        if (bootstrap != null) bootstrap.noteHeight(height);
     }
 
     /**
