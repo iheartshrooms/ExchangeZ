@@ -1348,6 +1348,14 @@ public class Config {
     }
 
     // the RPC port a swap coin's node uses by default on the given BitcoinZ network
+    /**
+     * The RPC port a Bitcoin (BTC) or Litecoin (LTC) node uses by default on the chain matching
+     * the BitcoinZ network.
+     */
+    public static int defaultSwapNodePort(String btczNetwork, String coin) {
+        return "LTC".equals(coin) ? defaultSwapNodePort(btczNetwork, 9332, 19332, 19443) : defaultSwapNodePort(btczNetwork, 8332, 18332, 18443);
+    }
+
     private static int defaultSwapNodePort(String btczNetwork, int mainnetPort, int testnetPort, int regtestPort) {
         if (BTCZ_MAINNET.equals(btczNetwork)) return mainnetPort;
         if (BTCZ_TESTNET.equals(btczNetwork)) return testnetPort;

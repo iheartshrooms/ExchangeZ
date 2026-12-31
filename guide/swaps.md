@@ -28,7 +28,7 @@ The arbitrator never touches the coins being swapped. It only holds the two trad
   - The first time, the node downloads the coin's whole block history: from several hours to a few days. It keeps only recent blocks, so it needs about 15 GB of disk space for Bitcoin and about 5 GB for Litecoin.
   - It starts once your BitcoinZ node is synced, so the two don't slow each other down; until then the bottom of the window says it is waiting for BitcoinZ.
 
-  You can switch later, but not while you have open offers or swaps in that coin, since they rely on the wallet you use now. Each choice has its own wallet: coins left in the old one aren't shown after switching (ExchangeZ reminds you), and appear again if you switch back. Your node's RPC settings stay saved while you use public servers.
+  You can switch later, but not while you have open offers or swaps in that coin, since they rely on the wallet you use now. Each choice has its own wallet: coins left in the old one aren't shown after switching, and appear again if you switch back. When you switch between public servers and your own node, ExchangeZ offers to **move the coins to the new wallet** for you, in one payment with a small network fee. (When switching to a node ExchangeZ runs, which doesn't exist until it has downloaded the chain, move them yourself afterwards.) Your node's RPC settings stay saved while you use public servers.
 
 - **Coins in that wallet**, if you are buying BTCZ (you pay with BTC or LTC). The Bitcoin and Litecoin tabs under **Wallet** show them, with a receive address and a send button.
 - **ExchangeZ running** until the swap is done. Each step needs your app online. See [If an app goes offline](#if-an-app-goes-offline).
