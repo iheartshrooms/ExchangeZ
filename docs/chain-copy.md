@@ -5,7 +5,7 @@ A new ExchangeZ app downloads a copy of the BitcoinZ chain (a `bootstrap.dat` fi
 The copy is:
 
 1. the DADzCore copy (github.com/DADzCore/bitcoinz-bootstrap-march-2026, April 2026 release), up to the block of 2 April 2026, then
-2. ExchangeZ's own additions: the blocks after it, each addition a release of this repository with the tag `chain-<last block's height>`.
+2. ExchangeZ's own additions: the blocks after it, each addition a release of this repository with the tag `chain-<last block's height>`. The first, `chain-1899867`, holds blocks 1,744,881 to 1,899,867 (31 December 2026).
 
 A `bootstrap.dat` is just blocks one after another, so the parts of all of them join into one file.
 

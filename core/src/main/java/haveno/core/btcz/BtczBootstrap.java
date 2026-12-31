@@ -73,14 +73,17 @@ public class BtczBootstrap {
             new Part("bootstrap.dat.003", DADZ_URL + "bootstrap.dat.003", 254424L, 1073741824L, "9a6739d7e033277adfd0e0ac5a02a331b2bffb1eb45dc4c5ef1fa611dcdb5835"),
             new Part("bootstrap.dat.004", DADZ_URL + "bootstrap.dat.004", 532235L, 1073741824L, "866366a9b5561bad8b97f541b9f0e416b1fcca09f141aee2b16ab2d3ce59babf"),
             new Part("bootstrap.dat.005", DADZ_URL + "bootstrap.dat.005", 890188L, 1073741824L, "2072d1cb3aba6e09e855dcaa1c87e1b30d7f5701773a8cfaa0c0aca1a101a309"),
-            new Part("bootstrap.dat.006", DADZ_URL + "bootstrap.dat.006", 1346447L, 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"));
-            // ExchangeZ additions go at the end of the list above, as the chain copy maker writes them
+            new Part("bootstrap.dat.006", DADZ_URL + "bootstrap.dat.006", 1346447L, 831711553L, "5d8cc540363deb9865580171c78520f4047342caa63d62c7c5df04420d2c4cf2"),
+            // ExchangeZ additions, as the chain copy maker writes them: blocks 1744881 to 1899867, made 31 December 2026
+            new Part("exchangez-chain-1744881-1899867.dat.001", EXCHANGEZ_URL + "chain-1899867/exchangez-chain-1744881-1899867.dat.001", 1744881L, 317736492L,
+                    "876bf636f1b1db8610bb7f410abd4daa73a0d1e7101f52b2ebf32521d34806f7"));
+            // further additions go at the end of the list above
 
-    // the hash of the copy's last block (the DADzCore copy ends with the block of 2 April 2026, 17:38 UTC); the chain copy
-    // maker adds the blocks after it, and writes the new value with the new parts
-    public static final String LAST_BLOCK_HASH = "000002faebe22d2ffdaed480c0feeb0e49211c8d6706b2e1e93cd56ae8021f5a";
+    // the hash of the copy's last block (the first ExchangeZ addition ends with the block of 31 December 2026; the DADzCore
+    // copy ended at block 1744880, 2 April 2026); the chain copy maker writes the new value with the new parts
+    public static final String LAST_BLOCK_HASH = "0000039d43db2146c950553935afb224e95aaaf8f0234d67b1e7dfb501ae6293";
     // and its height
-    public static final long LAST_HEIGHT = 1744880;
+    public static final long LAST_HEIGHT = 1899867;
 
     static final String FILE_NAME = "bootstrap.dat";            // the name bitcoinzd imports
     static final String IMPORTED_NAME = "bootstrap.dat.old";    // the name bitcoinzd gives it once imported
