@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fees and trade bonds - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html" class="current">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="fees-and-trade-bonds">Fees and trade bonds</h1>
+<p>Every trade has two small <strong>trade fees</strong>, a refundable <strong>trade bond</strong> from each trader, and BitcoinZ <strong>network fees</strong> too small to notice. Fees and bonds are paid in BTCZ (in an <a href="swaps.html">atomic swap</a>, a trader can choose BTC or LTC for their bond instead, and pays their fee in the same coin).</p>
+<p>ExchangeZ is not a company. Fees go to the arbitrators who look after trades and to the community float fund, never to a business.</p>
+<h2 id="at-a-glance">At a glance</h2>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Who pays</th>
+<th>How much</th>
+<th>Where it goes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fee for posting the offer</td>
+<td>The trader who posted the offer</td>
+<td>0.1% (atomic swaps: nothing)</td>
+<td>85% to the arbitrator, 15% to the community float fund</td>
+</tr>
+<tr>
+<td>Fee for taking the offer</td>
+<td>The trader who took it</td>
+<td>1.5% for money (fiat), 0.5% for other crypto, 0.2% for atomic swaps</td>
+<td>85% to the arbitrator, 15% to the community float fund</td>
+</tr>
+<tr>
+<td>Trade bond</td>
+<td>Both traders</td>
+<td>15% each for crypto; for money (fiat), 30% for the buyer and 15% for the seller; at least $1</td>
+<td>Back to each trader when the trade completes</td>
+</tr>
+<tr>
+<td>Penalty</td>
+<td>Only a trader who backs out or cheats before the trade starts</td>
+<td>25% of their trade bond</td>
+<td>97.5% to the community float fund, 2.5% to the arbitrator</td>
+</tr>
+<tr>
+<td>Network fee</td>
+<td>Whoever sends a BitcoinZ transaction</td>
+<td>0.00001 BTCZ</td>
+<td>BitcoinZ miners</td>
+</tr>
+</tbody>
+</table>
+<p>Both trade fees together are never less than <strong>$0.05</strong> or more than <strong>$7</strong> per trade. On a very small trade, the $0.05 minimum makes the fee look large as a percentage.</p>
+<h2 id="trade-bonds">Trade bonds</h2>
+<p>A trade bond is coins each trader locks in the trade's escrow as a promise to finish the trade. It is <strong>not a fee</strong>: you get it back in full when the trade completes.</p>
+<ul>
+<li>The buyer of a money (fiat) trade puts up more, because a bank or cash payment can be faked or reversed, while a crypto payment can be checked on its blockchain.</li>
+<li>In a <a href="disputes.html">dispute</a>, the arbitrator may give part or all of the losing trader's bond to the other trader. None of it goes to the arbitrator.</li>
+<li>Every trade has both bonds. There are no offers where the buyer locks nothing.</li>
+</ul>
+<h2 id="penalties">Penalties</h2>
+<p>When you post or take an offer, you sign a payment of your set-aside coins and give it to the arbitrator as <strong>proof of funds</strong>. It isn't sent.</p>
+<p>If you then spend those coins elsewhere, or walk away while the trade is being set up, the arbitrator can send that payment: 25% of your trade bond goes as a penalty, and you get the rest back. Once both bonds are in escrow, this penalty no longer applies. Honest traders never pay it.</p>
+<h2 id="example">Example</h2>
+<p>A 1,000,000 BTCZ trade paid by bank transfer, at $0.00003 per BTCZ ($30). The seller posted the offer.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Seller (posted the offer)</th>
+<th>Buyer (took the offer)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trade bond</td>
+<td>150,000 BTCZ (15%), returned</td>
+<td>300,000 BTCZ (30%), returned</td>
+</tr>
+<tr>
+<td>Trade fee</td>
+<td>1,000 BTCZ (0.1%, $0.03)</td>
+<td>15,000 BTCZ (1.5%, $0.45)</td>
+</tr>
+<tr>
+<td>Total cost</td>
+<td>1,000 BTCZ plus network fees</td>
+<td>15,000 BTCZ plus network fees</td>
+</tr>
+</tbody>
+</table>
+<p>The buyer also sends the seller $30 by bank transfer, outside ExchangeZ.</p>
+<h2 id="the-community-float-fund">The community float fund</h2>
+<p>The float fund supports BitcoinZ and ExchangeZ: development and upkeep, security reviews, promotion, and unexpected costs. Money leaves it only as a transfer to the BTCZ community funds or as spending approved by a BTCZ community vote. Anyone can check what it receives on the blockchain:</p>
+<ul>
+<li>BTCZ: <code>t1TKz2viDESNkHNUx8rnnaLUJFQVTZ6s8iv</code></li>
+<li>BTC: <code>bc1qheckg0240nz5zrnj85wcnm5szmfqgs980n99fl</code></li>
+<li>LTC: <code>ltc1qum972nh0t0awfmvpddepryu9v3e4lvyam67nxy</code></li>
+</ul>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/fees.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html" class="current">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="getting-started">Getting started</h1>
+<p>This page takes you from installing ExchangeZ to being ready for your first trade.</p>
+<p>Want to look around first, with pretend coins? ExchangeZ comes with <strong>ExchangeZ Practice</strong>. See <a href="practice.html">Practice mode</a>.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>A computer</strong> running Windows, macOS or Linux, which stays on while you trade.</li>
+<li><strong>A BitcoinZ node.</strong> ExchangeZ keeps your BTCZ in the wallet of a BitcoinZ node (<code>bitcoinzd</code>) and uses it to check every trade on the blockchain. ExchangeZ comes with one and runs it for you, so there is nothing to set up. If you already run a node, you can use that instead.</li>
+<li><strong>Disk space</strong> for the BitcoinZ blockchain, unless you turn on <strong>Save disk space</strong> (see step 3).</li>
+<li><strong>For atomic swaps only:</strong> a way to reach the coin you swap: public servers (nothing to install) or a Bitcoin or Litecoin node. See <a href="swaps.html">Atomic swaps</a>.</li>
+</ul>
+<h2 id="1-install-exchangez">1. Install ExchangeZ</h2>
+<p>Download ExchangeZ from the <a href="https://github.com/iheartshrooms/ExchangeZ/releases">Releases page</a> on GitHub. Only download it from that page: copies from anywhere else could be changed to steal your coins.</p>
+<p>Pick the file for your computer:</p>
+<table>
+<thead>
+<tr>
+<th>Computer</th>
+<th>File</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><code>exchangez-v…-windows-x86_64-installer.exe</code></td>
+</tr>
+<tr>
+<td>Mac with Apple Silicon (M1 or newer)</td>
+<td><code>exchangez-v…-macos-aarch64-installer.dmg</code></td>
+</tr>
+<tr>
+<td>Mac with an Intel processor</td>
+<td><code>exchangez-v…-macos-x86_64-installer.dmg</code></td>
+</tr>
+<tr>
+<td>Linux: Ubuntu, Debian, Mint</td>
+<td><code>exchangez-v…-linux-x86_64-installer.deb</code></td>
+</tr>
+<tr>
+<td>Linux: Fedora, openSUSE</td>
+<td><code>exchangez-v…-linux-x86_64-installer.rpm</code></td>
+</tr>
+<tr>
+<td>Linux: any other, or without installing</td>
+<td><code>exchangez-v…-linux-x86_64.AppImage</code></td>
+</tr>
+</tbody>
+</table>
+<p>Not sure which Mac you have? Click the Apple menu → <strong>About This Mac</strong>: it says <strong>Chip: Apple M…</strong> or <strong>Processor: … Intel</strong>. For a Linux computer with an ARM processor, such as a Raspberry Pi, choose the <code>aarch64</code> files when a release has them.</p>
+<p><strong>Windows:</strong> run the installer. Windows may warn that the publisher is unknown; click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+<p><strong>Mac:</strong> open the <code>.dmg</code> and drag <strong>ExchangeZ</strong> into <strong>Applications</strong>. ExchangeZ isn't yet signed by Apple, so the first time you open it, macOS says it can't check the app. Click <strong>Done</strong> (or <strong>OK</strong>), then open <strong>System Settings → Privacy &amp; Security</strong>, scroll down to the message about ExchangeZ and click <strong>Open Anyway</strong>. You only do this once.</p>
+<p><strong>Linux, <code>.deb</code>:</strong> in a terminal, in the folder you downloaded it to: <code>sudo apt install ./exchangez-v…-linux-x86_64-installer.deb</code> (with the file's full name). ExchangeZ and ExchangeZ Practice then appear in your applications menu.</p>
+<p><strong>Linux, <code>.rpm</code>:</strong> <code>sudo dnf install ./exchangez-v…-linux-x86_64-installer.rpm</code></p>
+<p><strong>Linux, AppImage:</strong> make the file runnable (right-click it → <strong>Properties → Permissions → Allow executing file as program</strong>, or <code>chmod +x</code> in a terminal) and double-click it. It runs without installing.</p>
+<h3 id="check-your-download-optional-recommended">Check your download (optional, recommended)</h3>
+<p>Every installer on the Releases page has a signature file beside it, with the same name plus <code>.asc</code>. It proves the installer was made with the ExchangeZ release key and hasn't been changed since. Checking it takes a few minutes:</p>
+<ol>
+<li>Download the installer's <code>.asc</code> file and the <a href="https://github.com/iheartshrooms/ExchangeZ/raw/master/desktop/src/main/resources/keys/32028B3DF88C110983199CB2B092D7B505F49043.asc">ExchangeZ release key</a>.</li>
+<li><strong>Windows:</strong> install <a href="https://www.gpg4win.org/">Gpg4win</a>, open <strong>Kleopatra</strong>, choose <strong>Import</strong> and pick the key file. Then choose <strong>Decrypt/Verify</strong> and pick the installer's <code>.asc</code> file, with the installer in the same folder. <strong>Mac or Linux:</strong> with GnuPG installed, run <code>gpg --import</code> with the key file, then <code>gpg --verify</code> with the <code>.asc</code> file and then the installer.</li>
+<li>The check must say the signature is <strong>good</strong> (or <strong>valid</strong>) and made by the key with fingerprint <code>32028B3D F88C1109 83199CB2 B092D7B5 05F49043</code>. If it says anything else, don't install it, and tell the community.</li>
+</ol>
+<p>A warning that the key isn't "certified" or "trusted" is normal: it only means you haven't told your own GnuPG to vouch for the key.</p>
+<h2 id="2-choose-a-password">2. Choose a password</h2>
+<p>Go to <strong>Account → Account password</strong> and set a password. ExchangeZ then asks for it each time it starts, and again before it sends coins out of your wallet. It also encrypts the app's own keys on your computer.</p>
+<p>There is no "forgot password" button, so keep your password somewhere safe.</p>
+<h2 id="3-let-your-bitcoinz-node-sync">3. Let your BitcoinZ node sync</h2>
+<p>When ExchangeZ starts, it starts its BitcoinZ node, and stops it when you close the app. You can follow it in the status bar at the bottom of the window:</p>
+<ul>
+<li>The first time, the node downloads about 770 MB of files BitcoinZ needs to work (the same files every Zcash-family wallet uses). ExchangeZ checks each file's fingerprint before using it.</li>
+<li>Then it downloads a copy of the BitcoinZ blockchain made by the BitcoinZ community (about 6.5 GB), which is much faster than getting it block by block from other nodes. ExchangeZ checks each piece's fingerprint, and the node checks every block in it as it reads it, so a bad copy can't slip anything past it. If you close ExchangeZ during the download, it carries on from where it stopped next time.</li>
+<li>The node then reads the copy, checks every block and adds it to its chain, and syncs the newest blocks from other nodes. This still takes a few hours, and the status bar shows roughly how long is left. You can trade once it says <strong>synced</strong>.</li>
+<li>If you come back after a long break (more than about five weeks), and the community copy has blocks you're missing, ExchangeZ downloads just the part of the copy after where your node stopped, instead of making it fetch every missed block from other nodes. As with the first copy, every block is checked.</li>
+<li>Each coin's logo in the status bar has a coloured ring: <strong>green</strong> when its node is synced, <strong>yellow</strong> while it starts or syncs, and <strong>red</strong> when it isn't running or can't be reached.</li>
+<li>You need about 15 GB free for the first start, even with <strong>Save disk space</strong> on: the copy and the node's own blocks are both on disk for a while, and the node keeps the whole blockchain until this first sync is done. <strong>Save disk space</strong> then deletes the old blocks the next time you start ExchangeZ. With less room, the node skips the copy and syncs from other nodes instead.</li>
+</ul>
+<p>Go to <strong>Settings → Network info</strong> to see your nodes. Under <strong>Your nodes</strong> you see the BitcoinZ node and, if you set them up, the Bitcoin and Litecoin nodes, each with its status.</p>
+<p><img alt="Your nodes in Settings → Network info" src="images/nodes.png" /></p>
+<ul>
+<li><strong>Save disk space</strong> keeps only about 2 GB of recent blocks instead of the whole blockchain. Your wallet works the same. Turning it off later means downloading the whole blockchain again.</li>
+<li><strong>To use a node you run yourself,</strong> fill in its host, RPC port, user name and password, then click <strong>Save</strong>. ExchangeZ uses it instead of its own node from the next start. Do the same for a Bitcoin or Litecoin node you want to use for atomic swaps, or choose public servers for them instead.</li>
+</ul>
+<p>Saved settings are used the next time ExchangeZ starts.</p>
+<h2 id="4-back-up">4. Back up</h2>
+<p>Go to <strong>Account → Backup</strong>.</p>
+<ul>
+<li><strong>Back up your wallets</strong> saves a copy of each node's wallet. Your coins live there. If ExchangeZ runs your BitcoinZ node, this just works. If you run your own node, it needs an <code>exportdir</code> folder set in <code>bitcoinz.conf</code>; the app tells you what to add if it is missing.</li>
+<li><strong>Back up app data</strong> saves ExchangeZ's own data, including the keys of trades that are still open.</li>
+</ul>
+<p>Make a new backup after each trade, and keep backups somewhere other than your computer, like a USB stick.</p>
+<h2 id="5-add-btcz-to-your-wallet">5. Add BTCZ to your wallet</h2>
+<p>Go to <strong>Wallet → BitcoinZ</strong>. Send BTCZ to the address shown under <strong>Your BitcoinZ deposit address</strong>, from another wallet or an exchange.</p>
+<p><img alt="The BitcoinZ wallet" src="images/wallet.png" /></p>
+<ul>
+<li>The address starts with <strong>t</strong>. You can also send coins from a shielded (<strong>z</strong>) address to it.</li>
+<li>Every address the wallet shows stays yours. After an address receives coins, the wallet shows a new one, for your privacy.</li>
+<li>Coins show as <strong>Incoming</strong> until they are confirmed on the blockchain, which takes a few minutes.</li>
+<li>Click a transaction ID to open it on a block explorer, or right-click it to copy it.</li>
+<li>The top right of the window shows the price and your balance for one coin. Use the coin menu there to switch between BTCZ, BTC and LTC, and click a balance to open that wallet.</li>
+</ul>
+<p>Sellers need the BTCZ they sell plus their trade bond and fee. Buyers need BTCZ for their trade bond and fee. See <a href="fees.html">Fees and trade bonds</a>.</p>
+<h2 id="6-add-a-payment-method">6. Add a payment method</h2>
+<p>A payment method holds the details your trade partner needs to pay you, or that tell them how you will pay.</p>
+<ul>
+<li><strong>Money (fiat):</strong> go to <strong>Account → Payment methods: money (fiat)</strong> and click <strong>Add a payment method</strong>. Read <a href="payment-methods.html">Payment methods and privacy</a> first: your trade partner sees these details.</li>
+<li><strong>Crypto:</strong> go to <strong>Account → Payment methods: crypto</strong>. For Bitcoin or Litecoin, the best choice is an <a href="swaps.html">atomic swap</a>, which needs no payment details at all.</li>
+</ul>
+<p>You're ready. Next: <a href="buying.html">Buying BTCZ</a> or <a href="selling.html">Selling BTCZ</a>.</p>
+<h2 id="keep-exchangez-running-optional">Keep ExchangeZ running (optional)</h2>
+<p>Trades move along only while ExchangeZ is open, so you hear about them only then too. Two switches under <strong>Settings → Preferences</strong> help:</p>
+<ul>
+<li><strong>Start when I log in to this computer:</strong> ExchangeZ starts by itself, minimized, each time you log in. If your account has a password, click ExchangeZ in the taskbar to unlock it.</li>
+<li><strong>Keep running in the tray:</strong> closing the window leaves ExchangeZ running, with its icon in the system tray. On Windows that's by the clock; you may need the <strong>^</strong> arrow to see it. Click the icon to open the window again, or right-click it and choose <strong>Quit</strong>.</li>
+</ul>
+<p>With both on, ExchangeZ waits in the tray from the moment you log in.</p>
+<p><img alt="The start-at-login and tray switches" src="images/tray-settings.png" /></p>
+<h2 id="updates">Updates</h2>
+<p>Once a day, ExchangeZ asks GitHub, through Tor, whether a newer version is out. ExchangeZ Practice asks too, unless ExchangeZ itself is open. If there is a newer version, a message shows what's new, with <strong>Download</strong> and <strong>Later</strong>.</p>
+<ul>
+<li><strong>Download</strong> fetches the installer through Tor, then checks its signature against the ExchangeZ release key built into the app. If the check passes, choose <strong>Close and install</strong>: ExchangeZ closes and the installer starts. Your wallet, trades and settings stay as they are.</li>
+<li>ExchangeZ and ExchangeZ Practice are one installation, so one update covers both. If the other one is open, it closes by itself before the installer starts (this can take up to a minute).</li>
+<li>If the signature can't be checked, the download is deleted and nothing is installed.</li>
+<li><strong>Later</strong> asks again the next day.</li>
+<li>To look straight away instead of waiting for the daily check, click <strong>Check for updates now</strong> under <strong>Settings → Preferences</strong>. It also works in practice mode, and it says so if you already have the latest version.</li>
+<li>To stop the daily check, switch off <strong>Check for ExchangeZ updates</strong> under <strong>Settings → Preferences</strong>. New versions are always listed on the <a href="https://github.com/iheartshrooms/ExchangeZ/releases">releases page</a>.</li>
+</ul>
+<p>The app installs updates by itself on Windows for now. On a Mac or Linux, <strong>Download</strong> opens the releases page: download the new version there and install it the same way as the first time. Your wallet, trades and settings stay as they are.</p>
+<p><img alt="A new version is available" src="images/update-available.png" /></p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/getting-started.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

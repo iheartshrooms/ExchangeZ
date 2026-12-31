@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buying BTCZ - ExchangeZ guide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="images/exchangez-wordmark.png" alt="ExchangeZ"></a>
+<span class="tag">Guide</span>
+</header>
+<div class="layout">
+<nav><ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="practice.html">Practice mode</a></li>
+<li><a href="buying.html" class="current">Buying BTCZ</a></li>
+<li><a href="selling.html">Selling BTCZ</a></li>
+<li><a href="swaps.html">Atomic swaps</a></li>
+<li><a href="alerts.html">Trade alerts</a></li>
+<li><a href="payment-methods.html">Payment methods and privacy</a></li>
+<li><a href="fees.html">Fees and trade bonds</a></li>
+<li><a href="safety.html">Staying safe</a></li>
+<li><a href="disputes.html">Disputes</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="glossary.html">Glossary</a></li>
+<li><a href="arbitrators.html">Arbitrator guide</a></li>
+<li><a href="privacy.html">Alert bot privacy</a></li>
+<li><a href="terms.html">Alert bot terms</a></li>
+</ul></nav>
+<main>
+<h1 id="buying-btcz">Buying BTCZ</h1>
+<p>This page walks you through buying BTCZ with money (fiat), for example US dollars by Zelle. Buying with crypto works the same way, except that you send crypto instead of money.</p>
+<p>Before you start, you need <a href="getting-started.html#3-let-your-bitcoinz-node-sync">your node connected</a>, <a href="getting-started.html#6-add-a-payment-method">a payment method</a>, and enough BTCZ in your wallet for your trade bond and fee. See <a href="fees.html">Fees and trade bonds</a>.</p>
+<h2 id="1-find-an-offer">1. Find an offer</h2>
+<p>Click <strong>Buy BTCZ</strong>. Pick <strong>Money (fiat)</strong>, <strong>Crypto</strong> or <strong>Other</strong> at the top, then choose a currency and payment method to narrow the list.</p>
+<p><img alt="Offers to buy BTCZ" src="images/offer-book.png" /></p>
+<p>For each offer you see:</p>
+<ul>
+<li><strong>Price</strong> per BTCZ, and how far it is <strong>above or below the market price</strong>. A lock icon means a fixed price. Otherwise the price moves with the market.</li>
+<li><strong>BTCZ (min - max):</strong> how much you can buy. You choose any amount in that range.</li>
+<li><strong>Payment method</strong> the seller accepts.</li>
+<li><strong>Trade bond:</strong> what each trader locks as a promise to finish the trade, with its share of the trade amount. Small trades use a set minimum.</li>
+<li><strong>Account info:</strong> whether the seller's payment method is <strong>trusted</strong> or a <strong>new account</strong>. See <a href="payment-methods.html#trusted-accounts">Trusted accounts</a>.</li>
+</ul>
+<p>Click <strong>Buy BTCZ</strong> on the offer you want.</p>
+<h2 id="2-take-the-offer">2. Take the offer</h2>
+<p>Enter the amount you want to buy, then click <strong>Next step</strong>. For money (fiat) trades, ExchangeZ rounds the money amount to the cent, so the BTCZ amount may change very slightly.</p>
+<p><img alt="Taking an offer" src="images/take-offer.png" /></p>
+<p>The next screen lists everything up front:</p>
+<ul>
+<li><strong>Trade fee:</strong> your fee as the person taking the offer. Fees are never less than $0.05 per trade, so on a very small trade the percentage looks large.</li>
+<li><strong>Trade bond:</strong> returned to you when the trade completes.</li>
+</ul>
+<p>Click <strong>Review: Take offer to buy BTCZ with …</strong> (it names the payment method), check the details, and confirm. ExchangeZ sets the funds aside and starts the trade.</p>
+<h2 id="3-wait-for-the-escrow">3. Wait for the escrow</h2>
+<p>Go to <strong>My trades → Open trades</strong>. The trade screen shows each step.</p>
+<p>First, both traders' coins go into the <strong>trade escrow</strong>. The screen counts <strong>confirmations</strong>: each new BitcoinZ block, about every 2.5 minutes, adds one.</p>
+<ul>
+<li>After <strong>5 confirmations</strong> you <em>can</em> pay.</li>
+<li>After <strong>10 confirmations</strong> (about 25 minutes) the payment details appear, and ExchangeZ shows a window saying it's time to send the payment. Waiting for 10 is safer, because by then the escrow is very hard to undo.</li>
+</ul>
+<p><img alt="Waiting for confirmations" src="images/trade-confirmations.png" /></p>
+<p>Your <strong>payment deadline</strong> starts at 10 confirmations. It depends on the payment method, from 1 day to 8 days (see <a href="payment-methods.html#how-long-a-trade-takes">How long a trade takes</a>). The trade screen shows how much time you have left.</p>
+<h2 id="4-send-the-payment">4. Send the payment</h2>
+<p>When the payment details appear, send exactly the amount shown, using exactly the method shown, to the details shown.</p>
+<p><img alt="Time to send the payment" src="images/trade-pay-popup.png" /></p>
+<p><img alt="The seller's payment details" src="images/trade-pay.png" /></p>
+<ul>
+<li>Send the payment <strong>from an account in your own name</strong>, the one in your payment method.</li>
+<li><strong>Leave the payment's note or reference empty.</strong> Don't write the trade ID or anything about BitcoinZ, crypto or ExchangeZ: some banks block such payments. If you both want a reference, agree on one in trader chat.</li>
+<li>If you pay with crypto, copy the payment's <strong>transaction ID</strong>. ExchangeZ asks for it as proof of payment. Without it, you are likely to lose a dispute, and a seller who has ExchangeZ confirm BTC and LTC payments automatically has to check yours by hand.</li>
+</ul>
+<p>Then click <strong>Payment sent</strong> and confirm.</p>
+<h2 id="5-wait-for-the-seller">5. Wait for the seller</h2>
+<p>The seller checks that your payment arrived and confirms receipt. ExchangeZ then releases the escrow: you receive the BTCZ you bought plus your trade bond.</p>
+<p><img alt="Trade completed" src="images/trade-complete.png" /></p>
+<p>Bank payments can take a while to show up for the seller. If the seller doesn't respond, use <strong>Open trader chat</strong> on the trade screen to ask them. If the deadline passes and you still have no answer, open a dispute. See <a href="disputes.html">Disputes</a>.</p>
+<h2 id="after-the-trade">After the trade</h2>
+<p>Your BTCZ is in <strong>Wallet → BitcoinZ</strong>. You can keep it there for your next trade, or send it to your own wallet.</p>
+<p>The trade moves to <strong>My trades → History</strong>.</p>
+<footer>ExchangeZ is free, open-source software.
+<a href="https://github.com/iheartshrooms/ExchangeZ">Source code</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/issues">Report a problem</a> &middot;
+<a href="https://github.com/iheartshrooms/ExchangeZ/edit/master/guide/buying.md">Improve this page</a></footer>
+</main>
+</div>
+</body>
+</html>

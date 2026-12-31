@@ -4,7 +4,7 @@ Dec 8, 2026 · @iheartshrooms · checked against the decisions made since on Dec
 
 > This file is the project's design document. It was written before the work started; the decisions made since are recorded in pull requests and, up to version 0.2.1, step by step in [PORTING.md as of 0.2.1](https://github.com/iheartshrooms/ExchangeZ/blob/v0.2.1/PORTING.md); this file is updated to match them. Planned work is in [PORTING.md](PORTING.md). Discuss changes in the BitcoinZ Telegram or Discord, or open an issue or pull request.
 
-**Status (0.2.0, the first version on the live network):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin, a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
+**Status (0.3.0; 0.2.0 was the first version on the live network):** Phase 2 is built as ExchangeZ: escrow trades with disputes, built-in atomic swaps with Bitcoin and Litecoin (from 0.3.0 also without a Bitcoin or Litecoin node, through public Electrum servers), a BitcoinZ node run by the app, practice mode, trade alerts, updates inside the app, and installers for Windows, macOS and Linux. It has been tested on regtest networks and in practice mode, but not yet independently audited or fully tested on the live network.
 
 ## Summary
 
@@ -69,7 +69,7 @@ BTCZ has what built-in atomic swaps need: its script engine supports `OP_SHA256`
 
 What built-in swaps would take:
 
-- **Wallets for other chains:** a Bitcoin and a Litecoin wallet connection beside the BTCZ node.
+- **Wallets for other chains:** a Bitcoin and a Litecoin wallet connection beside the BTCZ node. Built: the node's wallet, or (from 0.3.0) a wallet held by ExchangeZ that reaches the chain through public Electrum servers and checks what they say itself (proof of work, and a Merkle proof for each transaction). Arbitrators keep full nodes for the coins they take swap deposits in.
 - **Own signing code:** `bitcoinzd` signs escrow payouts, but cannot sign a swap claim that reveals the secret. ExchangeZ would need Zcash-style transaction signing (ZIP 243) in Java, which is security-critical.
 - **A new trade flow:** swap steps, deadlines and refunds, separate from Haveno's escrow. The offer network and screens can be reused.
 - **Protection against walk-aways:** whoever starts a swap can wait and abandon it if the price moves, then take a refund. Short deadlines and deposits limit this.
@@ -84,6 +84,7 @@ Other coins appear in ExchangeZ only as the other side of a BTCZ trade. Treating
 - **Each coin has its own units.** Amount decimals and price precision are set per coin (stage 4d), which the other coin in a swap or escrow also needs: BTC has 8 decimals, XMR 12.
 - **Monero code is kept.** BTCZ ⇄ XMR escrow on both chains reuses Haveno's Monero escrow, so the Monero code is set aside rather than deleted.
 - **More bitcoind-style coins are cheap.** BTC, LTC, DOGE and ZEC use the same kind of node connection as BTCZ, so once swaps work, adding one of them is mostly configuration and testing.
+- **Ethereum and USDC** (decided on 31 December 2026, planned for 0.4.x): swaps with ETH, then on Base and Arbitrum, then USDC, through a swap contract of ExchangeZ's own, since Ethereum has no script like Bitcoin's. Traders need ETH on the same network to pay fees, and Circle can freeze USDC; [PORTING.md](PORTING.md) has the plan.
 
 ## Architecture
 
