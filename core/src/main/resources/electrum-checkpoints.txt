@@ -1,0 +1,5 @@
+# ExchangeZ: where the block headers that ExchangeZ checks itself start, for traders who reach Bitcoin
+# or Litecoin through public Electrum servers. One line per checkpoint: coin, chain, height, block hash.
+# Bitcoin's height is a multiple of 2016 (the first block of a difficulty period); Litecoin's is one
+# less (2016 * n - 1). Newer ones are added at release time from synced nodes; the newest is used.
+# Without a Bitcoin line, ExchangeZ starts from bitcoinj's newest checkpoint (block 556416, end of 2018).
