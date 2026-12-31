@@ -21,6 +21,7 @@ import haveno.core.swap.SwapCoin;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Locale;
+import javax.annotation.Nullable;
 import org.bitcoinj.core.Base58;
 
 /**
@@ -80,6 +81,26 @@ public final class ElectrumAddress {
             if (version == p2sh) return concat(new byte[]{(byte) 0xa9, 0x14}, hash, new byte[]{(byte) 0x87});
         }
         throw new IllegalArgumentException("Not an address of this coin: " + address);
+    }
+
+    /**
+     * The address an output script pays, or null for a script that has none (such as OP_RETURN).
+     */
+    @Nullable
+    public String fromScript(byte[] script) {
+        int length = script.length;
+        if (length >= 4 && length <= 42 && (script[0] == 0 || ((script[0] & 0xff) >= 0x51 && (script[0] & 0xff) <= 0x60)) && (script[1] & 0xff) == length - 2) {
+            int version = script[0] == 0 ? 0 : (script[0] & 0xff) - 0x50;
+            if (version == 0 && length != 22 && length != 34) return null;
+            return encodeSegwit(version, Arrays.copyOfRange(script, 2, length));
+        }
+        if (length == 25 && (script[0] & 0xff) == 0x76 && (script[1] & 0xff) == 0xa9 && script[2] == 20 && (script[23] & 0xff) == 0x88 && (script[24] & 0xff) == 0xac) {
+            return Base58.encodeChecked(p2pkhVersion, Arrays.copyOfRange(script, 3, 23));
+        }
+        if (length == 23 && (script[0] & 0xff) == 0xa9 && script[1] == 20 && (script[22] & 0xff) == 0x87) {
+            return Base58.encodeChecked(p2shVersions[0], Arrays.copyOfRange(script, 2, 22));
+        }
+        return null;
     }
 
     public boolean isValid(String address) {

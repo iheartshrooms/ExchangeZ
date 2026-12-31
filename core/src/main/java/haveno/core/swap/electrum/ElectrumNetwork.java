@@ -21,8 +21,13 @@ import com.google.gson.JsonElement;
 import java.io.File;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -49,6 +54,11 @@ public class ElectrumNetwork {
     private final List<ElectrumServer> refused = new ArrayList<>();
     @Nullable
     private volatile ElectrumServer lastAnswered;
+    // address subscriptions: the connection they're on, and each address's latest status from it (missing: no history yet)
+    @Nullable
+    private ElectrumClient subscribedOn;
+    private final Map<String, String> statuses = new ConcurrentHashMap<>();
+    private final Set<String> subscribed = ConcurrentHashMap.newKeySet();
 
     /**
      * @param servers the servers to choose from, in a random order each time
@@ -118,6 +128,31 @@ public class ElectrumNetwork {
     }
 
     /**
+     * Calls one method several times on one server, all requests sent together (see
+     * {@link ElectrumClient#callAll}), trying another server if the connection breaks.
+     */
+    public List<JsonElement> callAll(String method, List<Object[]> paramsList) throws ElectrumException {
+        if (paramsList.isEmpty()) return List.of();
+        ElectrumException last = null;
+        for (ElectrumClient client : getClients()) {
+            try {
+                List<JsonElement> results = client.callAll(method, paramsList);
+                lastAnswered = client.getServer();
+                return results;
+            } catch (ElectrumException e) {
+                if (!client.isClosed()) throw e;
+                last = e;
+            }
+        }
+        refresh();
+        if (getClients().isEmpty()) throw last != null ? last : new ElectrumException("No server connected");
+        ElectrumClient client = getClients().get(0);
+        List<JsonElement> results = client.callAll(method, paramsList);
+        lastAnswered = client.getServer();
+        return results;
+    }
+
+    /**
      * Stops using the server that answered the last call, as its answer was caught lying (for
      * example, a transaction that isn't the one asked for). Another server takes its place.
      */
@@ -131,6 +166,49 @@ public class ElectrumNetwork {
             client.close();
             return true;
         });
+    }
+
+    /**
+     * The status of each address's history (a hash the server changes whenever the history
+     * changes; missing if it has none). The first time on a connection this subscribes to the
+     * address, so the server then tells of changes by itself and later calls don't ask it again.
+     */
+    public Map<String, String> getStatuses(Collection<String> scripthashes) throws ElectrumException {
+        ElectrumClient client;
+        List<String> toSubscribe = new ArrayList<>();
+        synchronized (this) {
+            List<ElectrumClient> connected = getClients();
+            if (connected.isEmpty()) throw new ElectrumException("No server connected");
+            client = connected.get(0);
+            if (client != subscribedOn) { // a new connection: subscribe to every address again
+                subscribed.clear();
+                statuses.clear();
+                subscribedOn = client;
+                client.setNotificationListener((method, params) -> {
+                    if (!"blockchain.scripthash.subscribe".equals(method) || params.size() < 2) return;
+                    if (params.get(1).isJsonNull()) statuses.remove(params.get(0).getAsString());
+                    else statuses.put(params.get(0).getAsString(), params.get(1).getAsString());
+                });
+            }
+            for (String scripthash : scripthashes) if (!subscribed.contains(scripthash)) toSubscribe.add(scripthash);
+        }
+        List<Object[]> params = new ArrayList<>();
+        for (String scripthash : toSubscribe) params.add(new Object[]{scripthash});
+        List<JsonElement> answers = client.callAll("blockchain.scripthash.subscribe", params);
+        synchronized (this) {
+            lastAnswered = client.getServer();
+            for (int i = 0; i < toSubscribe.size(); i++) {
+                if (answers.get(i).isJsonNull()) statuses.remove(toSubscribe.get(i));
+                else statuses.put(toSubscribe.get(i), answers.get(i).getAsString());
+                subscribed.add(toSubscribe.get(i));
+            }
+            Map<String, String> result = new HashMap<>();
+            for (String scripthash : scripthashes) {
+                String status = statuses.get(scripthash);
+                if (status != null) result.put(scripthash, status);
+            }
+            return result;
+        }
     }
 
     public synchronized List<ElectrumClient> getClients() {

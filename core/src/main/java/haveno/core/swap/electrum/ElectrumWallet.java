@@ -17,6 +17,7 @@
 
 package haveno.core.swap.electrum;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -35,8 +36,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
@@ -114,13 +117,44 @@ public class ElectrumWallet {
 
     private static final class Known {
         final ElectrumTx tx;
+        final long added;
+        final long firstSeen; // seconds
         int height;
         int confirmations;
 
         Known(ElectrumTx tx, int height) {
+            this(tx, height, System.currentTimeMillis(), System.currentTimeMillis() / 1000);
+        }
+
+        Known(ElectrumTx tx, int height, long added, long firstSeen) {
             this.tx = tx;
             this.height = height;
+            this.added = added;
+            this.firstSeen = firstSeen;
         }
+    }
+
+    /**
+     * A transaction that pays or spends one of the wallet's or watched addresses.
+     */
+    @Value
+    public static class KnownTx {
+        ElectrumTx tx;
+        int height; // 0 while unconfirmed
+        int confirmations;
+        long time; // the block's time once confirmed, else when the wallet first saw it, in seconds
+    }
+
+    /**
+     * An unspent output, of the wallet or of a watched address.
+     */
+    @Value
+    public static class Output {
+        String txid;
+        int vout;
+        long amount;
+        byte[] script;
+        int confirmations;
     }
 
     @Getter
@@ -132,9 +166,18 @@ public class ElectrumWallet {
     private final DeterministicKey account;
     private final Map<String, Key> keysByScripthash = new LinkedHashMap<>();
     private final int[] used = {-1, -1}; // the highest used index of each branch
+    private final int[] issued = {-1, -1}; // the highest index handed out by newAddress() and newChangeScript()
+    private final Map<String, byte[]> watched = new LinkedHashMap<>(); // scripts of addresses watched without a key, by scripthash
     private final Map<String, Known> transactions = new HashMap<>();
+    private final Object refreshLock = new Object(); // one refresh at a time
+    // each address's history as of its last status, so a history is only asked for again when its status changes
+    private final Map<String, String> historyStatuses = new HashMap<>();
+    private final Map<String, Map<String, Integer>> histories = new HashMap<>();
+    // the block each confirmed transaction's Merkle proof was checked in, so it's only checked again if that block is replaced
+    private final Map<String, String> provenIn = new HashMap<>();
 
-    private ElectrumWallet(ElectrumNetwork network, File file, List<String> words, int receiveUsed, int changeUsed) {
+    private ElectrumWallet(ElectrumNetwork network, File file, List<String> words, int receiveUsed, int changeUsed, int receiveIssued, int changeIssued,
+                           List<String> watchedScripts) {
         this.coin = network.getParams().getCoin();
         this.network = network;
         this.addresses = ElectrumAddress.of(coin, network.getParams().isRegtest());
@@ -149,6 +192,9 @@ public class ElectrumWallet {
         this.account = key;
         used[RECEIVE] = receiveUsed;
         used[CHANGE] = changeUsed;
+        issued[RECEIVE] = receiveIssued;
+        issued[CHANGE] = changeIssued;
+        for (String script : watchedScripts) watched.put(scripthash(Utils.HEX.decode(script)), Utils.HEX.decode(script));
         deriveUpToGap();
     }
 
@@ -159,16 +205,51 @@ public class ElectrumWallet {
         if (file.exists()) {
             JsonObject saved = JsonParser.parseString(Files.readString(file.toPath(), StandardCharsets.UTF_8)).getAsJsonObject();
             List<String> words = Arrays.asList(saved.get("words").getAsString().split(" "));
-            return new ElectrumWallet(network, file, words, saved.get("receiveUsed").getAsInt(), saved.get("changeUsed").getAsInt());
+            List<String> watchedScripts = new ArrayList<>();
+            if (saved.has("watched")) saved.getAsJsonArray("watched").forEach(script -> watchedScripts.add(script.getAsString()));
+            ElectrumWallet wallet = new ElectrumWallet(network, file, words, saved.get("receiveUsed").getAsInt(), saved.get("changeUsed").getAsInt(),
+                    intOr(saved, "receiveIssued", -1), intOr(saved, "changeIssued", -1), watchedScripts);
+            if (saved.has("cache")) wallet.loadCache(saved.getAsJsonObject("cache"));
+            return wallet;
         }
         byte[] entropy = new byte[16]; // 128 bits: 12 words
         new SecureRandom().nextBytes(entropy);
         try {
-            ElectrumWallet wallet = new ElectrumWallet(network, file, MnemonicCode.INSTANCE.toMnemonic(entropy), -1, -1);
+            ElectrumWallet wallet = new ElectrumWallet(network, file, MnemonicCode.INSTANCE.toMnemonic(entropy), -1, -1, -1, -1, List.of());
             wallet.save();
             return wallet;
         } catch (Exception e) {
             throw new IOException("Couldn't make the wallet's seed words: " + e.getMessage(), e);
+        }
+    }
+
+    // the saved answers; a transaction is kept only if it still hashes to its id, and its proof only counts while its block stays in the checked chain
+    private synchronized void loadCache(JsonObject cache) {
+        try {
+            if (cache.has("histories")) {
+                for (Map.Entry<String, JsonElement> entry : cache.getAsJsonObject("histories").entrySet()) {
+                    JsonObject history = entry.getValue().getAsJsonObject();
+                    Map<String, Integer> heights = new LinkedHashMap<>();
+                    history.getAsJsonObject("heights").entrySet().forEach(h -> heights.put(h.getKey(), h.getValue().getAsInt()));
+                    histories.put(entry.getKey(), heights);
+                    historyStatuses.put(entry.getKey(), history.get("status").getAsString());
+                }
+            }
+            if (cache.has("transactions")) {
+                for (Map.Entry<String, JsonElement> entry : cache.getAsJsonObject("transactions").entrySet()) {
+                    JsonObject saved = entry.getValue().getAsJsonObject();
+                    ElectrumTx tx = ElectrumTx.parse(saved.get("hex").getAsString());
+                    if (!tx.getTxid().equals(entry.getKey())) continue;
+                    transactions.put(entry.getKey(), new Known(tx, saved.get("height").getAsInt(), 0, saved.get("firstSeen").getAsLong()));
+                    if (saved.has("provenIn")) provenIn.put(entry.getKey(), saved.get("provenIn").getAsString());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Ignoring the {} wallet's saved server answers: {}", coin.getDisplayName(), e.getMessage());
+            histories.clear();
+            historyStatuses.clear();
+            transactions.clear();
+            provenIn.clear();
         }
     }
 
@@ -182,9 +263,14 @@ public class ElectrumWallet {
         } catch (Exception e) {
             throw new IOException("These aren't valid seed words: " + e.getMessage(), e);
         }
-        ElectrumWallet wallet = new ElectrumWallet(network, file, words, -1, -1);
+        ElectrumWallet wallet = new ElectrumWallet(network, file, words, -1, -1, -1, -1, List.of());
         wallet.save();
         return wallet;
+    }
+
+    // the file the seed words and the wallet's state are kept in, for a backup
+    File getFile() {
+        return file;
     }
 
     /**
@@ -196,53 +282,300 @@ public class ElectrumWallet {
 
     /**
      * Updates the headers, the wallet's transactions and their confirmations from the servers.
+     * The servers are asked without holding the wallet, so it keeps answering meanwhile.
      */
-    public synchronized void refresh() throws ElectrumException {
-        try {
-            refreshOnce();
-        } catch (LyingServerException e) {
-            network.distrustLastAnswered();
-            refreshOnce(); // from the other servers
+    public void refresh() throws ElectrumException {
+        synchronized (refreshLock) {
+            try {
+                refreshOnce();
+            } catch (LyingServerException e) {
+                network.distrustLastAnswered();
+                refreshOnce(); // from the other servers
+            }
         }
     }
 
     private void refreshOnce() throws ElectrumException {
+        long started = System.currentTimeMillis();
         network.refresh();
         Map<String, Integer> heights = new HashMap<>();
-        boolean grew = true;
-        while (grew) { // using an address reveals more addresses to check, up to the gap past the newest used one
-            grew = false;
-            for (Map.Entry<String, Key> entry : new ArrayList<>(keysByScripthash.entrySet())) {
-                for (JsonElement item : network.call("blockchain.scripthash.get_history", entry.getKey()).getAsJsonArray()) {
-                    JsonObject history = item.getAsJsonObject();
-                    heights.put(history.get("tx_hash").getAsString(), history.get("height").getAsInt());
-                    Key key = entry.getValue();
-                    if (key.index > used[key.branch]) {
+        Set<String> asked = new HashSet<>();
+        while (true) { // using an address reveals more addresses to check, up to the gap past the newest used one
+            Map<String, Key> keys;
+            synchronized (this) {
+                keys = new LinkedHashMap<>(keysByScripthash);
+            }
+            boolean grew = false;
+            List<String> toAsk = new ArrayList<>();
+            for (String scripthash : keys.keySet()) if (asked.add(scripthash)) toAsk.add(scripthash);
+            Map<String, Map<String, Integer>> found = histories(toAsk);
+            for (String scripthash : toAsk) {
+                Map<String, Integer> history = found.get(scripthash);
+                heights.putAll(history);
+                Key key = keys.get(scripthash);
+                synchronized (this) {
+                    if (!history.isEmpty() && key.index > used[key.branch]) {
                         used[key.branch] = key.index;
                         grew = true;
                     }
                 }
             }
-            if (grew) deriveUpToGap();
-        }
-        transactions.keySet().removeIf(txid -> !heights.containsKey(txid)); // gone in a reorganization, or dropped before confirming
-        for (Map.Entry<String, Integer> entry : heights.entrySet()) {
-            Known known = transactions.get(entry.getKey());
-            if (known == null) {
-                ElectrumTx tx = ElectrumTx.parse(network.call("blockchain.transaction.get", entry.getKey()).getAsString());
-                if (!tx.getTxid().equals(entry.getKey())) throw new LyingServerException("A server sent another transaction than " + entry.getKey());
-                known = new Known(tx, entry.getValue());
-                transactions.put(entry.getKey(), known);
-            }
-            known.height = entry.getValue();
-            try {
-                known.confirmations = network.getConfirmations(entry.getKey(), known.height);
-            } catch (ElectrumException e) {
-                log.warn("Not counting {} as confirmed: {}", entry.getKey(), e.getMessage());
-                known.confirmations = 0;
+            if (!grew) break;
+            synchronized (this) {
+                deriveUpToGap();
             }
         }
+        List<String> watchedScripthashes;
+        synchronized (this) {
+            watchedScripthashes = new ArrayList<>(watched.keySet());
+        }
+        histories(watchedScripthashes).values().forEach(heights::putAll);
+
+        // new transactions fetched and their ids checked, and every transaction's confirmations checked by its Merkle proof
+        Map<String, ElectrumTx> fetched = new HashMap<>();
+        List<String> unknown = new ArrayList<>();
+        synchronized (this) {
+            for (String txid : heights.keySet()) if (!transactions.containsKey(txid)) unknown.add(txid);
+        }
+        List<Object[]> params = new ArrayList<>();
+        for (String txid : unknown) params.add(new Object[]{txid});
+        List<JsonElement> raw = network.callAll("blockchain.transaction.get", params);
+        for (int i = 0; i < unknown.size(); i++) {
+            ElectrumTx tx = ElectrumTx.parse(raw.get(i).getAsString());
+            if (!tx.getTxid().equals(unknown.get(i))) throw new LyingServerException("A server sent another transaction than " + unknown.get(i));
+            fetched.put(unknown.get(i), tx);
+        }
+        Map<String, Integer> confirmations = new HashMap<>();
+        for (Map.Entry<String, Integer> entry : heights.entrySet()) confirmations.put(entry.getKey(), confirmations(entry.getKey(), entry.getValue()));
+        synchronized (this) {
+            // gone in a reorganization, or dropped before confirming; one sent while the servers were asked stays until they list it
+            transactions.entrySet().removeIf(entry -> !heights.containsKey(entry.getKey()) && entry.getValue().added < started);
+            for (Map.Entry<String, Integer> entry : heights.entrySet()) {
+                Known known = transactions.get(entry.getKey());
+                if (known == null) {
+                    ElectrumTx tx = fetched.get(entry.getKey());
+                    if (tx == null) continue; // known when asked, then dropped meanwhile: the next refresh fetches it again
+                    known = new Known(tx, entry.getValue());
+                    transactions.put(entry.getKey(), known);
+                }
+                known.height = entry.getValue();
+                known.confirmations = confirmations.get(entry.getKey());
+            }
+            save();
+        }
+    }
+
+    /**
+     * Watches an address the wallet has no key for, such as a swap lock or escrow: its payments
+     * and spends are followed from the next refresh on (earlier ones included).
+     */
+    public synchronized void watch(byte[] script) {
+        if (watched.putIfAbsent(scripthash(script), script.clone()) == null) save();
+    }
+
+    public synchronized boolean isOwned(byte[] script) {
+        return keyFor(script) != null;
+    }
+
+    public synchronized boolean isWatched(byte[] script) {
+        return watched.containsKey(scripthash(script));
+    }
+
+    // the key of one of the wallet's own output scripts, for signing
+    @Nullable
+    synchronized ECKey getKey(byte[] script) {
+        Key key = keyFor(script);
+        return key == null ? null : key.key;
+    }
+
+    /**
+     * An address never handed out before, so two offers or trades never share one.
+     */
+    public synchronized String newAddress() {
+        issued[RECEIVE] = Math.max(issued[RECEIVE], used[RECEIVE]) + 1;
+        deriveUpToGap();
         save();
+        return keyAt(RECEIVE, issued[RECEIVE]).address;
+    }
+
+    /**
+     * A change output script never handed out before.
+     */
+    public synchronized byte[] newChangeScript() {
+        issued[CHANGE] = Math.max(issued[CHANGE], used[CHANGE]) + 1;
+        deriveUpToGap();
+        save();
+        return keyAt(CHANGE, issued[CHANGE]).script.clone();
+    }
+
+    /**
+     * The ids of the transactions that pay or spend the wallet's or watched addresses, oldest first.
+     */
+    public synchronized List<String> getKnownTxids() {
+        List<Known> list = new ArrayList<>(transactions.values());
+        list.sort(Comparator.comparingInt((Known known) -> known.height > 0 ? known.height : Integer.MAX_VALUE).thenComparingLong(known -> known.firstSeen));
+        List<String> txids = new ArrayList<>();
+        for (Known known : list) txids.add(known.tx.getTxid());
+        return txids;
+    }
+
+    @Nullable
+    public synchronized KnownTx getKnownTx(String txid) {
+        Known known = transactions.get(txid.toLowerCase(Locale.ROOT));
+        if (known == null) return null;
+        byte[] header = known.confirmations > 0 ? network.getHeaderChain().getHeader(known.height) : null;
+        return new KnownTx(known.tx, known.confirmations > 0 ? known.height : 0, known.confirmations, header == null ? known.firstSeen : Utils.readUint32(header, 68));
+    }
+
+    /**
+     * The unspent outputs of the wallet's and watched addresses, as of the last refresh.
+     */
+    public synchronized List<Output> getUnspentOutputs() {
+        Set<String> spent = spentOutpoints();
+        List<Output> list = new ArrayList<>();
+        for (Known known : transactions.values()) {
+            List<ElectrumTx.Output> outputs = known.tx.getOutputs();
+            for (int vout = 0; vout < outputs.size(); vout++) {
+                byte[] script = outputs.get(vout).getScript();
+                if (spent.contains(known.tx.getTxid() + ":" + vout) || (keyFor(script) == null && !isWatched(script))) continue;
+                list.add(new Output(known.tx.getTxid(), vout, outputs.get(vout).getAmount(), script, known.confirmations));
+            }
+        }
+        return list;
+    }
+
+    /**
+     * Any transaction by its id, from the servers, its id checked here.
+     */
+    public ElectrumTx fetchTransaction(String txid) throws ElectrumException {
+        Known known;
+        synchronized (this) {
+            known = transactions.get(txid.toLowerCase(Locale.ROOT));
+        }
+        if (known != null) return known.tx;
+        ElectrumTx tx = ElectrumTx.parse(network.call("blockchain.transaction.get", txid).getAsString());
+        if (!tx.getTxid().equalsIgnoreCase(txid)) {
+            network.distrustLastAnswered();
+            throw new ElectrumException("A server sent another transaction than " + txid);
+        }
+        return tx;
+    }
+
+    /**
+     * Whether an output of any transaction is unspent, as a node's gettxout: its amount, script
+     * and confirmations (checked by its Merkle proof), or null if it's spent or unknown.
+     */
+    @Nullable
+    public Output getTxOut(String txid, int vout) throws ElectrumException {
+        ElectrumTx tx;
+        try {
+            tx = fetchTransaction(txid);
+        } catch (ElectrumException e) {
+            if (!network.getClients().isEmpty() && e.getMessage() != null && e.getMessage().contains("refused")) return null; // unknown to the server
+            throw e;
+        }
+        if (vout < 0 || vout >= tx.getOutputs().size()) return null;
+        ElectrumTx.Output output = tx.getOutputs().get(vout);
+        for (JsonElement item : network.call("blockchain.scripthash.listunspent", scripthash(output.getScript())).getAsJsonArray()) {
+            JsonObject unspent = item.getAsJsonObject();
+            if (!unspent.get("tx_hash").getAsString().equalsIgnoreCase(txid) || unspent.get("tx_pos").getAsInt() != vout) continue;
+            int confirmations;
+            try {
+                confirmations = network.getConfirmations(txid, unspent.get("height").getAsInt());
+            } catch (ElectrumException e) {
+                log.warn("Not counting {} as confirmed: {}", txid, e.getMessage());
+                confirmations = 0;
+            }
+            synchronized (this) {
+                if (spentOutpoints().contains(txid.toLowerCase(Locale.ROOT) + ":" + vout)) return null; // spent by a transaction of this wallet the server hasn't seen
+            }
+            return new Output(txid.toLowerCase(Locale.ROOT), vout, output.getAmount(), output.getScript(), confirmations);
+        }
+        return null;
+    }
+
+    /**
+     * Sends a signed transaction, and counts it straight away if it touches the wallet.
+     *
+     * @return its id
+     */
+    public synchronized String broadcast(String hex) throws ElectrumException {
+        ElectrumTx tx = ElectrumTx.parse(hex);
+        String txid = network.call("blockchain.transaction.broadcast", hex).getAsString();
+        if (!txid.equalsIgnoreCase(tx.getTxid())) throw new ElectrumException("The server reported another transaction id than " + tx.getTxid());
+        transactions.putIfAbsent(tx.getTxid(), new Known(tx, 0));
+        for (ElectrumTx.Output output : tx.getOutputs()) {
+            Key key = keyFor(output.getScript());
+            if (key != null && key.index > used[key.branch]) used[key.branch] = key.index;
+        }
+        deriveUpToGap();
+        save();
+        return tx.getTxid();
+    }
+
+    // each address's history (transaction id → height), asked for only for the addresses whose status changed since last time
+    private Map<String, Map<String, Integer>> histories(List<String> scripthashes) throws ElectrumException {
+        Map<String, String> statuses = network.getStatuses(scripthashes);
+        Map<String, Map<String, Integer>> result = new HashMap<>();
+        List<String> changed = new ArrayList<>();
+        synchronized (this) {
+            for (String scripthash : scripthashes) {
+                String status = statuses.get(scripthash);
+                Map<String, Integer> cached = histories.get(scripthash);
+                if (status == null) result.put(scripthash, new LinkedHashMap<>());
+                else if (cached != null && status.equals(historyStatuses.get(scripthash))) result.put(scripthash, cached);
+                else changed.add(scripthash);
+            }
+        }
+        List<Object[]> params = new ArrayList<>();
+        for (String scripthash : changed) params.add(new Object[]{scripthash});
+        List<JsonElement> answers = network.callAll("blockchain.scripthash.get_history", params);
+        for (int i = 0; i < changed.size(); i++) {
+            Map<String, Integer> history = new LinkedHashMap<>();
+            for (JsonElement item : answers.get(i).getAsJsonArray()) {
+                JsonObject entry = item.getAsJsonObject();
+                history.put(entry.get("tx_hash").getAsString(), entry.get("height").getAsInt());
+            }
+            result.put(changed.get(i), history);
+        }
+        synchronized (this) {
+            for (String scripthash : scripthashes) {
+                histories.put(scripthash, result.get(scripthash));
+                historyStatuses.put(scripthash, statuses.get(scripthash));
+            }
+        }
+        return result;
+    }
+
+    // a transaction's confirmations: its Merkle proof is checked once per block it's in, then counted from the checked headers
+    private int confirmations(String txid, int height) {
+        if (height <= 0) return 0;
+        String blockHash = network.getHeaderChain().getBlockHash(height);
+        synchronized (this) {
+            if (blockHash != null && blockHash.equals(provenIn.get(txid))) return network.getHeaderChain().getTipHeight() - height + 1;
+        }
+        try {
+            int confirmations = network.getConfirmations(txid, height);
+            synchronized (this) {
+                if (blockHash != null) provenIn.put(txid, blockHash);
+            }
+            return confirmations;
+        } catch (ElectrumException e) {
+            log.warn("Not counting {} as confirmed: {}", txid, e.getMessage());
+            return 0;
+        }
+    }
+
+    private Set<String> spentOutpoints() {
+        Set<String> spent = new HashSet<>();
+        for (Known known : transactions.values()) {
+            for (ElectrumTx.Input input : known.tx.getInputs()) spent.add(input.getPrevTxid() + ":" + input.getPrevVout());
+        }
+        return spent;
+    }
+
+    private static int intOr(JsonObject json, String name, int fallback) {
+        return json.has(name) ? json.get(name).getAsInt() : fallback;
     }
 
     /**
@@ -256,10 +589,7 @@ public class ElectrumWallet {
      * The coins the wallet holds, as of the last refresh.
      */
     public synchronized List<Utxo> getUtxos() {
-        Set<String> spent = new HashSet<>();
-        for (Known known : transactions.values()) {
-            for (ElectrumTx.Input input : known.tx.getInputs()) spent.add(input.getPrevTxid() + ":" + input.getPrevVout());
-        }
+        Set<String> spent = spentOutpoints();
         List<Utxo> utxos = new ArrayList<>();
         for (Known known : transactions.values()) {
             boolean own = isOwn(known.tx);
@@ -300,8 +630,22 @@ public class ElectrumWallet {
         List<WalletTx> list = new ArrayList<>();
         for (Known known : transactions.values()) {
             long amount = 0;
-            for (ElectrumTx.Input input : known.tx.getInputs()) amount -= outputAmounts.getOrDefault(input.getPrevTxid() + ":" + input.getPrevVout(), 0L);
-            for (int vout = 0; vout < known.tx.getOutputs().size(); vout++) amount += outputAmounts.getOrDefault(known.tx.getTxid() + ":" + vout, 0L);
+            boolean touches = false;
+            for (ElectrumTx.Input input : known.tx.getInputs()) {
+                Long spent = outputAmounts.get(input.getPrevTxid() + ":" + input.getPrevVout());
+                if (spent != null) {
+                    amount -= spent;
+                    touches = true;
+                }
+            }
+            for (int vout = 0; vout < known.tx.getOutputs().size(); vout++) {
+                Long received = outputAmounts.get(known.tx.getTxid() + ":" + vout);
+                if (received != null) {
+                    amount += received;
+                    touches = true;
+                }
+            }
+            if (!touches) continue; // only pays or spends watched addresses
             byte[] header = known.confirmations > 0 ? network.getHeaderChain().getHeader(known.height) : null;
             list.add(new WalletTx(known.tx.getTxid(), amount, known.confirmations, header == null ? 0 : Utils.readUint32(header, 68)));
         }
@@ -416,8 +760,8 @@ public class ElectrumWallet {
     }
 
     private void deriveUpToGap() {
-        for (int i = 0; i <= used[RECEIVE] + RECEIVE_GAP; i++) keyAt(RECEIVE, i);
-        for (int i = 0; i <= used[CHANGE] + CHANGE_GAP; i++) keyAt(CHANGE, i);
+        for (int i = 0; i <= Math.max(used[RECEIVE], issued[RECEIVE]) + RECEIVE_GAP; i++) keyAt(RECEIVE, i);
+        for (int i = 0; i <= Math.max(used[CHANGE], issued[CHANGE]) + CHANGE_GAP; i++) keyAt(CHANGE, i);
     }
 
     // how Electrum servers name an output script: its SHA-256, reversed, in hex
@@ -432,6 +776,37 @@ public class ElectrumWallet {
         saved.addProperty("words", String.join(" ", words));
         saved.addProperty("receiveUsed", used[RECEIVE]);
         saved.addProperty("changeUsed", used[CHANGE]);
+        saved.addProperty("receiveIssued", issued[RECEIVE]);
+        saved.addProperty("changeIssued", issued[CHANGE]);
+        JsonArray watchedScripts = new JsonArray();
+        for (byte[] script : watched.values()) watchedScripts.add(Utils.HEX.encode(script));
+        saved.add("watched", watchedScripts);
+        // what the servers said last time, so a restart only asks again about addresses whose history changed
+        JsonObject cache = new JsonObject();
+        JsonObject savedHistories = new JsonObject();
+        for (Map.Entry<String, Map<String, Integer>> entry : histories.entrySet()) {
+            String status = historyStatuses.get(entry.getKey());
+            if (status == null) continue;
+            JsonObject history = new JsonObject();
+            history.addProperty("status", status);
+            JsonObject heights = new JsonObject();
+            entry.getValue().forEach(heights::addProperty);
+            history.add("heights", heights);
+            savedHistories.add(entry.getKey(), history);
+        }
+        cache.add("histories", savedHistories);
+        JsonObject savedTransactions = new JsonObject();
+        for (Map.Entry<String, Known> entry : transactions.entrySet()) {
+            JsonObject tx = new JsonObject();
+            tx.addProperty("hex", entry.getValue().tx.getHex());
+            tx.addProperty("height", entry.getValue().height);
+            tx.addProperty("firstSeen", entry.getValue().firstSeen);
+            String block = provenIn.get(entry.getKey());
+            if (block != null) tx.addProperty("provenIn", block);
+            savedTransactions.add(entry.getKey(), tx);
+        }
+        cache.add("transactions", savedTransactions);
+        saved.add("cache", cache);
         try {
             File dir = file.getAbsoluteFile().getParentFile();
             if (!dir.exists() && !dir.mkdirs()) throw new IOException("can't make " + dir);
