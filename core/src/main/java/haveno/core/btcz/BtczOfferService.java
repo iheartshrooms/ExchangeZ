@@ -273,6 +273,32 @@ public class BtczOfferService {
      *
      * @throws IllegalStateException if it is not set up or not ready
      */
+    /**
+     * Added to an arbitrator's refusal to sign an offer when another arbitrator could sign it, so
+     * the maker's app asks another one instead of giving up on the offer.
+     */
+    public static final String TRY_ANOTHER_ARBITRATOR = "[try another arbitrator]";
+
+    /**
+     * A swap coin of the offer (the maker's deposit coin or the coin swapped) that this app reaches
+     * through public servers, which can't check deposits as an arbitrator must, or null if none.
+     */
+    @Nullable
+    public String getSwapCoinOnPublicServers(Offer offer) {
+        if (swapNodes == null || !PaymentMethod.ATOMIC_SWAP_ID.equals(offer.getPaymentMethodId())) return null;
+        for (String coin : new String[]{getMakerReserveCoin(offer), offer.getCounterCurrencyCode()}) {
+            if (BTCZ.equals(coin)) continue;
+            SwapNodeService node;
+            try {
+                node = swapNodes.get(SwapCoin.valueOf(coin));
+            } catch (IllegalArgumentException e) {
+                continue; // not a swap coin
+            }
+            if (node != null && node.getPublicServers() != null) return node.getCoin().getDisplayName();
+        }
+        return null;
+    }
+
     public SwapNodeService getReadySwapNode(String coin) {
         SwapNodeService node = swapNodes == null ? null : swapNodes.get(SwapCoin.valueOf(coin));
         if (node == null || !node.isConfigured()) throw new IllegalStateException("No " + coin + " node is set up, which a deposit in " + coin + " needs");
@@ -542,6 +568,11 @@ public class BtczOfferService {
         // with a swap coin's node, the arbitrator can take swap trades whose deposits are in that coin
         if (swapNodes != null) {
             for (SwapNodeService node : swapNodes.getConfigured()) {
+                if (node.getPublicServers() != null) {
+                    log.info("{} is reached through public servers, which can't check deposits, so this arbitrator takes no swap deposits in {}",
+                            node.getCoin().getDisplayName(), node.getCoinCode());
+                    continue;
+                }
                 if (node.isReady()) extraData.put(getArbitratorPayoutAddressKey(node.getCoinCode()), node.getNewAddress());
                 else log.warn("{} node is not ready, so this arbitrator registers no {} address and takes no swap deposits in {}",
                         node.getCoin().getDisplayName(), node.getCoinCode(), node.getCoinCode());

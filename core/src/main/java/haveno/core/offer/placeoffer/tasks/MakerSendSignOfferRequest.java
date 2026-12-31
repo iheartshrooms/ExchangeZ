@@ -138,6 +138,11 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
                     model.getOpenOffer().getOffer().getOfferPayload().setArbitratorSigner(arbitratorNodeAddress);
                     model.getOpenOffer().getOffer().setState(Offer.State.OFFER_FEE_RESERVED);
                     resultHandler.handleResult();
+                } else if (ackMessage.getErrorMessage() != null && ackMessage.getErrorMessage().contains(BtczOfferService.TRY_ANOTHER_ARBITRATOR)) {
+                    // this arbitrator can't sign this kind of offer, but another may
+                    model.getP2PService().removeDecryptedDirectMessageListener(this);
+                    log.info("Arbitrator {} can't sign offer {}: {}", arbitratorNodeAddress, request.getOfferId(), ackMessage.getErrorMessage());
+                    tryAlternativeArbitrator(request, arbitratorNodeAddress, excludedArbitrators, resultHandler, errorMessageHandler);
                 } else {
                     model.getOpenOffer().getOffer().setState(Offer.State.INVALID);
                     errorMessageHandler.handleErrorMessage("Arbitrator nacked SignOfferRequest for offer " + request.getOfferId() + ": " + ackMessage.getErrorMessage());
@@ -158,42 +163,48 @@ public class MakerSendSignOfferRequest extends Task<PlaceOfferModel> {
             @Override
             public void onFault(String errorMessage) {
                 log.warn("Arbitrator unavailable: address={}, error={}", arbitratorNodeAddress, errorMessage);
-                excludedArbitrators.add(arbitratorNodeAddress);
-
-                // check if offer still pending
-                if (!model.getOpenOffer().isPending()) {
-                    errorMessageHandler.handleErrorMessage("Offer is no longer pending, offerId=" + model.getOpenOffer().getId());
-                    return;
-                }
-
-                // get alternative arbitrator, whose BitcoinZ address needs funds reserved for it
-                Arbitrator altArbitrator;
-                SignOfferRequest altRequest = request;
-                if (BtczOfferService.isBitcoinZ()) {
-                    altArbitrator = model.getOpenOfferManager().getBtczOfferService().pickArbitrator(model.getOpenOffer().getOffer(), model.getArbitratorManager().getObservableMap().values(), excludedArbitrators);
-                    if (altArbitrator != null) {
-                        try {
-                            MakerReserveOfferFunds.reserveBtczFunds(model, altArbitrator);
-                            altRequest = createBtczRequest();
-                        } catch (Exception e) {
-                            errorMessageHandler.handleErrorMessage("Could not reserve funds for alternative arbitrator: " + e.getMessage());
-                            return;
-                        }
-                    }
-                } else {
-                    altArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager(), excludedArbitrators);
-                }
-                if (altArbitrator == null) {
-                    errorMessageHandler.handleErrorMessage("Offer " + request.getOfferId() + " could not be signed by any arbitrator");
-                    return;
-                }
-
-                // send request to alternative arbitrator
-                log.info("Using alternative arbitrator {}", altArbitrator.getNodeAddress());
-                model.getProtocol().startTimeoutTimer(); // reset timeout
-                sendSignOfferRequests(altRequest, altArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
+                tryAlternativeArbitrator(request, arbitratorNodeAddress, excludedArbitrators, resultHandler, errorMessageHandler);
             }
         });
+    }
+
+    // excludes an arbitrator and sends the request to another one, if any
+    private void tryAlternativeArbitrator(SignOfferRequest request, NodeAddress arbitratorNodeAddress, Set<NodeAddress> excludedArbitrators,
+                                          ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        excludedArbitrators.add(arbitratorNodeAddress);
+
+        // check if offer still pending
+        if (!model.getOpenOffer().isPending()) {
+            errorMessageHandler.handleErrorMessage("Offer is no longer pending, offerId=" + model.getOpenOffer().getId());
+            return;
+        }
+
+        // get alternative arbitrator, whose BitcoinZ address needs funds reserved for it
+        Arbitrator altArbitrator;
+        SignOfferRequest altRequest = request;
+        if (BtczOfferService.isBitcoinZ()) {
+            altArbitrator = model.getOpenOfferManager().getBtczOfferService().pickArbitrator(model.getOpenOffer().getOffer(), model.getArbitratorManager().getObservableMap().values(), excludedArbitrators);
+            if (altArbitrator != null) {
+                try {
+                    MakerReserveOfferFunds.reserveBtczFunds(model, altArbitrator);
+                    altRequest = createBtczRequest();
+                } catch (Exception e) {
+                    errorMessageHandler.handleErrorMessage("Could not reserve funds for alternative arbitrator: " + e.getMessage());
+                    return;
+                }
+            }
+        } else {
+            altArbitrator = DisputeAgentSelection.getRandomArbitrator(model.getArbitratorManager(), excludedArbitrators);
+        }
+        if (altArbitrator == null) {
+            errorMessageHandler.handleErrorMessage("Offer " + request.getOfferId() + " could not be signed by any arbitrator");
+            return;
+        }
+
+        // send request to alternative arbitrator
+        log.info("Using alternative arbitrator {}", altArbitrator.getNodeAddress());
+        model.getProtocol().startTimeoutTimer(); // reset timeout
+        sendSignOfferRequests(altRequest, altArbitrator.getNodeAddress(), excludedArbitrators, resultHandler, errorMessageHandler);
     }
 
     // BitcoinZ reserve txs have no Monero tx key, and return the funds to an address in the reserve tx

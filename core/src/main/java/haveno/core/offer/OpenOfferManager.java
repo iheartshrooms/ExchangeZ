@@ -2319,6 +2319,16 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 return;
             }
 
+            // an arbitrator on public servers for a coin of the swap can't check its deposits: the maker can ask another
+            String onPublicServers = isMoneroNetwork() ? null : btczOfferService.getSwapCoinOnPublicServers(offer);
+            if (onPublicServers != null) {
+                errorMessage = "This arbitrator reaches " + onPublicServers + " through public servers, which can't check swap deposits, so it can't sign offer "
+                        + request.offerId + " " + BtczOfferService.TRY_ANOTHER_ARBITRATOR;
+                log.warn(errorMessage);
+                sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
+                return;
+            }
+
             // verify maker's BitcoinZ reserve tx (unspent confirmed funds, penalty outputs, amount returned)
             BigInteger penaltyFee;
             BigInteger reserveTxFee;
