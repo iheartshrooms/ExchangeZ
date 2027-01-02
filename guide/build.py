@@ -35,6 +35,7 @@ PAGES = [
     "faq",
     "glossary",
     "arbitrators",
+    "headless",
     "privacy",
     "terms",
 ]

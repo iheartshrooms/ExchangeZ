@@ -17,6 +17,8 @@
 
 package haveno.daemon.grpc;
 
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
 import com.google.inject.Inject;
 import haveno.common.config.Config;
 import haveno.core.api.CoreApi;
@@ -27,6 +29,7 @@ import haveno.core.payment.PaymentAccountFactory;
 import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.proto.CoreProtoResolver;
+import haveno.core.trade.HavenoUtils;
 import haveno.daemon.grpc.interceptor.CallRateMeteringInterceptor;
 import haveno.daemon.grpc.interceptor.GrpcCallRateMeter;
 import static haveno.daemon.grpc.interceptor.GrpcServiceRateMeteringConfig.getCustomRateMeteringInterceptor;
@@ -38,6 +41,8 @@ import haveno.proto.grpc.DeletePaymentAccountReply;
 import haveno.proto.grpc.DeletePaymentAccountRequest;
 import haveno.proto.grpc.GetCryptoCurrencyPaymentMethodsReply;
 import haveno.proto.grpc.GetCryptoCurrencyPaymentMethodsRequest;
+import haveno.proto.grpc.GetPaymentAccountFormAsJsonReply;
+import haveno.proto.grpc.GetPaymentAccountFormAsJsonRequest;
 import haveno.proto.grpc.GetPaymentAccountFormReply;
 import haveno.proto.grpc.GetPaymentAccountFormRequest;
 import haveno.proto.grpc.GetPaymentAccountsReply;
@@ -47,6 +52,7 @@ import haveno.proto.grpc.GetPaymentMethodsRequest;
 import haveno.proto.grpc.PaymentAccountsGrpc.PaymentAccountsImplBase;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getCreateCryptoCurrencyPaymentAccountMethod;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getCreatePaymentAccountMethod;
+import static haveno.proto.grpc.PaymentAccountsGrpc.getGetPaymentAccountFormAsJsonMethod;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getGetPaymentAccountFormMethod;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getGetPaymentAccountsMethod;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getGetPaymentMethodsMethod;
@@ -55,6 +61,7 @@ import haveno.proto.grpc.ValidateFormFieldRequest;
 import io.grpc.ServerInterceptor;
 import io.grpc.stub.StreamObserver;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -77,7 +84,11 @@ class GrpcPaymentAccountsService extends PaymentAccountsImplBase {
     public void createPaymentAccount(CreatePaymentAccountRequest req,
                                      StreamObserver<CreatePaymentAccountReply> responseObserver) {
         try {
-            PaymentAccount paymentAccount = coreApi.createPaymentAccount(PaymentAccountForm.fromProto(req.getPaymentAccountForm()));
+            // the command line tool sends the form as json
+            PaymentAccountForm form = req.hasPaymentAccountForm() || req.getPaymentAccountFormAsJson().isEmpty()
+                    ? PaymentAccountForm.fromProto(req.getPaymentAccountForm())
+                    : toForm(req.getPaymentAccountFormAsJson());
+            PaymentAccount paymentAccount = coreApi.createPaymentAccount(form);
             var reply = CreatePaymentAccountReply.newBuilder()
                     .setPaymentAccount(paymentAccount.toProtoMessage())
                     .build();
@@ -86,6 +97,18 @@ class GrpcPaymentAccountsService extends PaymentAccountsImplBase {
         } catch (Throwable cause) {
             exceptionHandler.handleException(log, cause, responseObserver);
         }
+    }
+
+    // a form from the json of getPaymentAccountFormAsJson, filled in
+    private PaymentAccountForm toForm(String json) {
+        Map<String, Object> values = new Gson().fromJson(json, new TypeToken<Map<String, Object>>() {}.getType());
+        if (values == null || !(values.get("paymentMethodId") instanceof String)) throw new IllegalArgumentException("The form has no paymentMethodId");
+        PaymentAccountForm form = coreApi.getPaymentAccountForm((String) values.get("paymentMethodId"));
+        for (PaymentAccountFormField field : form.getFields()) {
+            Object value = values.get(HavenoUtils.toCamelCase(field.getId().toString()));
+            field.setValue(value == null ? null : value.toString());
+        }
+        return form;
     }
 
     @Override
@@ -136,6 +159,26 @@ class GrpcPaymentAccountsService extends PaymentAccountsImplBase {
             }
             var reply = GetPaymentAccountFormReply.newBuilder()
                     .setPaymentAccountForm(form.toProtoMessage())
+                    .build();
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getPaymentAccountFormAsJson(GetPaymentAccountFormAsJsonRequest req,
+                                            StreamObserver<GetPaymentAccountFormAsJsonReply> responseObserver) {
+        try {
+            PaymentAccountForm form = coreApi.getPaymentAccountForm(req.getPaymentMethodId());
+            // list every field to fill in, as json leaves out empty ones
+            for (PaymentAccountFormField field : form.getFields()) {
+                if (field.getValue() == null) field.setValue("");
+            }
+            String json = form.toPaymentAccountJsonString();
+            var reply = GetPaymentAccountFormAsJsonReply.newBuilder()
+                    .setPaymentAccountFormAsJson(json)
                     .build();
             responseObserver.onNext(reply);
             responseObserver.onCompleted();
@@ -219,6 +262,7 @@ class GrpcPaymentAccountsService extends PaymentAccountsImplBase {
                             put(getGetPaymentAccountsMethod().getFullMethodName(), new GrpcCallRateMeter(Config.baseCurrencyNetwork().isLocal() ? 100 : 1, SECONDS));
                             put(getGetPaymentMethodsMethod().getFullMethodName(), new GrpcCallRateMeter(Config.baseCurrencyNetwork().isLocal() ? 100 : 1, SECONDS));
                             put(getGetPaymentAccountFormMethod().getFullMethodName(), new GrpcCallRateMeter(Config.baseCurrencyNetwork().isLocal() ? 100 : 1, SECONDS));
+                            put(getGetPaymentAccountFormAsJsonMethod().getFullMethodName(), new GrpcCallRateMeter(Config.baseCurrencyNetwork().isLocal() ? 100 : 1, SECONDS));
                         }}
                 )));
     }
