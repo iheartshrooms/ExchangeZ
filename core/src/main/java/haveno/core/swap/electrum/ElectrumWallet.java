@@ -21,6 +21,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import haveno.core.btcz.BtczFees;
 import haveno.core.swap.SwapCoin;
 import java.io.File;
 import java.io.IOException;
@@ -38,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.Getter;
@@ -52,10 +54,11 @@ import org.bitcoinj.crypto.HDKeyDerivation;
 import org.bitcoinj.crypto.MnemonicCode;
 
 /**
- * ExchangeZ: a Bitcoin or Litecoin wallet held by ExchangeZ itself, for traders who use public
- * Electrum servers instead of their own node. Its keys come from 12 seed words (BIP 39), with
- * native SegWit addresses (BIP 84: m/84'/coin'/0'), so the same words restore it here or in another
- * Electrum-style wallet.
+ * ExchangeZ: a wallet held by ExchangeZ itself, for traders who use public Electrum servers
+ * instead of their own node. Its keys come from 12 seed words (BIP 39), so the same words restore
+ * it here or in another wallet: on Bitcoin and Litecoin with native SegWit addresses (BIP 84:
+ * m/84'/coin'/0'), on BitcoinZ with transparent t1 addresses (BIP 44: m/44'/177'/0') in Zcash
+ * version 4 transactions signed per ZIP 243.
  *
  * The servers only tell it which transactions touch its addresses: each transaction's id is
  * computed here, and a confirmed one only counts once its Merkle proof holds against the block
@@ -72,6 +75,8 @@ public class ElectrumWallet {
     private static final int CHANGE_GAP = 10;
     // outputs smaller than this cost more to spend than they hold, so they go to the fee instead
     static final long DUST = 546;
+    // BitcoinZ's coin type for key paths (SLIP 44)
+    private static final int BITCOINZ_COIN_TYPE = 177;
 
     @Value
     public static class Utxo {
@@ -158,7 +163,9 @@ public class ElectrumWallet {
     }
 
     @Getter
-    private final SwapCoin coin;
+    @Nullable
+    private final SwapCoin coin; // null for BitcoinZ
+    private final boolean zcash; // BitcoinZ
     private final ElectrumNetwork network;
     private final ElectrumAddress addresses;
     private final File file;
@@ -179,14 +186,15 @@ public class ElectrumWallet {
     private ElectrumWallet(ElectrumNetwork network, File file, List<String> words, int receiveUsed, int changeUsed, int receiveIssued, int changeIssued,
                            List<String> watchedScripts) {
         this.coin = network.getParams().getCoin();
+        this.zcash = network.getParams() instanceof BitcoinZChainParams;
         this.network = network;
-        this.addresses = ElectrumAddress.of(coin, network.getParams().isRegtest());
+        this.addresses = zcash ? ElectrumAddress.ofBitcoinZ(network.getParams().isRegtest()) : ElectrumAddress.of(coin, network.getParams().isRegtest());
         this.file = file;
         this.words = List.copyOf(words);
         byte[] seed = MnemonicCode.toSeed(words, "");
-        int coinType = network.getParams().isRegtest() ? 1 : coin == SwapCoin.BTC ? 0 : 2;
+        int coinType = network.getParams().isRegtest() ? 1 : zcash ? BITCOINZ_COIN_TYPE : coin == SwapCoin.BTC ? 0 : 2;
         DeterministicKey key = HDKeyDerivation.createMasterPrivateKey(seed);
-        for (ChildNumber child : List.of(new ChildNumber(84, true), new ChildNumber(coinType, true), new ChildNumber(0, true))) {
+        for (ChildNumber child : List.of(new ChildNumber(zcash ? 44 : 84, true), new ChildNumber(coinType, true), new ChildNumber(0, true))) {
             key = HDKeyDerivation.deriveChildKey(key, child);
         }
         this.account = key;
@@ -238,14 +246,14 @@ public class ElectrumWallet {
             if (cache.has("transactions")) {
                 for (Map.Entry<String, JsonElement> entry : cache.getAsJsonObject("transactions").entrySet()) {
                     JsonObject saved = entry.getValue().getAsJsonObject();
-                    ElectrumTx tx = ElectrumTx.parse(saved.get("hex").getAsString());
+                    ElectrumTx tx = ElectrumTx.parse(saved.get("hex").getAsString(), zcash);
                     if (!tx.getTxid().equals(entry.getKey())) continue;
                     transactions.put(entry.getKey(), new Known(tx, saved.get("height").getAsInt(), 0, saved.get("firstSeen").getAsLong()));
                     if (saved.has("provenIn")) provenIn.put(entry.getKey(), saved.get("provenIn").getAsString());
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("Ignoring the {} wallet's saved server answers: {}", coin.getDisplayName(), e.getMessage());
+            log.warn("Ignoring the {} wallet's saved server answers: {}", displayName(), e.getMessage());
             histories.clear();
             historyStatuses.clear();
             transactions.clear();
@@ -299,6 +307,7 @@ public class ElectrumWallet {
         long started = System.currentTimeMillis();
         network.refresh();
         Map<String, Integer> heights = new HashMap<>();
+        Set<String> secondOnly = new HashSet<>(); // transactions only the second server listed, fetched from it
         Set<String> asked = new HashSet<>();
         while (true) { // using an address reveals more addresses to check, up to the gap past the newest used one
             Map<String, Key> keys;
@@ -308,7 +317,7 @@ public class ElectrumWallet {
             boolean grew = false;
             List<String> toAsk = new ArrayList<>();
             for (String scripthash : keys.keySet()) if (asked.add(scripthash)) toAsk.add(scripthash);
-            Map<String, Map<String, Integer>> found = histories(toAsk);
+            Map<String, Map<String, Integer>> found = histories(toAsk, secondOnly);
             for (String scripthash : toAsk) {
                 Map<String, Integer> history = found.get(scripthash);
                 heights.putAll(history);
@@ -329,7 +338,7 @@ public class ElectrumWallet {
         synchronized (this) {
             watchedScripthashes = new ArrayList<>(watched.keySet());
         }
-        histories(watchedScripthashes).values().forEach(heights::putAll);
+        histories(watchedScripthashes, secondOnly).values().forEach(heights::putAll);
 
         // new transactions fetched and their ids checked, and every transaction's confirmations checked by its Merkle proof
         Map<String, ElectrumTx> fetched = new HashMap<>();
@@ -337,13 +346,28 @@ public class ElectrumWallet {
         synchronized (this) {
             for (String txid : heights.keySet()) if (!transactions.containsKey(txid)) unknown.add(txid);
         }
+        List<String> fromFirst = new ArrayList<>();
+        List<String> fromSecond = new ArrayList<>();
+        for (String txid : unknown) (secondOnly.contains(txid) ? fromSecond : fromFirst).add(txid);
         List<Object[]> params = new ArrayList<>();
-        for (String txid : unknown) params.add(new Object[]{txid});
+        for (String txid : fromFirst) params.add(new Object[]{txid});
         List<JsonElement> raw = network.callAll("blockchain.transaction.get", params);
-        for (int i = 0; i < unknown.size(); i++) {
-            ElectrumTx tx = ElectrumTx.parse(raw.get(i).getAsString());
-            if (!tx.getTxid().equals(unknown.get(i))) throw new LyingServerException("A server sent another transaction than " + unknown.get(i));
-            fetched.put(unknown.get(i), tx);
+        for (int i = 0; i < fromFirst.size(); i++) {
+            ElectrumTx tx = ElectrumTx.parse(raw.get(i).getAsString(), zcash);
+            if (!tx.getTxid().equals(fromFirst.get(i))) throw new LyingServerException("A server sent another transaction than " + fromFirst.get(i));
+            fetched.put(fromFirst.get(i), tx);
+        }
+        ElectrumClient second = network.getSecondClient();
+        if (!fromSecond.isEmpty() && second != null) {
+            List<Object[]> secondParams = new ArrayList<>();
+            for (String txid : fromSecond) secondParams.add(new Object[]{txid});
+            List<JsonElement> secondRaw = second.callAll("blockchain.transaction.get", secondParams);
+            network.noteAnswered(second);
+            for (int i = 0; i < fromSecond.size(); i++) {
+                ElectrumTx tx = ElectrumTx.parse(secondRaw.get(i).getAsString(), zcash);
+                if (!tx.getTxid().equals(fromSecond.get(i))) throw new LyingServerException("A server sent another transaction than " + fromSecond.get(i));
+                fetched.put(fromSecond.get(i), tx);
+            }
         }
         // coins confirmed before the checkpoint need their block's header first
         Set<Integer> old = new HashSet<>();
@@ -353,7 +377,7 @@ public class ElectrumWallet {
         } catch (ElectrumHeaderChain.WrongHeaderException e) {
             throw new LyingServerException(e.getMessage());
         } catch (ElectrumException e) {
-            log.warn("Couldn't check {} transactions older than the checkpoint yet: {}", coin.getDisplayName(), e.getMessage());
+            log.warn("Couldn't check {} transactions older than the checkpoint yet: {}", displayName(), e.getMessage());
         }
         Map<String, Integer> confirmations = new HashMap<>();
         for (Map.Entry<String, Integer> entry : heights.entrySet()) confirmations.put(entry.getKey(), confirmations(entry.getKey(), entry.getValue()));
@@ -463,7 +487,7 @@ public class ElectrumWallet {
             known = transactions.get(txid.toLowerCase(Locale.ROOT));
         }
         if (known != null) return known.tx;
-        ElectrumTx tx = ElectrumTx.parse(network.call("blockchain.transaction.get", txid).getAsString());
+        ElectrumTx tx = ElectrumTx.parse(network.call("blockchain.transaction.get", txid).getAsString(), zcash);
         if (!tx.getTxid().equalsIgnoreCase(txid)) {
             network.distrustLastAnswered();
             throw new ElectrumException("A server sent another transaction than " + txid);
@@ -510,7 +534,7 @@ public class ElectrumWallet {
      * @return its id
      */
     public synchronized String broadcast(String hex) throws ElectrumException {
-        ElectrumTx tx = ElectrumTx.parse(hex);
+        ElectrumTx tx = ElectrumTx.parse(hex, zcash);
         String txid = network.call("blockchain.transaction.broadcast", hex).getAsString();
         if (!txid.equalsIgnoreCase(tx.getTxid())) throw new ElectrumException("The server reported another transaction id than " + tx.getTxid());
         transactions.putIfAbsent(tx.getTxid(), new Known(tx, 0));
@@ -523,8 +547,9 @@ public class ElectrumWallet {
         return tx.getTxid();
     }
 
-    // each address's history (transaction id → height), asked for only for the addresses whose status changed since last time
-    private Map<String, Map<String, Integer>> histories(List<String> scripthashes) throws ElectrumException {
+    // each address's history (transaction id → height), asked for only for the addresses whose status changed since last time;
+    // where a second server's status differs, its history is asked for too and what it adds is kept (noted in secondOnly)
+    private Map<String, Map<String, Integer>> histories(List<String> scripthashes, Set<String> secondOnly) throws ElectrumException {
         Map<String, String> statuses = network.getStatuses(scripthashes);
         Map<String, Map<String, Integer>> result = new HashMap<>();
         List<String> changed = new ArrayList<>();
@@ -540,21 +565,61 @@ public class ElectrumWallet {
         List<Object[]> params = new ArrayList<>();
         for (String scripthash : changed) params.add(new Object[]{scripthash});
         List<JsonElement> answers = network.callAll("blockchain.scripthash.get_history", params);
-        for (int i = 0; i < changed.size(); i++) {
-            Map<String, Integer> history = new LinkedHashMap<>();
-            for (JsonElement item : answers.get(i).getAsJsonArray()) {
-                JsonObject entry = item.getAsJsonObject();
-                history.put(entry.get("tx_hash").getAsString(), entry.get("height").getAsInt());
-            }
-            result.put(changed.get(i), history);
-        }
+        for (int i = 0; i < changed.size(); i++) result.put(changed.get(i), readHistory(answers.get(i)));
         synchronized (this) {
             for (String scripthash : scripthashes) {
                 histories.put(scripthash, result.get(scripthash));
                 historyStatuses.put(scripthash, statuses.get(scripthash));
             }
         }
+        compareWithSecondServer(scripthashes, statuses, result, secondOnly);
         return result;
+    }
+
+    // adds to each address's history the transactions a second server lists that the first left out
+    private void compareWithSecondServer(List<String> scripthashes, Map<String, String> statuses, Map<String, Map<String, Integer>> result,
+                                         Set<String> secondOnly) {
+        ElectrumClient second = network.getSecondClient();
+        if (second == null || scripthashes.isEmpty()) return;
+        try {
+            Map<String, String> secondStatuses = network.getSecondStatuses(scripthashes);
+            if (secondStatuses == null) return;
+            List<String> differing = new ArrayList<>();
+            for (String scripthash : scripthashes) {
+                if (!Objects.equals(statuses.get(scripthash), secondStatuses.get(scripthash))) differing.add(scripthash);
+            }
+            if (differing.isEmpty()) return;
+            List<Object[]> params = new ArrayList<>();
+            for (String scripthash : differing) params.add(new Object[]{scripthash});
+            List<JsonElement> answers = second.callAll("blockchain.scripthash.get_history", params);
+            network.noteAnswered(second);
+            for (int i = 0; i < differing.size(); i++) {
+                Map<String, Integer> merged = new LinkedHashMap<>(result.get(differing.get(i)));
+                for (Map.Entry<String, Integer> entry : readHistory(answers.get(i)).entrySet()) {
+                    Integer height = merged.get(entry.getKey());
+                    if (height == null) {
+                        merged.put(entry.getKey(), entry.getValue());
+                        secondOnly.add(entry.getKey());
+                        log.info("{} server {} lists transaction {} that {} didn't", displayName(), second.getServer(),
+                                entry.getKey(), network.getClients().get(0).getServer());
+                    } else if (height <= 0 && entry.getValue() > 0) {
+                        merged.put(entry.getKey(), entry.getValue()); // confirmed, as far as the second server has seen; its proof is checked
+                    }
+                }
+                result.put(differing.get(i), merged);
+            }
+        } catch (ElectrumException e) {
+            log.info("Couldn't compare {} histories with a second server: {}", displayName(), e.getMessage());
+        }
+    }
+
+    private static Map<String, Integer> readHistory(JsonElement answer) {
+        Map<String, Integer> history = new LinkedHashMap<>();
+        for (JsonElement item : answer.getAsJsonArray()) {
+            JsonObject entry = item.getAsJsonObject();
+            history.put(entry.get("tx_hash").getAsString(), entry.get("height").getAsInt());
+        }
+        return history;
     }
 
     // a transaction's confirmations: its Merkle proof is checked once per block it's in, then counted from the checked headers
@@ -665,9 +730,11 @@ public class ElectrumWallet {
 
     /**
      * The fee rate to pay, in satoshis per virtual byte: the servers' estimate for confirmation within
-     * about 2 blocks, and never less than what they relay.
+     * about 2 blocks, and never less than what they relay. On BitcoinZ, whose fee is the same for
+     * every payment (see {@link #feeFor}), 1.
      */
     public long getFeeRate() throws ElectrumException {
+        if (zcash) return 1;
         double estimate = network.call("blockchain.estimatefee", 2).getAsDouble(); // in coins per 1000 virtual bytes, -1 if unknown
         double relay = network.call("blockchain.relayfee").getAsDouble();
         double perKb = Math.max(estimate, relay);
@@ -689,25 +756,25 @@ public class ElectrumWallet {
         if (sendAll) {
             chosen.addAll(spendable);
             total = chosen.stream().mapToLong(Utxo::getAmount).sum();
-            long fee = feeRate * ElectrumTx.estimateVsize(chosen.size(), List.of(destination));
-            if (chosen.isEmpty() || total - fee < DUST) throw new ElectrumException("Not enough to pay the network fee");
+            long fee = feeFor(chosen.size(), List.of(destination), feeRate);
+            if (chosen.isEmpty() || total - fee < dust()) throw new ElectrumException("Not enough to pay the network fee");
             return sign(address, chosen, List.of(new ElectrumTx.Output(total - fee, destination)), fee, feeRate);
         }
-        if (amount < DUST) throw new ElectrumException("The amount is too small to send");
+        if (amount < dust()) throw new ElectrumException("The amount is too small to send");
         byte[] change = keyAt(CHANGE, used[CHANGE] + 1).script;
         for (Utxo utxo : spendable) {
             chosen.add(utxo);
             total += utxo.getAmount();
-            long feeWithChange = feeRate * ElectrumTx.estimateVsize(chosen.size(), List.of(destination, change));
-            if (total >= amount + feeWithChange + DUST) {
+            long feeWithChange = feeFor(chosen.size(), List.of(destination, change), feeRate);
+            if (total >= amount + feeWithChange + dust()) {
                 return sign(address, chosen, List.of(new ElectrumTx.Output(amount, destination), new ElectrumTx.Output(total - amount - feeWithChange, change)), feeWithChange, feeRate);
             }
-            long feeWithoutChange = feeRate * ElectrumTx.estimateVsize(chosen.size(), List.of(destination));
+            long feeWithoutChange = feeFor(chosen.size(), List.of(destination), feeRate);
             if (total >= amount + feeWithoutChange) { // what's left over is too small for change, so it goes to the fee
                 return sign(address, chosen, List.of(new ElectrumTx.Output(amount, destination)), total - amount, feeRate);
             }
         }
-        throw new ElectrumException("Not enough " + coin.getDisplayName() + " in the wallet for this amount and its network fee");
+        throw new ElectrumException("Not enough " + displayName() + " in the wallet for this amount and its network fee");
     }
 
     /**
@@ -734,7 +801,34 @@ public class ElectrumWallet {
             byte[] script = transactions.get(utxo.getTxid()).tx.getOutputs().get(utxo.getVout()).getScript();
             coins.add(new ElectrumTx.Coin(utxo.getTxid(), utxo.getVout(), utxo.getAmount(), keyFor(script).key));
         }
-        return new PreparedSend(address, outputs.get(0).getAmount(), fee, feeRate, ElectrumTx.sign(coins, outputs));
+        ElectrumTx tx = zcash ? ElectrumTx.signZcash(coins, outputs, nextBranchId()) : ElectrumTx.sign(coins, outputs);
+        return new PreparedSend(address, outputs.get(0).getAmount(), fee, feeRate, tx);
+    }
+
+    /**
+     * The network fee of a payment from {@code inputs} of the wallet's coins to outputs with these
+     * scripts: the fee rate times its size, or on BitcoinZ the standard fee, the same for any
+     * payment (ZIP 313, {@link BtczFees#DEFAULT_FEE}).
+     */
+    long feeFor(int inputs, List<byte[]> outputScripts, long feeRate) {
+        if (zcash) return BtczFees.DEFAULT_FEE.longValueExact();
+        return feeRate * ElectrumTx.estimateVsize(inputs, outputScripts);
+    }
+
+    // the smallest output nodes relay
+    long dust() {
+        return zcash ? BtczFees.DUST_THRESHOLD.longValueExact() : DUST;
+    }
+
+    /**
+     * On BitcoinZ, the consensus branch id of the next block, which new signatures commit to.
+     */
+    public long nextBranchId() {
+        return ((BitcoinZChainParams) network.getParams()).getBranchId(network.getHeaderChain().getTipHeight() + 1);
+    }
+
+    private String displayName() {
+        return network.getParams().getDisplayName();
     }
 
     private boolean isSpendable(Utxo utxo) {
@@ -761,10 +855,9 @@ public class ElectrumWallet {
         DeterministicKey child = HDKeyDerivation.deriveChildKey(branchKey, new ChildNumber(index, false));
         ECKey key = ECKey.fromPrivate(child.getPrivKeyBytes());
         byte[] hash = Utils.sha256hash160(key.getPubKey());
-        byte[] script = new byte[22];
-        script[1] = 0x14; // OP_0, push 20 bytes
-        System.arraycopy(hash, 0, script, 2, 20);
-        Key derived = new Key(branch, index, key, script, addresses.p2wpkh(hash));
+        String address = zcash ? addresses.p2pkh(hash) : addresses.p2wpkh(hash);
+        byte[] script = addresses.toScriptPubKey(address);
+        Key derived = new Key(branch, index, key, script, address);
         keysByScripthash.put(scripthash(script), derived);
         return derived;
     }
@@ -782,7 +875,7 @@ public class ElectrumWallet {
     // the seed words are kept like the nodes' wallet files: in the app's folder, readable only by this user
     private void save() {
         JsonObject saved = new JsonObject();
-        saved.addProperty("coin", coin.name());
+        saved.addProperty("coin", coin == null ? "BTCZ" : coin.name());
         saved.addProperty("words", String.join(" ", words));
         saved.addProperty("receiveUsed", used[RECEIVE]);
         saved.addProperty("changeUsed", used[CHANGE]);
@@ -829,7 +922,7 @@ public class ElectrumWallet {
             }
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            log.error("Couldn't save the {} wallet to {}: {}", coin.getDisplayName(), file, e.getMessage());
+            log.error("Couldn't save the {} wallet to {}: {}", displayName(), file, e.getMessage());
         }
     }
 

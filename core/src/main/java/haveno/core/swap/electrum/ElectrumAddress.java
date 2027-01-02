@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import javax.annotation.Nullable;
 import org.bitcoinj.core.Base58;
+import org.bitcoinj.core.Sha256Hash;
 
 /**
  * ExchangeZ: Bitcoin and Litecoin addresses for the wallet ExchangeZ holds itself: SegWit
@@ -35,20 +36,44 @@ public final class ElectrumAddress {
     private static final int BECH32_CONST = 1;
     private static final int BECH32M_CONST = 0x2bc830a3;
 
-    private final String hrp;
-    private final int p2pkhVersion;
-    private final int[] p2shVersions;
+    @Nullable
+    private final String hrp; // null on BitcoinZ, which has no SegWit addresses
+    // the version bytes of pay-to-public-key-hash and pay-to-script-hash addresses: one byte, two on BitcoinZ
+    private final byte[] p2pkhPrefix;
+    private final byte[][] p2shPrefixes;
 
     private ElectrumAddress(String hrp, int p2pkhVersion, int... p2shVersions) {
         this.hrp = hrp;
-        this.p2pkhVersion = p2pkhVersion;
-        this.p2shVersions = p2shVersions;
+        this.p2pkhPrefix = new byte[]{(byte) p2pkhVersion};
+        this.p2shPrefixes = new byte[p2shVersions.length][];
+        for (int i = 0; i < p2shVersions.length; i++) p2shPrefixes[i] = new byte[]{(byte) p2shVersions[i]};
+    }
+
+    private ElectrumAddress(byte[] p2pkhPrefix, byte[] p2shPrefix) {
+        this.hrp = null;
+        this.p2pkhPrefix = p2pkhPrefix;
+        this.p2shPrefixes = new byte[][]{p2shPrefix};
     }
 
     public static ElectrumAddress of(SwapCoin coin, boolean regtest) {
         if (coin == SwapCoin.BTC) return regtest ? new ElectrumAddress("bcrt", 0x6f, 0xc4) : new ElectrumAddress("bc", 0x00, 0x05);
         // Litecoin's P2SH addresses start with M (0x32), and older ones with 3 like Bitcoin's (0x05)
         return regtest ? new ElectrumAddress("rltc", 0x6f, 0x3a, 0xc4) : new ElectrumAddress("ltc", 0x30, 0x32, 0x05);
+    }
+
+    /**
+     * BitcoinZ's transparent addresses: t1 and t3 on mainnet, tm and t2 on regtest.
+     */
+    public static ElectrumAddress ofBitcoinZ(boolean regtest) {
+        return regtest ? new ElectrumAddress(new byte[]{0x1d, 0x25}, new byte[]{0x1c, (byte) 0xba})
+                : new ElectrumAddress(new byte[]{0x1c, (byte) 0xb8}, new byte[]{0x1c, (byte) 0xbd});
+    }
+
+    /**
+     * The pay-to-public-key-hash address of a 20-byte public key hash.
+     */
+    public String p2pkh(byte[] pubKeyHash) {
+        return encodeBase58(p2pkhPrefix, pubKeyHash);
     }
 
     /**
@@ -66,19 +91,20 @@ public final class ElectrumAddress {
     public byte[] toScriptPubKey(String address) {
         String trimmed = address.trim();
         int separator = trimmed.lastIndexOf('1');
-        if (separator > 0 && trimmed.substring(0, separator).equalsIgnoreCase(hrp)) return segwitScript(trimmed);
+        if (hrp != null && separator > 0 && trimmed.substring(0, separator).equalsIgnoreCase(hrp)) return segwitScript(trimmed);
         byte[] decoded;
         try {
             decoded = Base58.decodeChecked(trimmed);
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("Not a valid address: " + address);
         }
-        if (decoded.length != 21) throw new IllegalArgumentException("Not a valid address: " + address);
-        int version = decoded[0] & 0xff;
-        byte[] hash = Arrays.copyOfRange(decoded, 1, 21);
-        if (version == p2pkhVersion) return concat(new byte[]{0x76, (byte) 0xa9, 0x14}, hash, new byte[]{(byte) 0x88, (byte) 0xac});
-        for (int p2sh : p2shVersions) {
-            if (version == p2sh) return concat(new byte[]{(byte) 0xa9, 0x14}, hash, new byte[]{(byte) 0x87});
+        int prefixLength = p2pkhPrefix.length;
+        if (decoded.length != prefixLength + 20) throw new IllegalArgumentException("Not a valid address: " + address);
+        byte[] prefix = Arrays.copyOf(decoded, prefixLength);
+        byte[] hash = Arrays.copyOfRange(decoded, prefixLength, prefixLength + 20);
+        if (Arrays.equals(prefix, p2pkhPrefix)) return concat(new byte[]{0x76, (byte) 0xa9, 0x14}, hash, new byte[]{(byte) 0x88, (byte) 0xac});
+        for (byte[] p2sh : p2shPrefixes) {
+            if (Arrays.equals(prefix, p2sh)) return concat(new byte[]{(byte) 0xa9, 0x14}, hash, new byte[]{(byte) 0x87});
         }
         throw new IllegalArgumentException("Not an address of this coin: " + address);
     }
@@ -89,16 +115,16 @@ public final class ElectrumAddress {
     @Nullable
     public String fromScript(byte[] script) {
         int length = script.length;
-        if (length >= 4 && length <= 42 && (script[0] == 0 || ((script[0] & 0xff) >= 0x51 && (script[0] & 0xff) <= 0x60)) && (script[1] & 0xff) == length - 2) {
+        if (hrp != null && length >= 4 && length <= 42 && (script[0] == 0 || ((script[0] & 0xff) >= 0x51 && (script[0] & 0xff) <= 0x60)) && (script[1] & 0xff) == length - 2) {
             int version = script[0] == 0 ? 0 : (script[0] & 0xff) - 0x50;
             if (version == 0 && length != 22 && length != 34) return null;
             return encodeSegwit(version, Arrays.copyOfRange(script, 2, length));
         }
         if (length == 25 && (script[0] & 0xff) == 0x76 && (script[1] & 0xff) == 0xa9 && script[2] == 20 && (script[23] & 0xff) == 0x88 && (script[24] & 0xff) == 0xac) {
-            return Base58.encodeChecked(p2pkhVersion, Arrays.copyOfRange(script, 3, 23));
+            return encodeBase58(p2pkhPrefix, Arrays.copyOfRange(script, 3, 23));
         }
         if (length == 23 && (script[0] & 0xff) == 0xa9 && script[1] == 20 && (script[22] & 0xff) == 0x87) {
-            return Base58.encodeChecked(p2shVersions[0], Arrays.copyOfRange(script, 2, 22));
+            return encodeBase58(p2shPrefixes[0], Arrays.copyOfRange(script, 2, 22));
         }
         return null;
     }
@@ -110,6 +136,13 @@ public final class ElectrumAddress {
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    // base58 with a checksum, after the version bytes
+    private static String encodeBase58(byte[] prefix, byte[] hash) {
+        byte[] payload = concat(prefix, hash);
+        byte[] checksum = Arrays.copyOf(Sha256Hash.hashTwice(payload), 4);
+        return Base58.encode(concat(payload, checksum));
     }
 
     // ---------------------------------------- bech32 ----------------------------------------

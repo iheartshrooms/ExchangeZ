@@ -55,11 +55,17 @@ public class ElectrumNetwork {
     private final List<ElectrumServer> refused = new ArrayList<>();
     @Nullable
     private volatile ElectrumServer lastAnswered;
-    // address subscriptions: the connection they're on, and each address's latest status from it (missing: no history yet)
-    @Nullable
-    private ElectrumClient subscribedOn;
-    private final Map<String, String> statuses = new ConcurrentHashMap<>();
-    private final Set<String> subscribed = ConcurrentHashMap.newKeySet();
+    // address subscriptions on the first connection, and on a second to compare with (see getSecondStatuses)
+    private final Subscription primary = new Subscription();
+    private final Subscription second = new Subscription();
+
+    // address subscriptions on one connection: each address's latest status from it (missing: no history yet)
+    private static final class Subscription {
+        @Nullable
+        private ElectrumClient client;
+        private final Map<String, String> statuses = new ConcurrentHashMap<>();
+        private final Set<String> subscribed = ConcurrentHashMap.newKeySet();
+    }
 
     /**
      * @param servers the servers to choose from, in a random order each time
@@ -102,7 +108,7 @@ public class ElectrumNetwork {
                 log.info("{}", e.getMessage());
             }
         }
-        if (clients.isEmpty()) throw new ElectrumException("Couldn't reach any " + params.getCoin().getDisplayName() + " server");
+        if (clients.isEmpty()) throw new ElectrumException("Couldn't reach any " + params.getDisplayName() + " server");
         List<ElectrumServer> failed = headerChain.sync(new ArrayList<>(clients));
         for (ElectrumServer server : failed) {
             refused.add(server);
@@ -112,7 +118,7 @@ public class ElectrumNetwork {
                 return true;
             });
         }
-        if (headerChain.getTipHeight() < 0) throw new ElectrumException("No " + params.getCoin().getDisplayName() + " server has a chain that passes the checks");
+        if (headerChain.getTipHeight() < 0) throw new ElectrumException("No " + params.getDisplayName() + " server has a chain that passes the checks");
     }
 
     /**
@@ -185,23 +191,55 @@ public class ElectrumNetwork {
      * address, so the server then tells of changes by itself and later calls don't ask it again.
      */
     public Map<String, String> getStatuses(Collection<String> scripthashes) throws ElectrumException {
+        return getStatuses(primary, 0, scripthashes);
+    }
+
+    /**
+     * The same from a second server, to compare with the first: a server can leave a transaction
+     * out of an address's history (and its status), but not all of them in the same way. Null if
+     * only one server is connected.
+     */
+    @Nullable
+    public Map<String, String> getSecondStatuses(Collection<String> scripthashes) throws ElectrumException {
+        if (getSecondClient() == null) return null;
+        return getStatuses(second, 1, scripthashes);
+    }
+
+    /**
+     * The server {@link #getSecondStatuses} asks, or null if only one is connected.
+     */
+    @Nullable
+    public ElectrumClient getSecondClient() {
+        List<ElectrumClient> connected = getClients();
+        return connected.size() < 2 ? null : connected.get(1);
+    }
+
+    /**
+     * Notes that a server just answered, so {@link #distrustLastAnswered} stops using it if the
+     * answer fails a check.
+     */
+    public void noteAnswered(ElectrumClient client) {
+        lastAnswered = client.getServer();
+    }
+
+    private Map<String, String> getStatuses(Subscription subscription, int index, Collection<String> scripthashes) throws ElectrumException {
         ElectrumClient client;
         List<String> toSubscribe = new ArrayList<>();
         synchronized (this) {
             List<ElectrumClient> connected = getClients();
-            if (connected.isEmpty()) throw new ElectrumException("No server connected");
-            client = connected.get(0);
-            if (client != subscribedOn) { // a new connection: subscribe to every address again
-                subscribed.clear();
-                statuses.clear();
-                subscribedOn = client;
+            if (connected.size() <= index) throw new ElectrumException("No server connected");
+            client = connected.get(index);
+            if (client != subscription.client) { // a new connection: subscribe to every address again
+                subscription.subscribed.clear();
+                subscription.statuses.clear();
+                subscription.client = client;
                 client.setNotificationListener((method, params) -> {
                     if (!"blockchain.scripthash.subscribe".equals(method) || params.size() < 2) return;
-                    if (params.get(1).isJsonNull()) statuses.remove(params.get(0).getAsString());
-                    else statuses.put(params.get(0).getAsString(), params.get(1).getAsString());
+                    if (params.get(1).isJsonNull()) subscription.statuses.remove(params.get(0).getAsString());
+                    else subscription.statuses.put(params.get(0).getAsString(), params.get(1).getAsString());
                 });
             }
-            for (String scripthash : scripthashes) if (!subscribed.contains(scripthash)) toSubscribe.add(scripthash);
+            for (String scripthash : scripthashes) if (!subscription.subscribed.contains(scripthash)) toSubscribe.add(scripthash);
         }
         List<Object[]> params = new ArrayList<>();
         for (String scripthash : toSubscribe) params.add(new Object[]{scripthash});
@@ -209,13 +247,13 @@ public class ElectrumNetwork {
         synchronized (this) {
             lastAnswered = client.getServer();
             for (int i = 0; i < toSubscribe.size(); i++) {
-                if (answers.get(i).isJsonNull()) statuses.remove(toSubscribe.get(i));
-                else statuses.put(toSubscribe.get(i), answers.get(i).getAsString());
-                subscribed.add(toSubscribe.get(i));
+                if (answers.get(i).isJsonNull()) subscription.statuses.remove(toSubscribe.get(i));
+                else subscription.statuses.put(toSubscribe.get(i), answers.get(i).getAsString());
+                subscription.subscribed.add(toSubscribe.get(i));
             }
             Map<String, String> result = new HashMap<>();
             for (String scripthash : scripthashes) {
-                String status = statuses.get(scripthash);
+                String status = subscription.statuses.get(scripthash);
                 if (status != null) result.put(scripthash, status);
             }
             return result;

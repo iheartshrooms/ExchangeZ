@@ -54,6 +54,9 @@ public class BitcoinZChainParams extends ElectrumChainParams {
     private static final int HEADERS_NEEDED_BELOW = AVERAGING_WINDOW + MEDIAN_TIME_SPAN;
     // the mainnet block BitcoinZ 2.3.1 rewound to, the last before the inflation block
     public static final int LAST_BLOCK_BEFORE_ROLLBACK = 1860180;
+    // consensus branch ids of BitcoinZ's network upgrades (consensus/upgrades.cpp), which signatures commit to (ZIP 243)
+    private static final long SAPLING_BRANCH_ID = 0x76b809bbL;
+    private static final long CANOPY_BRANCH_ID = 0xe9ff75a6L;
 
     private final Equihash equihash;
     private final int maxAdjustDown;
@@ -61,15 +64,20 @@ public class BitcoinZChainParams extends ElectrumChainParams {
     private final boolean minDifficultyAllowed;
     // the last block of the first Equihash epoch: the difficulty resets for the window after it
     private final int firstEpochEnd;
+    private final int saplingHeight;
+    private final int canopyHeight;
 
     private BitcoinZChainParams(boolean regtest, BigInteger powLimit, Checkpoint checkpoint, Equihash equihash,
-                                int maxAdjustDown, int maxAdjustUp, boolean minDifficultyAllowed, int firstEpochEnd) {
+                                int maxAdjustDown, int maxAdjustUp, boolean minDifficultyAllowed, int firstEpochEnd,
+                                int saplingHeight, int canopyHeight) {
         super(null, regtest, powLimit, AVERAGING_WINDOW * TARGET_SPACING, checkpoint);
         this.equihash = equihash;
         this.maxAdjustDown = maxAdjustDown;
         this.maxAdjustUp = maxAdjustUp;
         this.minDifficultyAllowed = minDifficultyAllowed;
         this.firstEpochEnd = firstEpochEnd;
+        this.saplingHeight = saplingHeight;
+        this.canopyHeight = canopyHeight;
     }
 
     /**
@@ -80,13 +88,25 @@ public class BitcoinZChainParams extends ElectrumChainParams {
         if ("regtest".equals(chain)) {
             return Optional.of(new BitcoinZChainParams(true, new BigInteger("0f".repeat(32), 16),
                     new Checkpoint(0, "7ca88ae305f04699bfa1823ec37ebd6c5873a7a9951a77edaa80eeeb6f136ac8"),
-                    new Equihash(48, 5), 0, 0, true, 1));
+                    new Equihash(48, 5), 0, 0, true, 1, 150, 300));
         }
         if (!"main".equals(chain)) return Optional.empty();
         return readCheckpoint("BTCZ")
                 .filter(checkpoint -> checkpoint.getHeight() > LAST_BLOCK_BEFORE_ROLLBACK)
                 .map(checkpoint -> new BitcoinZChainParams(false, new BigInteger("0007" + "f".repeat(60), 16), checkpoint,
-                        new Equihash(144, 5), 34, 34, false, 160010));
+                        new Equihash(144, 5), 34, 34, false, 160010, 328500, 1735000));
+    }
+
+    /**
+     * The consensus branch id of the network upgrade active at a height, which a signature hash
+     * commits to (ZIP 243): the one for the next block is what a new transaction is signed under.
+     *
+     * @throws IllegalStateException before Sapling, whose transactions this wallet doesn't make
+     */
+    public long getBranchId(int height) {
+        if (height >= canopyHeight) return CANOPY_BRANCH_ID;
+        if (height >= saplingHeight) return SAPLING_BRANCH_ID;
+        throw new IllegalStateException("No version 4 transactions before block " + saplingHeight);
     }
 
     @Override
