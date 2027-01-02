@@ -1,7 +1,8 @@
 # ExchangeZ: where the block headers that ExchangeZ checks itself start, for traders who reach Bitcoin
 # or Litecoin through public Electrum servers. One line per checkpoint: coin, chain, height, block hash.
 # Bitcoin's height is a multiple of 2016 (the first block of a difficulty period); Litecoin's is one
-# less (2016 * n - 1). Newer ones are added at release time from synced nodes; the newest is used.
+# less (2016 * n - 1). BitcoinZ's can be any block after 1860180, where BitcoinZ 2.3.1 rewound the
+# chain to undo the inflation block. Newer ones are added at release time from synced nodes; the newest is used.
 # Without a Bitcoin line, ExchangeZ starts from bitcoinj's newest checkpoint (block 556416, end of 2018).
 # Added on 30 December 2026: the hash both mempool.space and blockstream.info gave for Bitcoin block 967680,
 # and both litecoinspace.org and blockcypher.com gave for Litecoin block 3144959.
@@ -11,3 +12,6 @@ LTC main 3144959 3010db5439f34233b5b2a5491d0ce9d191e2cfcb57ec76a62bececed22563b3
 BTC main 979776 00000000000000000000c067ef208d790c0c7412a13491415298d39117cb8324
 # Added on 31 December 2026: the hash both litecoinspace.org and blockcypher.com gave for LTC block 3237695.
 LTC main 3237695 0fc5e76492218db4fcd9eb38797c8d74af086880aff3ea71ca8776b0d0f739ae
+# Added on 2 January 2027: BitcoinZ block 1899867, the last block of the ExchangeZ chain copy made with
+# BitcoinZ 2.3.1 (release chain-1899867); electrum3, electrum4 and electrum6.btcz.rocks and 144.91.117.181 gave the same.
+BTCZ main 1899867 0000039d43db2146c950553935afb224e95aaaf8f0234d67b1e7dfb501ae6293

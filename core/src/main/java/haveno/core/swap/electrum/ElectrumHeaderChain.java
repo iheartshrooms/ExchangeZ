@@ -48,7 +48,6 @@ import org.bitcoinj.core.Utils;
 @Slf4j
 public class ElectrumHeaderChain {
 
-    public static final int HEADER_SIZE = 80;
     private static final int BATCH = 2016;
     // the deepest reorganization followed, as nodes rarely see more than a block or two
     static final int MAX_REORG = 100;
@@ -112,16 +111,16 @@ public class ElectrumHeaderChain {
             if (wanted.isEmpty() || headers.isEmpty()) return;
             next = headers.get(0).clone();
         }
-        log.info("Fetching {} headers from block {} up to the checkpoint, to check older transactions", top - wanted.first(), wanted.first());
+        log.info("Fetching {} headers from block {} up to the checkpoint", top - wanted.first(), wanted.first());
         Map<Integer, byte[]> found = new HashMap<>();
         while (top > wanted.first()) {
             int start = Math.max(wanted.first(), top - BATCH);
             int count = top - start;
             JsonObject answer = client.call("blockchain.block.headers", start, count).getAsJsonObject();
             byte[] all = Utils.HEX.decode(answer.get("hex").getAsString());
-            if (all.length != count * HEADER_SIZE) throw new ElectrumException(client.getServer() + " sent " + all.length / HEADER_SIZE + " of " + count + " headers");
+            if (all.length != count * size()) throw new ElectrumException(client.getServer() + " sent " + all.length / size() + " of " + count + " headers");
             for (int i = count - 1; i >= 0; i--) {
-                byte[] header = Arrays.copyOfRange(all, i * HEADER_SIZE, (i + 1) * HEADER_SIZE);
+                byte[] header = Arrays.copyOfRange(all, i * size(), (i + 1) * size());
                 if (!Arrays.equals(Arrays.copyOfRange(next, 4, 36), Sha256Hash.hashTwice(header))) {
                     throw new WrongHeaderException(client.getServer() + " sent a header for block " + (start + i) + " that doesn't lead to the checkpoint");
                 }
@@ -184,6 +183,7 @@ public class ElectrumHeaderChain {
         int checkpointHeight = getCheckpointHeight();
         if (remoteTip < checkpointHeight) throw new ElectrumException(client.getServer() + " is behind the checkpoint");
         if (getTipHeight() < 0) fetchCheckpoint(client);
+        fetchHeadersBelowCheckpoint(client);
 
         // where the server's chain and this one part: the highest height whose header both agree on
         int fork = Math.min(getTipHeight(), remoteTip);
@@ -274,32 +274,20 @@ public class ElectrumHeaderChain {
         return getTipHeight() - height + 1;
     }
 
-    // the checks a node makes on a header: it follows the one before, its target is the expected one, and its proof of work meets it
+    // the checks a node makes on a header: it follows the one before, and the chain's own checks (target and proof of work)
     private void check(byte[] header, int height, IntFunction<byte[]> lookup) throws InvalidHeaderException {
-        if (header.length != HEADER_SIZE) throw new InvalidHeaderException("header " + height + " isn't 80 bytes");
+        if (header.length != size()) throw new InvalidHeaderException("header " + height + " isn't " + size() + " bytes");
         byte[] previous = lookup.apply(height - 1);
         if (!Arrays.equals(Arrays.copyOfRange(header, 4, 36), Sha256Hash.hashTwice(previous))) {
             throw new InvalidHeaderException("header " + height + " doesn't follow header " + (height - 1));
         }
-        long bits = readUint32(header, 72);
-        long expectedBits = readUint32(previous, 72);
-        if (params.isRetargeting() && height % ElectrumChainParams.RETARGET_INTERVAL == 0) {
-            byte[] first = lookup.apply(params.getFirstBlockOfWindow(height));
-            if (first == null) throw new InvalidHeaderException("no header " + params.getFirstBlockOfWindow(height) + " to check the target of " + height + " with");
-            BigInteger target = params.nextTarget(Utils.decodeCompactBits(expectedBits), readUint32(previous, 68), readUint32(first, 68));
-            expectedBits = Utils.encodeCompactBits(target);
-        }
-        if (bits != expectedBits) throw new InvalidHeaderException("header " + height + " has target " + Long.toHexString(bits) + " instead of " + Long.toHexString(expectedBits));
-        BigInteger target = Utils.decodeCompactBits(bits);
-        if (target.signum() <= 0 || target.compareTo(params.getPowLimit()) > 0) throw new InvalidHeaderException("header " + height + " has a target outside the allowed range");
-        BigInteger pow = new BigInteger(1, Utils.reverseBytes(params.powHash(header)));
-        if (pow.compareTo(target) > 0) throw new InvalidHeaderException("header " + height + " doesn't have enough proof of work");
+        params.check(header, height, lookup);
     }
 
     private void fetchCheckpoint(ElectrumClient client) throws ElectrumException, InvalidHeaderException {
         ElectrumChainParams.Checkpoint checkpoint = params.getCheckpoint();
         byte[] header = Utils.HEX.decode(client.call("blockchain.block.header", checkpoint.getHeight()).getAsString());
-        if (header.length != HEADER_SIZE || !hashOf(header).equals(checkpoint.getHash())) {
+        if (header.length != size() || !hashOf(header).equals(checkpoint.getHash())) {
             throw new InvalidHeaderException(client.getServer() + " has a different block " + checkpoint.getHeight() + " than the checkpoint");
         }
         synchronized (this) {
@@ -310,12 +298,20 @@ public class ElectrumHeaderChain {
         }
     }
 
-    private static List<byte[]> fetchHeaders(ElectrumClient client, int start, int count) throws ElectrumException {
+    // the headers just below the checkpoint that the first checks after it need (see ElectrumChainParams.getHeadersBelowCheckpoint)
+    private void fetchHeadersBelowCheckpoint(ElectrumClient client) throws ElectrumException {
+        int checkpointHeight = getCheckpointHeight();
+        List<Integer> heights = new ArrayList<>();
+        for (int height = Math.max(0, checkpointHeight - params.getHeadersBelowCheckpoint()); height < checkpointHeight; height++) heights.add(height);
+        fetchOldHeaders(client, heights);
+    }
+
+    private List<byte[]> fetchHeaders(ElectrumClient client, int start, int count) throws ElectrumException {
         JsonObject result = client.call("blockchain.block.headers", start, count).getAsJsonObject();
         byte[] bytes = Utils.HEX.decode(result.get("hex").getAsString());
-        if (bytes.length % HEADER_SIZE != 0 || bytes.length / HEADER_SIZE > count) throw new ElectrumException(client.getServer() + " sent headers of the wrong size");
+        if (bytes.length % size() != 0 || bytes.length / size() > count) throw new ElectrumException(client.getServer() + " sent headers of the wrong size");
         List<byte[]> list = new ArrayList<>();
-        for (int i = 0; i < bytes.length; i += HEADER_SIZE) list.add(Arrays.copyOfRange(bytes, i, i + HEADER_SIZE));
+        for (int i = 0; i < bytes.length; i += size()) list.add(Arrays.copyOfRange(bytes, i, i + size()));
         return list;
     }
 
@@ -323,13 +319,17 @@ public class ElectrumHeaderChain {
         return totalWork.get(height - getCheckpointHeight());
     }
 
-    static BigInteger workOf(byte[] header) {
-        BigInteger target = Utils.decodeCompactBits(readUint32(header, 72));
+    BigInteger workOf(byte[] header) {
+        BigInteger target = Utils.decodeCompactBits(readUint32(header, params.getBitsOffset()));
         return TWO_TO_256.divide(target.add(BigInteger.ONE));
     }
 
     static String hashOf(byte[] header) {
         return Sha256Hash.wrapReversed(Sha256Hash.hashTwice(header)).toString();
+    }
+
+    private int size() {
+        return params.getHeaderSize();
     }
 
     private static long readUint32(byte[] bytes, int offset) {
@@ -340,11 +340,11 @@ public class ElectrumHeaderChain {
     private void load() {
         if (file == null || !file.exists()) return;
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-            long count = in.length() / HEADER_SIZE;
+            long count = in.length() / size();
             byte[] previous = null;
             BigInteger work = BigInteger.ZERO;
             for (long i = 0; i < count; i++) {
-                byte[] header = new byte[HEADER_SIZE];
+                byte[] header = new byte[size()];
                 in.readFully(header);
                 if (i == 0 && !hashOf(header).equals(params.getCheckpoint().getHash())) break; // another checkpoint: start over
                 if (previous != null && !Arrays.equals(Arrays.copyOfRange(header, 4, 36), Sha256Hash.hashTwice(previous))) break;
@@ -353,7 +353,7 @@ public class ElectrumHeaderChain {
                 totalWork.add(work);
                 previous = header;
             }
-            log.info("Loaded {} checked {} headers up to block {}", headers.size(), params.getCoin().getDisplayName(), getTipHeight());
+            log.info("Loaded {} checked {} headers up to block {}", headers.size(), params.getDisplayName(), getTipHeight());
         } catch (IOException e) {
             log.warn("Couldn't read the saved headers in {}: {}", file, e.getMessage());
             headers.clear();
@@ -368,9 +368,9 @@ public class ElectrumHeaderChain {
             File dir = file.getParentFile();
             if (dir != null && !dir.exists() && !dir.mkdirs()) throw new IOException("can't make " + dir);
             try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
-                out.seek((long) from * HEADER_SIZE);
+                out.seek((long) from * size());
                 for (int i = from; i < headers.size(); i++) out.write(headers.get(i));
-                out.setLength((long) headers.size() * HEADER_SIZE);
+                out.setLength((long) headers.size() * size());
             }
         } catch (IOException e) {
             log.warn("Couldn't save the checked headers to {}: {}", file, e.getMessage());
@@ -397,10 +397,10 @@ public class ElectrumHeaderChain {
         File old = oldFile();
         if (old == null || !old.exists()) return;
         try (RandomAccessFile in = new RandomAccessFile(old, "r")) {
-            long count = in.length() / (4 + HEADER_SIZE);
+            long count = in.length() / (4 + size());
             for (long i = 0; i < count; i++) {
                 int height = in.readInt();
-                byte[] header = new byte[HEADER_SIZE];
+                byte[] header = new byte[size()];
                 in.readFully(header);
                 if (height >= 0 && height < getCheckpointHeight()) oldHeaders.put(height, header);
             }
