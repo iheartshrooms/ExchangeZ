@@ -91,12 +91,16 @@ public final class ElectrumTx {
     private final boolean zcash;
     @Getter
     private final long expiryHeight;
+    // a BitcoinZ transaction's shielded parts (Sapling spends and outputs, JoinSplits), which this class doesn't keep
+    @Getter
+    private final int shieldedParts;
 
     private ElectrumTx(String txid, String hex, long version, List<Input> inputs, List<Output> outputs, long lockTime) {
-        this(txid, hex, version, inputs, outputs, lockTime, false, 0);
+        this(txid, hex, version, inputs, outputs, lockTime, false, 0, 0);
     }
 
-    private ElectrumTx(String txid, String hex, long version, List<Input> inputs, List<Output> outputs, long lockTime, boolean zcash, long expiryHeight) {
+    private ElectrumTx(String txid, String hex, long version, List<Input> inputs, List<Output> outputs, long lockTime, boolean zcash, long expiryHeight,
+                       int shieldedParts) {
         this.txid = txid;
         this.hex = hex;
         this.version = version;
@@ -105,6 +109,7 @@ public final class ElectrumTx {
         this.lockTime = lockTime;
         this.zcash = zcash;
         this.expiryHeight = expiryHeight;
+        this.shieldedParts = shieldedParts;
     }
 
     /**
@@ -152,6 +157,7 @@ public final class ElectrumTx {
         long lockTime = in.readUint32();
         long expiryHeight = overwintered ? in.readUint32() : 0;
         long shielded = 0;
+        long joinSplits = 0;
         if (version >= 4) {
             in.skip(8); // value balance
             long spends = in.readCompactSize();
@@ -161,14 +167,14 @@ public final class ElectrumTx {
             shielded = spends + saplingOutputs;
         }
         if (version >= 2) {
-            long joinSplits = in.readCompactSize();
+            joinSplits = in.readCompactSize();
             in.skip(checkedSize(joinSplits, version >= 4 ? JOINSPLIT_SIZE_GROTH : JOINSPLIT_SIZE_PHGR));
             if (joinSplits > 0) in.skip(32 + 64); // public key and signature
         }
         if (version >= 4 && shielded > 0) in.skip(64); // binding signature
         if (in.pos != raw.length) throw new IllegalArgumentException("extra bytes after the transaction");
         String txid = Utils.HEX.encode(Utils.reverseBytes(Sha256Hash.hashTwice(raw)));
-        return new ElectrumTx(txid, hex.toLowerCase(Locale.ROOT), version, inputs, outputs, lockTime, true, expiryHeight);
+        return new ElectrumTx(txid, hex.toLowerCase(Locale.ROOT), version, inputs, outputs, lockTime, true, expiryHeight, (int) (shielded + joinSplits));
     }
 
     private static int checkedSize(long count, int size) {
@@ -329,7 +335,7 @@ public final class ElectrumTx {
     public static ElectrumTx ofZcash(List<Input> inputs, List<Output> outputs, long lockTime, long expiryHeight) {
         byte[] raw = serializeZcash(inputs, outputs, lockTime, expiryHeight);
         String txid = Utils.HEX.encode(Utils.reverseBytes(Sha256Hash.hashTwice(raw)));
-        return new ElectrumTx(txid, Utils.HEX.encode(raw), 4, new ArrayList<>(inputs), new ArrayList<>(outputs), lockTime, true, expiryHeight);
+        return new ElectrumTx(txid, Utils.HEX.encode(raw), 4, new ArrayList<>(inputs), new ArrayList<>(outputs), lockTime, true, expiryHeight, 0);
     }
 
     /**
@@ -354,23 +360,6 @@ public final class ElectrumTx {
      * pay-to-public-key-hash coin of the wallet, by index; the other inputs keep what they have.
      */
     public static ElectrumTx signZcashInputs(ElectrumTx unsigned, Map<Integer, Coin> coins, long branchId) {
-        if (!unsigned.isZcash()) throw new IllegalArgumentException("not a BitcoinZ transaction");
-        ByteArrayOutputStream prevouts = new ByteArrayOutputStream();
-        ByteArrayOutputStream sequences = new ByteArrayOutputStream();
-        for (Input input : unsigned.getInputs()) {
-            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
-            prevouts.write(outpoint, 0, outpoint.length);
-            writeUint32(sequences, input.getSequence());
-        }
-        ByteArrayOutputStream outputBytes = new ByteArrayOutputStream();
-        for (Output output : unsigned.getOutputs()) writeOutput(outputBytes, output);
-        byte[] hashPrevouts = blake2b("ZcashPrevoutHash", prevouts.toByteArray());
-        byte[] hashSequence = blake2b("ZcashSequencHash", sequences.toByteArray());
-        byte[] hashOutputs = blake2b("ZcashOutputsHash", outputBytes.toByteArray());
-        byte[] personalization = new byte[16];
-        System.arraycopy("ZcashSigHash".getBytes(StandardCharsets.US_ASCII), 0, personalization, 0, 12);
-        for (int i = 0; i < 4; i++) personalization[12 + i] = (byte) (branchId >> (8 * i));
-
         List<Input> signed = new ArrayList<>();
         for (int i = 0; i < unsigned.getInputs().size(); i++) {
             Input input = unsigned.getInputs().get(i);
@@ -380,32 +369,80 @@ public final class ElectrumTx {
                 continue;
             }
             byte[] pubKey = coin.getKey().getPubKey();
-            byte[] scriptCode = concat(new byte[]{0x19, 0x76, (byte) 0xa9, 0x14}, Utils.sha256hash160(pubKey), new byte[]{(byte) 0x88, (byte) 0xac});
-            ByteArrayOutputStream preimage = new ByteArrayOutputStream();
-            writeUint32(preimage, ZCASH_V4_HEADER);
-            writeUint32(preimage, ZCASH_SAPLING_VERSION_GROUP_ID);
-            preimage.write(hashPrevouts, 0, 32);
-            preimage.write(hashSequence, 0, 32);
-            preimage.write(hashOutputs, 0, 32);
-            preimage.write(new byte[32], 0, 32); // no JoinSplits
-            preimage.write(new byte[32], 0, 32); // no shielded spends
-            preimage.write(new byte[32], 0, 32); // no shielded outputs
-            writeUint32(preimage, unsigned.getLockTime());
-            writeUint32(preimage, unsigned.getExpiryHeight());
-            writeUint64(preimage, 0); // value balance
-            writeUint32(preimage, SIGHASH_ALL);
-            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
-            preimage.write(outpoint, 0, outpoint.length);
-            preimage.write(scriptCode, 0, scriptCode.length);
-            writeUint64(preimage, coin.getAmount());
-            writeUint32(preimage, input.getSequence());
-            byte[] hash = blake2b(personalization, preimage.toByteArray());
-            ECKey.ECDSASignature signature = coin.getKey().sign(Sha256Hash.wrap(hash)).toCanonicalised();
-            byte[] sig = concat(signature.encodeToDER(), new byte[]{SIGHASH_ALL});
+            byte[] scriptCode = concat(new byte[]{0x76, (byte) 0xa9, 0x14}, Utils.sha256hash160(pubKey), new byte[]{(byte) 0x88, (byte) 0xac});
+            byte[] sig = signZcashInput(unsigned, i, scriptCode, coin.getAmount(), coin.getKey(), branchId);
             byte[] scriptSig = concat(new byte[]{(byte) sig.length}, sig, new byte[]{(byte) pubKey.length}, pubKey);
             signed.add(new Input(input.getPrevTxid(), input.getPrevVout(), scriptSig, input.getSequence(), List.of()));
         }
-        return ofZcash(signed, unsigned.getOutputs(), unsigned.getLockTime(), unsigned.getExpiryHeight());
+        return unsigned.withInputs(signed);
+    }
+
+    /**
+     * A signature of one input of a BitcoinZ transaction (ZIP 243, SIGHASH_ALL), with its hash type
+     * byte, as an input script pushes it.
+     *
+     * @param scriptCode the script the input spends: the output script, or the redeem script of a
+     *                   pay-to-script-hash output
+     */
+    public static byte[] signZcashInput(ElectrumTx tx, int index, byte[] scriptCode, long amount, ECKey key, long branchId) {
+        byte[] hash = zcashSighash(tx, index, scriptCode, amount, branchId, SIGHASH_ALL);
+        ECKey.ECDSASignature signature = key.sign(Sha256Hash.wrap(hash)).toCanonicalised();
+        return concat(signature.encodeToDER(), new byte[]{SIGHASH_ALL});
+    }
+
+    /**
+     * The hash a signature of one input of a BitcoinZ transaction signs (ZIP 243), for
+     * SIGHASH_ALL, the only hash type ExchangeZ makes or accepts.
+     *
+     * @throws IllegalArgumentException for another hash type, or a transaction with shielded parts
+     */
+    public static byte[] zcashSighash(ElectrumTx tx, int index, byte[] scriptCode, long amount, long branchId, int hashType) {
+        if (!tx.isZcash()) throw new IllegalArgumentException("not a BitcoinZ transaction");
+        if (hashType != SIGHASH_ALL) throw new IllegalArgumentException("only SIGHASH_ALL is supported");
+        if (tx.getShieldedParts() > 0) throw new IllegalArgumentException("transactions with shielded parts aren't signed here");
+        ByteArrayOutputStream prevouts = new ByteArrayOutputStream();
+        ByteArrayOutputStream sequences = new ByteArrayOutputStream();
+        for (Input input : tx.getInputs()) {
+            byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
+            prevouts.write(outpoint, 0, outpoint.length);
+            writeUint32(sequences, input.getSequence());
+        }
+        ByteArrayOutputStream outputBytes = new ByteArrayOutputStream();
+        for (Output output : tx.getOutputs()) writeOutput(outputBytes, output);
+        byte[] personalization = new byte[16];
+        System.arraycopy("ZcashSigHash".getBytes(StandardCharsets.US_ASCII), 0, personalization, 0, 12);
+        for (int i = 0; i < 4; i++) personalization[12 + i] = (byte) (branchId >> (8 * i));
+        Input input = tx.getInputs().get(index);
+        ByteArrayOutputStream preimage = new ByteArrayOutputStream();
+        writeUint32(preimage, ZCASH_V4_HEADER);
+        writeUint32(preimage, ZCASH_SAPLING_VERSION_GROUP_ID);
+        preimage.write(blake2b("ZcashPrevoutHash", prevouts.toByteArray()), 0, 32);
+        preimage.write(blake2b("ZcashSequencHash", sequences.toByteArray()), 0, 32);
+        preimage.write(blake2b("ZcashOutputsHash", outputBytes.toByteArray()), 0, 32);
+        preimage.write(new byte[32], 0, 32); // no JoinSplits
+        preimage.write(new byte[32], 0, 32); // no shielded spends
+        preimage.write(new byte[32], 0, 32); // no shielded outputs
+        writeUint32(preimage, tx.getLockTime());
+        writeUint32(preimage, tx.getExpiryHeight());
+        writeUint64(preimage, 0); // value balance
+        writeUint32(preimage, hashType);
+        byte[] outpoint = outpoint(input.getPrevTxid(), input.getPrevVout());
+        preimage.write(outpoint, 0, outpoint.length);
+        writeCompactSize(preimage, scriptCode.length);
+        preimage.write(scriptCode, 0, scriptCode.length);
+        writeUint64(preimage, amount);
+        writeUint32(preimage, input.getSequence());
+        return blake2b(personalization, preimage.toByteArray());
+    }
+
+    /**
+     * This BitcoinZ transaction with other inputs (the same outpoints with other input scripts,
+     * once signed), keeping everything else.
+     */
+    public ElectrumTx withInputs(List<Input> inputs) {
+        if (!zcash) throw new IllegalArgumentException("not a BitcoinZ transaction");
+        if (shieldedParts > 0) throw new IllegalArgumentException("transactions with shielded parts aren't changed here");
+        return ofZcash(inputs, outputs, lockTime, expiryHeight);
     }
 
     /**

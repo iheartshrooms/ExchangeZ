@@ -435,6 +435,26 @@ public class ElectrumWallet {
     /**
      * A change output script never handed out before.
      */
+    /**
+     * A new change address (with its key), such as the key a trader puts into a trade's escrow,
+     * so it stays out of the addresses offered for receiving.
+     */
+    public synchronized String newChangeAddress() {
+        issued[CHANGE] = Math.max(issued[CHANGE], used[CHANGE]) + 1;
+        deriveUpToGap();
+        save();
+        return keyAt(CHANGE, issued[CHANGE]).address;
+    }
+
+    /**
+     * The wallet's key with this public key, or null if it has none.
+     */
+    @Nullable
+    public synchronized ECKey getKeyForPublicKey(byte[] pubKey) {
+        for (Key key : keysByScripthash.values()) if (Arrays.equals(key.key.getPubKey(), pubKey)) return key.key;
+        return null;
+    }
+
     public synchronized byte[] newChangeScript() {
         issued[CHANGE] = Math.max(issued[CHANGE], used[CHANGE]) + 1;
         deriveUpToGap();
@@ -747,9 +767,19 @@ public class ElectrumWallet {
      * @param sendAll pays everything spendable to the address, less the fee, ignoring {@code amount}
      */
     public synchronized PreparedSend prepareSend(String address, long amount, boolean sendAll) throws ElectrumException {
+        return prepareSend(address, amount, sendAll, Set.of());
+    }
+
+    /**
+     * The same, leaving out the given coins ("txid:vout"), such as coins reserved for an offer.
+     */
+    public synchronized PreparedSend prepareSend(String address, long amount, boolean sendAll, Set<String> excluded) throws ElectrumException {
         byte[] destination = addresses.toScriptPubKey(address);
         long feeRate = getFeeRate();
-        List<Utxo> spendable = new ArrayList<>(getUtxos().stream().filter(this::isSpendable).toList());
+        List<Utxo> spendable = new ArrayList<>(getUtxos().stream()
+                .filter(this::isSpendable)
+                .filter(utxo -> !excluded.contains(utxo.getTxid().toLowerCase(Locale.ROOT) + ":" + utxo.getVout()))
+                .toList());
         spendable.sort(Comparator.comparingLong(Utxo::getAmount).reversed());
         List<Utxo> chosen = new ArrayList<>();
         long total = 0;
