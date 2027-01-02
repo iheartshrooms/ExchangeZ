@@ -66,6 +66,10 @@ Yes, from version 0.3.0, for trading. Choose **Public servers** for Bitcoin or L
 
 Arbitrators will still need their own nodes, because their app checks every offer's proof of funds and every trade bond against their own node, and a public server could give wrong answers. An arbitrator only needs a Bitcoin or Litecoin node for swaps whose trade bond is in that coin. With just the BitcoinZ node, you can arbitrate every trade whose trade bonds are in BTCZ, including all trades for money, while the other nodes keep syncing in the background.
 
+## Can a program or bot trade on ExchangeZ by itself?
+
+Yes. ExchangeZ can run without its window, and another program can then trade through its API or command line, atomic swaps included, with the same rules and fees as in the app. See [Running ExchangeZ without a screen](headless.md).
+
 ## Where do I get help?
 
 The **Help** button at the top right of ExchangeZ has links to this guide, the community chats and bug reports, and opens your log file.
